@@ -1,0 +1,67 @@
+// Misc content data: packing-list rules, FAQ copy, seasonal picks, curated
+// multi-destination routes, and homepage hero media config.
+// Extracted from src/main.jsx (Phase 1) — content unchanged.
+import MEDIA from './destination-media.json';
+
+export const PACKING_RULES = {
+  base: ['CNIC or passport (and copies)', 'Phone charger and power bank', 'Reusable water bottle', 'Basic first-aid kit', 'Personal medication', 'Cash in small notes', 'Sunscreen and sunglasses', 'Hand sanitiser'],
+  seasons: {
+    winter: ['Insulated jacket', 'Thermal base layers', 'Warm hat and gloves', 'Waterproof boots'],
+    summer: ['Light breathable clothes', 'Sun hat', 'Rain shell for the mountains'],
+    spring: ['Warm mid-layer', 'Light rain jacket'],
+    autumn: ['Warm mid-layer', 'Fleece for cold evenings'],
+  },
+  activities: {
+    trekking: ['Broken-in hiking shoes', 'Daypack', 'Trekking poles', 'Blister plasters', 'Snacks for the trail'],
+    culture: ['Modest clothing', 'Scarf for mosque and shrine visits', 'Small notebook'],
+    desert: ['Wide-brim hat', 'Extra water', 'Scarf against dust'],
+    coast: ['Sandals', 'Quick-dry towel', 'Rubbish bag'],
+    city: ['Comfortable walking shoes', 'Mask for smog days'],
+    camping: ['Warm sleeping layer', 'Head torch', 'Wet wipes'],
+  },
+  long: ['Laundry bag', 'Spare batteries', 'Travel-size detergent'],
+};
+
+
+export const FAQ_ITEMS = [
+  { id: 'prices', q: 'Where do the package prices come from?', a: 'Each price is a starting rate published by a named tour operator, with a link to the source page and the date we checked it. Rates change, so always confirm the final price, dates and inclusions with the operator before you pay.' },
+  { id: 'booking', q: 'Can I book a tour here?', a: 'Not directly. Explore Pakistan helps you discover, compare and plan. When you are ready, use “View operator details” to contact the tour company yourself.' },
+  { id: 'saved', q: 'Where are my trips and saved places stored?', a: 'In this browser on this device. They stay after a refresh, but they won’t appear on another device, and clearing your browser data removes them.' },
+  { id: 'concierge', q: 'How does the travel concierge make recommendations?', a: 'It matches what you tell it — days, budget, season, interests and starting city — against our curated destination guides and sourced package rates. It does not check live weather, road status or availability.' },
+  { id: 'membership', q: 'What does membership include?', a: 'Explorer is free. Explorer Plus and Trailblazer add unlimited trip plans and collections, plus proposed member savings on selected packages. Membership terms are Explore Pakistan’s own and are not offered by the tour operators.' },
+  { id: 'payment', q: 'Do you take card payments?', a: 'No. Choosing a plan updates your profile on this device; we never ask for card details.' },
+  { id: 'roads', q: 'Are mountain roads open all year?', a: 'No. Several passes and high plateaus — such as Babusar and Deosai — are only open in summer, and landslides can close roads at any time. Check with local authorities or your operator close to your travel dates.' },
+  { id: 'foreigners', q: 'Do international visitors need permits?', a: 'Requirements differ by area and change over time, especially near borders. Check the latest official guidance and ask your tour operator before you travel.' },
+  { id: 'map', q: 'Why does the map sometimes show a list instead?', a: 'If the interactive map can’t load, you still get every destination with a direct “Open in Google Maps” link, so you can keep planning.' },
+];
+
+/** Season guide copy and curated routes for the toolkit. */
+
+export const SEASON_GUIDE = {
+  spring: { picks: ['hunza', 'skardu', 'islamabad', 'lahore'], note: 'Blossom in the north from late March; lower mountain roads reopen. Higher passes may still be closed.' },
+  summer: { picks: ['deosai', 'fairy-meadows', 'naran-kaghan', 'kumrat', 'neelum'], note: 'The north is at its most accessible. Avoid the plains’ heat; monsoon rain can affect roads from July.' },
+  autumn: { picks: ['hunza', 'skardu', 'kalash', 'lahore'], note: 'Golden poplars in the north through October–November, and comfortable city weather returns.' },
+  winter: { picks: ['mohenjo-daro', 'makli-thatta', 'hingol', 'derawar-cholistan', 'lahore'], note: 'Best for Sindh, Balochistan’s coast and the Punjab desert. Northern roads and flights can be disrupted by snow.' },
+};
+
+
+export const CURATED_ROUTES = [
+  { id: 'kkh-north', title: 'Up the Karakoram Highway', days: '8–10 days', stops: ['islamabad', 'naran-kaghan', 'fairy-meadows', 'hunza'], note: 'A summer route via the Babusar Pass; outside summer, use the highway through Besham instead.' },
+  { id: 'baltistan', title: 'Baltistan circuit', days: '6–8 days', stops: ['skardu', 'deosai'], note: 'Fly or drive to Skardu, then a Deosai crossing in July–September.' },
+  { id: 'heritage-punjab-sindh', title: 'Indus heritage trail', days: '6–8 days', stops: ['lahore', 'derawar-cholistan', 'mohenjo-daro', 'makli-thatta'], note: 'A winter road trip down the plains, from Mughal Lahore to Indus-era Mohenjo-daro.' },
+  { id: 'makran', title: 'Makran coast weekend', days: '2 days', stops: ['makli-thatta', 'hingol'], note: 'From Karachi: Makli one way, the coastal highway the other.' },
+  { id: 'swat-dir', title: 'Swat and Dir forests', days: '5–7 days', stops: ['swat-kalam', 'kumrat'], note: 'Summer valleys, forest camps and Gandhara heritage.' },
+];
+
+
+export const HERO_MEDIA = {
+  // Poster is a bundled local file; its author and licence live in the manifest and on /credits.
+  poster: MEDIA.extras?.['home-hero']?.path || '',
+  posterAlt: MEDIA.extras?.['home-hero']?.alt || 'Hunza Valley at golden hour, seen from Eagle’s Nest',
+  // Pexels clip (Pexels licence: free to use, attribution not required). Source kept as an internal record.
+  video: 'https://videos.pexels.com/video-files/29278952/12628629_3840_2160_30fps.mp4',
+  videoSource: 'https://www.pexels.com/video/stunning-aerial-view-of-mountain-road-in-pakistan-29278952/',
+  audio: '/audio/nature-peaceful.m4a',
+  coords: '36.32° N · 74.66° E',
+};
+
