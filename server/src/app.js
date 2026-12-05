@@ -7,6 +7,8 @@ import { requestId } from './middleware/requestId.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { destinationRouter } from './modules/destinations/destination.routes.js';
+import { packageRouter } from './modules/packages/package.routes.js';
 
 export function createApp() {
   const app = express();
@@ -41,6 +43,8 @@ export function createApp() {
   );
 
   app.use('/api/v1/health', healthRouter);
+  app.use('/api/v1/destinations', destinationRouter);
+  app.use('/api/v1/packages', packageRouter);
 
   app.use(notFound);
   app.use(errorHandler);
