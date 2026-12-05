@@ -7,6 +7,13 @@ This document is the factual inventory of the repository as it exists today, bef
 MERN transformation work begins. Every claim below was verified against the actual source
 file, not assumed from prior documentation.
 
+> **Correction (2026-12-06, during Phase 1 extraction):** this document originally stated
+> 38 destinations, based on a flawed `grep` heuristic (`^  {$` matched object-literal
+> openers belonging to more than one data array in the file, not just `DESTINATIONS`).
+> Extracting `DESTINATIONS` into its own module and counting its actual `id:` entries
+> shows the real count is **16**. The 11-tour-package count was independently re-verified
+> and is correct. All destination/package counts below have been corrected.
+
 ## 1. Repository state
 
 - Not previously a git repository. Initialized in this phase and the current working tree
@@ -86,7 +93,7 @@ and `public/_redirects` already handles client-side routing fallback.
 | `SEASONS` | 69 | 4 | |
 | `BUDGETS` / `STYLES` / `COMPANIONS` / `DIFFICULTIES` / `DURATIONS` | 76–104 | small enums | used by filters, quiz, concierge |
 | `CITIES` | 106 | 5 | departure cities with coords, for map routing |
-| `DESTINATIONS` | 116 | **38** | full shape below |
+| `DESTINATIONS` | 116 | **16** | full shape below |
 | `TOUR_PACKAGES` | 571 | **11** | built via `ttPackage()` factory, all from Travelon Today + 2 others |
 | `MEMBERSHIP_PLANS` | 622 | small | plan tiers with `discountRate` used by `memberPrice()` |
 | `STORIES` | 655 | — | editorial travel-journal entries |
@@ -206,7 +213,7 @@ before any refactor (brief §5 requirement) — see Phase 0 testing note below.
 ## 12. What must be preserved (non-negotiable, per transformation brief §4)
 
 - All 20 routes and their current UI/visual design.
-- All 38 destinations' existing descriptive content, coordinates, categories, images.
+- All 16 destinations' existing descriptive content, coordinates, categories, images.
 - All 11 tour packages' sourced prices, operator links, verification dates.
 - The `PriceTag` honesty behavior (always show basis; "Self-planned" when unsourced).
 - The pure domain functions listed in §9 (behavior, not necessarily location in the file).
@@ -218,7 +225,7 @@ before any refactor (brief §5 requirement) — see Phase 0 testing note below.
 
 | Frontend source | → MongoDB collection | Migration note |
 |---|---|---|
-| `DESTINATIONS` array (38 items) | `destinations` | `id` → `slug` (already kebab-case, e.g. `hunza`); `relatedIds` become slug refs |
+| `DESTINATIONS` array (16 items) | `destinations` | `id` → `slug` (already kebab-case, e.g. `hunza`); `relatedIds` become slug refs |
 | `src/data/destination-media.json` | embedded in `destinations.images[]` or kept as a joined static asset list | images stay local on disk for now per brief §8/§19; only *references* go in Mongo |
 | `TOUR_PACKAGES` (11 items, via `ttPackage()`) | `packages` | `destinationIds` → refs to `destinations._id`/slug; `sourceUrl`/`sourceCheckedAt`/`availabilityStatus` map directly |
 | `MEMBERSHIP_PLANS` | `membershipPlans` (new, small, could stay static) | low priority — static enough to leave in frontend initially |
