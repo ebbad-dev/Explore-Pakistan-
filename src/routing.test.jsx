@@ -33,6 +33,11 @@ describe('react-router-dom v7 upgrade — route mounting', () => {
       // Every page renders the shared header nav; if routing/App crashed,
       // this would never appear.
       await waitFor(() => expect(screen.getAllByRole('banner').length).toBeGreaterThan(0));
+      // A child component crashing (e.g. a ReferenceError from a bad
+      // extraction) is caught by the page's ErrorBoundary and rendered as
+      // this fallback instead of throwing — assert it never appears, or a
+      // real regression would silently pass the banner check above.
+      expect(screen.queryByText('Something went wrong on this page')).toBeNull();
     });
   }
 });
