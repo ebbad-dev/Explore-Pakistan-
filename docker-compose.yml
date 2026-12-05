@@ -1,0 +1,18 @@
+services:
+  mongo:
+    image: mongo:8
+    container_name: explore-pakistan-mongo-dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: explore_pakistan_dev
+    volumes:
+      - explore_pakistan_mongo_data:/data/db
+    # Mongo binds 0.0.0.0 *inside* the container (required for Docker's own
+    # NAT to reach it) — host-only access is enforced by publishing the port
+    # on 127.0.0.1 above, not inside the container.
+
+volumes:
+  explore_pakistan_mongo_data:
+    name: explore_pakistan_mongo_data
