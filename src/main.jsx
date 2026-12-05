@@ -823,25 +823,7 @@ const HERO_MEDIA = {
   coords: '36.32° N · 74.66° E',
 };
 
-// Utility & Helper Functions
-
-const pkrFormatter = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 });
-/** formatPkr(28500) → "PKR 28,500" */
-const formatPkr = (n) => (Number.isFinite(n) ? `PKR ${pkrFormatter.format(Math.round(n))}` : '—');
-const formatDate = (iso) => {
-  const d = new Date(`${iso}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-};
-const cx = (...parts) => parts.filter(Boolean).join(' ');
-const uid = (prefix = 'id') => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-const toNumber = (v, fallback = 0) => {
-  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/,/g, ''));
-  return Number.isFinite(n) ? n : fallback;
-};
-const labelOf = (list, id) => list.find((x) => x.id === id)?.label || id;
-const regionName = (id) => REGIONS.find((r) => r.id === id)?.name || id;
-const formatCoords = ({ lat, lng }) => `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'} · ${Math.abs(lng).toFixed(2)}° ${lng >= 0 ? 'E' : 'W'}`;
-const durationLabel = ([a, b]) => (a === b ? `${a} day${a > 1 ? 's' : ''}` : `${a}–${b} days`);
+import { pkrFormatter, formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel } from './utils/format.js';
 
 const PRICE_BASIS_LABEL = {
   'per-person': 'per person',
