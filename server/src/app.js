@@ -1,0 +1,49 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import rateLimit from 'express-rate-limit';
+import { env } from './config/env.js';
+import { requestId } from './middleware/requestId.js';
+import { notFound } from './middleware/notFound.js';
+import { errorHandler } from './middleware/errorHandler.js';
+import { healthRouter } from './modules/health/health.routes.js';
+
+export function createApp() {
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1); // Render/behind a reverse proxy — needed for correct secure-cookie and rate-limit IP detection
+
+  app.use(requestId);
+  app.use(helmet());
+  app.use(
+    cors({
+      origin(origin, callback) {
+        // Allow same-origin/non-browser requests (no Origin header) and anything
+        // on the explicit allowlist. Anything else is rejected, not reflected.
+        if (!origin || env.frontendOrigins.includes(origin)) return callback(null, true);
+        return callback(new Error('Not allowed by CORS'));
+      },
+      credentials: true,
+    }),
+  );
+  app.use(express.json({ limit: '1mb' }));
+
+  // General API rate limit. Auth routes (Phase 5) will layer a stricter limit.
+  app.use(
+    '/api',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 300,
+      standardHeaders: true,
+      legacyHeaders: false,
+    }),
+  );
+
+  app.use('/api/v1/health', healthRouter);
+
+  app.use(notFound);
+  app.use(errorHandler);
+
+  return app;
+}

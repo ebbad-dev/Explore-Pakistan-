@@ -3,6 +3,8 @@ dist
 .netlify
 .env.local
 .env.*.local
+.env
+server/.env
 media-review.html
 src/data/*.bak
 __pycache__/
