@@ -5228,7 +5228,7 @@ function RoutedErrorBoundary({ children }) {
   return <ErrorBoundary key={pathname}>{children}</ErrorBoundary>;
 }
 
-function App() {
+export function App() {
   return (
     <BrowserRouter>
       <MotionConfig reducedMotion="user">
@@ -5266,4 +5266,7 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+// Guarded so this module can be imported in tests (no #root element there)
+// without changing production behavior — index.html always provides #root.
+const rootEl = document.getElementById('root');
+if (rootEl) createRoot(rootEl).render(<App />);

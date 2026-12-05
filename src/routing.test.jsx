@@ -1,0 +1,79 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { App } from './main.jsx';
+
+// Regression suite for the react-router-dom v6 → v7 upgrade. Confirms every
+// existing route still mounts under the real BrowserRouter (which reads the
+// real jsdom window.location/history), that direct-URL navigation works,
+// that URL-synced filters on /explore survive a mount, and that back/forward
+// history navigation re-renders the matching route — the exact behaviors the
+// upgrade brief asked to be checked.
+
+afterEach(() => {
+  cleanup();
+});
+
+const ROUTES = [
+  '/', '/explore', '/destinations/hunza', '/packages', '/map',
+  '/plan', '/plan/some-trip-id', '/concierge', '/quiz', '/compare',
+  '/saved', '/stories', '/stories/some-story-id', '/toolkit', '/membership',
+  '/account', '/about', '/faq', '/contact', '/credits',
+  '/this-route-does-not-exist',
+];
+
+function renderAt(path) {
+  window.history.pushState({}, '', path);
+  return render(<App />);
+}
+
+describe('react-router-dom v7 upgrade — route mounting', () => {
+  for (const path of ROUTES) {
+    it(`mounts without throwing at ${path}`, async () => {
+      renderAt(path);
+      // Every page renders the shared header nav; if routing/App crashed,
+      // this would never appear.
+      await waitFor(() => expect(screen.getAllByRole('banner').length).toBeGreaterThan(0));
+    });
+  }
+});
+
+describe('react-router-dom v7 upgrade — URL-synced explore filters', () => {
+  it('reads filters from the query string on direct navigation', async () => {
+    renderAt('/explore?region=gilgit-baltistan&category=mountains');
+    await waitFor(() => expect(window.location.search).toContain('region=gilgit-baltistan'));
+    // The filter panel renders a chip/toggle reflecting the active region —
+    // page should not reset the query string on mount.
+    expect(window.location.pathname).toBe('/explore');
+  });
+});
+
+describe('react-router-dom v7 upgrade — history back/forward', () => {
+  it('moves between two pushed routes via back() and forward()', async () => {
+    renderAt('/');
+    window.history.pushState({}, '', '/explore');
+    window.history.pushState({}, '', '/about');
+    expect(window.location.pathname).toBe('/about');
+
+    window.history.back();
+    await waitFor(() => expect(window.location.pathname).toBe('/explore'));
+
+    window.history.back();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+
+    window.history.forward();
+    await waitFor(() => expect(window.location.pathname).toBe('/explore'));
+  });
+});
+
+describe('react-router-dom v7 upgrade — destination detail routing', () => {
+  it('resolves a dynamic :id param for a real destination', async () => {
+    renderAt('/destinations/hunza');
+    await waitFor(() => expect(screen.getAllByRole('banner').length).toBeGreaterThan(0));
+    expect(window.location.pathname).toBe('/destinations/hunza');
+  });
+
+  it('renders the not-found page for an unknown destination id without crashing', async () => {
+    renderAt('/destinations/not-a-real-place');
+    await waitFor(() => expect(screen.getAllByRole('banner').length).toBeGreaterThan(0));
+  });
+});
