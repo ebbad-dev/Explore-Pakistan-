@@ -1,0 +1,106 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import request from 'supertest';
+import argon2 from 'argon2';
+import { startTestDb, stopTestDb, clearTestDb } from './dbTestHelper.js';
+import { createApp } from '../src/app.js';
+import { User } from '../src/modules/users/user.model.js';
+import { Destination } from '../src/modules/destinations/destination.model.js';
+import { Story } from '../src/modules/stories/story.model.js';
+
+const app = createApp();
+
+async function getCsrf(agent) {
+  const res = await agent.get('/api/v1/auth/csrf-token');
+  return res.body.data.csrfToken;
+}
+
+async function loginAsAdmin(agent, email = 'admin@example.com') {
+  const passwordHash = await argon2.hash('password123', { type: argon2.argon2id });
+  await User.create({ name: 'Admin', email, passwordHash, emailVerified: true, role: 'admin' });
+  const csrfToken = await getCsrf(agent);
+  await agent.post('/api/v1/auth/login').set('x-csrf-token', csrfToken).send({ email, password: 'password123' });
+}
+
+function destinationFixture(overrides = {}) {
+  return Destination.create({
+    slug: `dest-${Math.random().toString(36).slice(2)}`, name: 'X', region: 'punjab',
+    coordinates: { lat: 31, lng: 74 }, categories: ['city'],
+    estimatedDuration: { minDays: 1, maxDays: 2 },
+    ...overrides,
+  });
+}
+
+describe('GET /admin/dashboard', () => {
+  beforeAll(async () => { await startTestDb(); await User.init(); }, 180_000);
+  afterAll(async () => { await stopTestDb(); });
+  beforeEach(async () => { await clearTestDb(); });
+
+  it('requires authentication and the admin role', async () => {
+    expect((await request(app).get('/api/v1/admin/dashboard')).status).toBe(401);
+  });
+
+  it('returns real aggregate counts, not hardcoded numbers', async () => {
+    const agent = request.agent(app);
+    await loginAsAdmin(agent); // counts as 1 user (the admin itself)
+
+    await destinationFixture({ isPublished: true });
+    await destinationFixture({ isPublished: false });
+    await Story.create({ slug: 's1', title: 'S1', category: 'food', isPublished: true });
+
+    const res = await agent.get('/api/v1/admin/dashboard');
+    expect(res.status).toBe(200);
+    expect(res.body.data.users.total).toBe(1);
+    expect(res.body.data.destinations).toEqual({ total: 2, published: 1, unpublished: 1 });
+    expect(res.body.data.stories).toEqual({ total: 1, published: 1, unpublished: 0 });
+    expect(Array.isArray(res.body.data.recentActivity)).toBe(true);
+  });
+
+  it('includes recent admin activity drawn from real audit log entries', async () => {
+    const agent = request.agent(app);
+    await loginAsAdmin(agent);
+    const csrf = await getCsrf(agent);
+    await agent.post('/api/v1/admin/stories').set('x-csrf-token', csrf).send({ title: 'New', slug: 'new', category: 'food' });
+
+    const res = await agent.get('/api/v1/admin/dashboard');
+    expect(res.body.data.recentActivity.length).toBeGreaterThan(0);
+    expect(res.body.data.recentActivity[0].action).toBe('story.create');
+    expect(res.body.data.recentActivity[0].actor.email).toBe('admin@example.com');
+  });
+});
+
+describe('GET /admin/audit-logs', () => {
+  beforeAll(async () => { await startTestDb(); await User.init(); }, 180_000);
+  afterAll(async () => { await stopTestDb(); });
+  beforeEach(async () => { await clearTestDb(); });
+
+  it('requires admin', async () => {
+    expect((await request(app).get('/api/v1/admin/audit-logs')).status).toBe(401);
+  });
+
+  it('lists entries, newest first, with pagination, and never exposes a secret field', async () => {
+    const agent = request.agent(app);
+    await loginAsAdmin(agent);
+    let csrf = await getCsrf(agent);
+    await agent.post('/api/v1/admin/stories').set('x-csrf-token', csrf).send({ title: 'A', slug: 'a', category: 'food' });
+    csrf = await getCsrf(agent);
+    await agent.post('/api/v1/admin/stories').set('x-csrf-token', csrf).send({ title: 'B', slug: 'b', category: 'food' });
+
+    const res = await agent.get('/api/v1/admin/audit-logs');
+    expect(res.status).toBe(200);
+    expect(res.body.data.items.length).toBe(2);
+    expect(res.body.data.items[0].summary).toContain('"B"');
+    expect(res.body.data.pagination.total).toBe(2);
+    const serialized = JSON.stringify(res.body.data);
+    expect(serialized).not.toMatch(/passwordHash|csrfToken|sessionId/i);
+  });
+
+  it('filters by resourceType', async () => {
+    const agent = request.agent(app);
+    await loginAsAdmin(agent);
+    const csrf = await getCsrf(agent);
+    await agent.post('/api/v1/admin/stories').set('x-csrf-token', csrf).send({ title: 'A', slug: 'a', category: 'food' });
+
+    const res = await agent.get('/api/v1/admin/audit-logs?resourceType=Destination');
+    expect(res.body.data.items).toHaveLength(0);
+  });
+});

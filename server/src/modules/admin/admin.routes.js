@@ -1,0 +1,30 @@
+import { Router } from 'express';
+import { authenticate, authorize } from '../../middleware/auth.js';
+import { doubleCsrfProtection } from '../../middleware/csrf.js';
+import { validate } from '../../middleware/validate.js';
+import { getDashboard, listAuditLogs } from './admin.controller.js';
+import { listAuditLogsQuerySchema } from './admin.validation.js';
+import {
+  listAdminStories, getAdminStory, createStory, updateStory, deleteStory,
+} from '../stories/story.controller.js';
+import {
+  listAdminStoriesQuerySchema, storyIdParamSchema, createStorySchema, updateStorySchema,
+} from '../stories/story.validation.js';
+
+// Everything under /api/v1/admin requires a real session AND the admin
+// role — authenticate() alone is not enough, matching the brief's explicit
+// requirement that frontend route protection is UX only, never the real
+// security boundary.
+export const adminRouter = Router();
+
+adminRouter.use(authenticate, authorize('admin'));
+
+adminRouter.get('/dashboard', getDashboard);
+
+adminRouter.get('/stories', validate(listAdminStoriesQuerySchema, 'query'), listAdminStories);
+adminRouter.get('/stories/:id', validate(storyIdParamSchema, 'params'), getAdminStory);
+adminRouter.post('/stories', doubleCsrfProtection, validate(createStorySchema, 'body'), createStory);
+adminRouter.patch('/stories/:id', doubleCsrfProtection, validate(storyIdParamSchema, 'params'), validate(updateStorySchema, 'body'), updateStory);
+adminRouter.delete('/stories/:id', doubleCsrfProtection, validate(storyIdParamSchema, 'params'), deleteStory);
+
+adminRouter.get('/audit-logs', validate(listAuditLogsQuerySchema, 'query'), listAuditLogs);
