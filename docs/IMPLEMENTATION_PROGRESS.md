@@ -132,7 +132,39 @@ verification script were stopped/removed; no leftover processes or files.
 **File changed:** `docker-compose.yml` — added the `healthcheck:` stanza (item 3 above);
 no other change to the service, ports, environment, or volume definition.
 
-## Next milestone: Phase 3/4 (wire frontend to real APIs)
+## Phase 3 — API contract verification ✅ complete
+
+Extended `server/tests/destinations.api.test.js` and `packages.api.test.js` with the
+full checklist: csv multi-value enum filters (`region=sindh,punjab`), season/difficulty
+filters, text search via `q` (including the unmatched-query → empty-list case, not an
+error), `sort=featured` ordering, limit-above-maximum rejection (400), one bad value
+inside an otherwise-valid csv list (400), package `minDays`/`maxDays` duration-range
+filters, package title search, an unmatched destination filter returning an empty list
+rather than an error, and explicit envelope-shape assertions (`success`/`message`/`data`
+on success, `success`/`message`/`errors` on failure) on both resources. All pass against
+the existing controllers/validation as written — no bugs in the filter/sort/pagination
+logic itself.
+
+**Real bug found and fixed**: DB-failure behavior was not previously tested. Added
+`server/tests/db-failure.test.js`, which kills the DB connection mid-test (not a graceful
+disconnect) and checks the API's actual response. Found that with no
+`serverSelectionTimeoutMS` set, a request made while Mongo is unreachable hung for the
+MongoDB driver's default **30-second** server-selection timeout before returning its 500
+— a real production risk (a brief DB blip would hang every in-flight request for 30s
+instead of failing fast). Fixed by setting `serverSelectionTimeoutMS: 5000` on both
+`server.js`'s and `seed.js`'s `mongoose.connect()` calls; confirmed the same scenario now
+fails in ~5s with the same `{success:false}` envelope. `/health/ready` correctly reports
+503 once the outage is detected; `/health/live` stays 200 throughout (liveness never
+depends on the DB, by design).
+
+**Slug compatibility confirmed**: the seed script maps the frontend's
+`DESTINATIONS[].id` directly to `Destination.slug` (e.g. `'hunza' → 'hunza'`), and the
+spot-check tests confirm this round-trips exactly — existing `/destinations/:id` URLs
+will keep working unchanged once Phase 4 points them at the API.
+
+47/47 server tests passing (was 26).
+
+## Next milestone: Phase 4 (wire frontend to real APIs)
 
 Docker is now verified end-to-end, so the next step per the brief's authorization is:
 
