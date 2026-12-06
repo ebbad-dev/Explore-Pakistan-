@@ -555,3 +555,65 @@ No deployment or push to a remote has been performed; all Phase 6 work is local,
 in the ten logical, independently-reviewable commits listed above. No persistent database
 volume was deleted at any point. Phase 7 has not been started, per the brief's explicit
 instruction.
+
+## Phase 7 — Admin dashboard and content management system (in progress)
+
+Builds a real, server-enforced administrative area (`/admin`) on top of Phases 0–6 without
+rebuilding or redesigning the public site. Every admin API requires
+`authenticate` + `authorize('admin')`; the frontend route guard is UX only, documented as
+such everywhere it appears.
+
+- **Milestone A — Repository audit** (`94472c2`): `docs/PHASE_7_AUDIT.md`. Confirms
+  `authenticate`/`authorize('admin')` already exist and are already exercised by
+  `GET /api/v1/users`; `createAdmin.js` remains the only admin-creation path, unchanged.
+  Establishes — by inspecting `src/data/stories.js` and the existing Stories page, not by
+  assuming the brief's suggested fields were sufficient — that stories are purely
+  editorial (no author/journal concept anywhere) and have no stored cover image today; the
+  frontend derives one at render time via `storyImage()`/`STORY_IMAGE_HINTS` in
+  `main.jsx`, which the Milestone B migration script ports server-side.
+- **Milestone B — Story model/migration/APIs, AuditLog, dashboard** (`f15398b`): `Story`
+  model and public `GET /stories`, `GET /stories/:slug`; `AuditLog` model and
+  `recordAuditLog()` service (built now, ahead of the brief's suggested order, because
+  every other admin mutation milestone needs it — a documented, deliberate reorder);
+  `GET /api/v1/admin/dashboard` with real aggregate counts (users/destinations/
+  packages/stories, active/suspended, published/unpublished) and `GET
+  /api/v1/admin/audit-logs`; `scripts/migrateStories.js`, an idempotent migration for the
+  existing nine stories (shape-comparison `isUnchanged()` check mirroring `seed.js`'s
+  existing convention, so reruns correctly report unchanged vs. updated). 25 new tests.
+- **Milestone C — Destination admin APIs** (`a1c2ea3`): `GET/POST /admin/destinations`,
+  `GET/PATCH/DELETE /admin/destinations/:id`. Explicit field allowlist (never
+  `$set: req.body`); duplicate-slug `E11000` surfaced as 400, not 500; publish/unpublish
+  transitions logged as a distinct audit action from an ordinary update; hard delete
+  refused with 409 when any trip stop or favourite still references the destination
+  (prefer unpublishing over breaking historical data). 12 new tests.
+- **Milestone D — Tour package admin APIs** (`e362dbe`): `GET/POST /admin/packages`,
+  `GET/PATCH/DELETE /admin/packages/:id`. Operator `sourceUrl` must be a real `https://`
+  link (never fabricated); `bookingMode` is excluded from the admin field allowlist
+  entirely, so it can never be set to anything but the model's locked `'inquiry-only'`
+  value — no path to fake instant booking exists, not even an unvalidated one; price
+  changes are logged as a distinct `package.price-change` audit action; hard delete
+  refused with 409 while any trip still references the package by slug. 10 new tests.
+- **Milestone E — Admin dashboard and destination/package frontend** (this entry): a new
+  `src/admin/` area — `AdminApp.jsx` (its own `<Routes>`, matched against the full
+  pathname since it's rendered directly by `main.jsx`'s `AppShell` rather than nested
+  under a React Router `<Route>`), a `RequireAdmin` guard (UX only — every API call is
+  independently rejected server-side), `AdminLayout.jsx` (sidebar/topbar, fully separate
+  from the public `<Layout>`, which the admin area never mounts), and its own toast store
+  (`useToasts.js` — intentionally not sharing state with the public site's `notify`/
+  `toasts`, which live in `AppProvider` and render via a `<ToastRegion>` the admin area
+  never mounts). Reusable `DataTable`, `Pagination`, `StatusBadge`, `ConfirmDialog`, and
+  form-field components. `DashboardPage` renders the real aggregate counts and recent
+  activity from Milestone B's dashboard endpoint. `DestinationsPage`/`PackagesPage` give
+  search, filtering, pagination, publish/unpublish, and delete (with the server's 409
+  reference-check surfaced in the confirmation dialog, not swallowed).
+  `DestinationFormPage`/`PackageFormPage` cover every field from their respective models,
+  including the image list, taxonomy checkboxes, and (for packages) a read-only
+  "Inquiry only" booking-mode notice. `main.jsx` was restructured minimally: `App()` now
+  renders a new `AppShell` that branches on `pathname.startsWith('/admin')` between the
+  existing public `<Routes>` (every one of its original `<Route>` elements kept exactly
+  as they were, just moved into `AppShell`) and `<AdminApp profile={profile} />`; `useApp`
+  was exported so `AppShell` could read `profile` to pass down (the admin area never
+  touches `AppContext` directly, by design — see above). Full regression: 223/223 server
+  tests, 153/153 frontend tests (run with `--pool=forks`; the `threads` pool crashes in
+  this sandbox for every test file, including ones untouched by this phase — a pre-
+  existing environment issue, not a regression).

@@ -1,0 +1,88 @@
+// Centralized client for the Phase 7 admin APIs (server/src/modules/admin).
+// Every call here hits an endpoint that requires authenticate+authorize('admin')
+// on the server — this module adds no client-side enforcement of its own,
+// since the brief is explicit that frontend route protection is UX only.
+
+import { apiFetch } from './client.js';
+import { mutateWithCsrf } from './csrf.js';
+
+function qs(params = {}) {
+  const parts = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
+  return parts.length ? `?${parts.join('&')}` : '';
+}
+
+export function getDashboard({ signal } = {}) {
+  return apiFetch('/admin/dashboard', { signal });
+}
+
+export function listAuditLogs(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/audit-logs${qs(params)}`, { signal });
+}
+
+// --- Destinations ---
+
+export function listAdminDestinations(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/destinations${qs(params)}`, { signal });
+}
+
+export function getAdminDestination(id, { signal } = {}) {
+  return apiFetch(`/admin/destinations/${id}`, { signal });
+}
+
+export function createDestination(body, { signal } = {}) {
+  return mutateWithCsrf('/admin/destinations', { body, signal });
+}
+
+export function updateDestination(id, body, { signal } = {}) {
+  return mutateWithCsrf(`/admin/destinations/${id}`, { method: 'PATCH', body, signal });
+}
+
+export function deleteDestination(id, { signal } = {}) {
+  return mutateWithCsrf(`/admin/destinations/${id}`, { method: 'DELETE', signal });
+}
+
+// --- Packages ---
+
+export function listAdminPackages(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/packages${qs(params)}`, { signal });
+}
+
+export function getAdminPackage(id, { signal } = {}) {
+  return apiFetch(`/admin/packages/${id}`, { signal });
+}
+
+export function createPackage(body, { signal } = {}) {
+  return mutateWithCsrf('/admin/packages', { body, signal });
+}
+
+export function updatePackage(id, body, { signal } = {}) {
+  return mutateWithCsrf(`/admin/packages/${id}`, { method: 'PATCH', body, signal });
+}
+
+export function deletePackage(id, { signal } = {}) {
+  return mutateWithCsrf(`/admin/packages/${id}`, { method: 'DELETE', signal });
+}
+
+// --- Stories ---
+
+export function listAdminStories(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/stories${qs(params)}`, { signal });
+}
+
+export function getAdminStory(id, { signal } = {}) {
+  return apiFetch(`/admin/stories/${id}`, { signal });
+}
+
+export function createStory(body, { signal } = {}) {
+  return mutateWithCsrf('/admin/stories', { body, signal });
+}
+
+export function updateStory(id, body, { signal } = {}) {
+  return mutateWithCsrf(`/admin/stories/${id}`, { method: 'PATCH', body, signal });
+}
+
+export function deleteStory(id, { signal } = {}) {
+  return mutateWithCsrf(`/admin/stories/${id}`, { method: 'DELETE', signal });
+}

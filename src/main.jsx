@@ -58,6 +58,7 @@ import * as authApi from './services/api/auth.js';
 import * as tripsApi from './services/api/trips.js';
 import * as favoritesApi from './services/api/favorites.js';
 import { ApiError } from './services/api/client.js';
+import { AdminApp } from './admin/AdminApp.jsx';
 
 // Motion tokens
 const MOTION = {
@@ -350,7 +351,10 @@ function ScrollToTop() {
 const DEFAULT_PROFILE = { signedIn: false, name: '', email: '', membership: 'explorer', joinedAt: null };
 const DEFAULT_PREFERENCES = { homeCity: 'islamabad', interests: [], pace: 'moderate' };
 const AppContext = createContext(null);
-const useApp = () => useContext(AppContext);
+// Exported so the admin area (src/admin/*), which lives outside this
+// module, can read the same signed-in profile/role/notify state as the
+// public site instead of duplicating any of it.
+export const useApp = () => useContext(AppContext);
 
 // App state provider
 function AppProvider({ children }) {
@@ -4487,42 +4491,56 @@ function AppDataGate({ children }) {
   return children;
 }
 
+// Splits the public site (with its Layout/header/footer) from the admin
+// area (its own layout entirely — see src/admin/AdminApp.jsx) by URL,
+// without changing any of the existing public <Route> elements below.
+function AppShell() {
+  const { pathname } = useLocation();
+  const { profile } = useApp();
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return <AdminApp profile={profile} />;
+  }
+  return (
+    <Layout>
+      <RoutedErrorBoundary>
+        <AppDataGate>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/explore" element={<ExplorePage />} />
+            <Route path="/destinations/:id" element={<DestinationPage />} />
+            <Route path="/packages" element={<PackagesPage />} />
+            <Route path="/map" element={<MapPage />} />
+            <Route path="/plan" element={<PlannerPage />} />
+            <Route path="/plan/:tripId" element={<PlannerPage />} />
+            <Route path="/concierge" element={<ConciergePage />} />
+            <Route path="/quiz" element={<QuizPage />} />
+            <Route path="/compare" element={<ComparePage />} />
+            <Route path="/saved" element={<SavedPage />} />
+            <Route path="/stories" element={<StoriesPage />} />
+            <Route path="/stories/:id" element={<StoryPage />} />
+            <Route path="/toolkit" element={<ToolkitPage />} />
+            <Route path="/membership" element={<MembershipPage />} />
+            <Route path="/account" element={<AccountPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/faq" element={<FaqPage />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="/credits" element={<CreditsPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </AppDataGate>
+      </RoutedErrorBoundary>
+    </Layout>
+  );
+}
+
 export function App() {
   return (
     <BrowserRouter>
       <MotionConfig reducedMotion="user">
         <AppProvider>
-          <Layout>
-            <RoutedErrorBoundary>
-              <AppDataGate>
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/explore" element={<ExplorePage />} />
-                <Route path="/destinations/:id" element={<DestinationPage />} />
-                <Route path="/packages" element={<PackagesPage />} />
-                <Route path="/map" element={<MapPage />} />
-                <Route path="/plan" element={<PlannerPage />} />
-                <Route path="/plan/:tripId" element={<PlannerPage />} />
-                <Route path="/concierge" element={<ConciergePage />} />
-                <Route path="/quiz" element={<QuizPage />} />
-                <Route path="/compare" element={<ComparePage />} />
-                <Route path="/saved" element={<SavedPage />} />
-                <Route path="/stories" element={<StoriesPage />} />
-                <Route path="/stories/:id" element={<StoryPage />} />
-                <Route path="/toolkit" element={<ToolkitPage />} />
-                <Route path="/membership" element={<MembershipPage />} />
-                <Route path="/account" element={<AccountPage />} />
-                <Route path="/verify-email" element={<VerifyEmailPage />} />
-                <Route path="/reset-password" element={<ResetPasswordPage />} />
-                <Route path="/about" element={<AboutPage />} />
-                <Route path="/faq" element={<FaqPage />} />
-                <Route path="/contact" element={<ContactPage />} />
-                <Route path="/credits" element={<CreditsPage />} />
-                <Route path="*" element={<NotFoundPage />} />
-              </Routes>
-              </AppDataGate>
-            </RoutedErrorBoundary>
-          </Layout>
+          <AppShell />
         </AppProvider>
       </MotionConfig>
     </BrowserRouter>

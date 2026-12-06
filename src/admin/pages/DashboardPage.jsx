@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertCircle, BookOpen, Loader2, MapPin, Package, Users } from 'lucide-react';
+import * as adminApi from '../../services/api/admin.js';
+import { AdminState } from '../components/AdminState.jsx';
+
+export function DashboardPage() {
+  const [state, setState] = useState('loading');
+  const [data, setData] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState('loading');
+    adminApi.getDashboard({ signal: controller.signal })
+      .then((d) => { setData(d); setState('ready'); })
+      .catch((err) => { if (err.name === 'AbortError') return; setState('error'); });
+    return () => controller.abort();
+  }, []);
+
+  if (state === 'loading') return <AdminState icon={Loader2} title="Loading dashboard…" />;
+  if (state === 'error') {
+    return <AdminState icon={AlertCircle} title="Couldn't load the dashboard">Check your connection and try again.</AdminState>;
+  }
+
+  const { users, destinations, packages, stories, recentActivity } = data;
+
+  return (
+    <div className="admin-page">
+      <h1>Dashboard</h1>
+      <div className="admin-stat-grid">
+        <StatCard icon={Users} label="Users" value={users.total} meta={`${users.active} active · ${users.suspended} suspended`} />
+        <StatCard icon={MapPin} label="Destinations" value={destinations.total} meta={`${destinations.published} published · ${destinations.unpublished} unpublished`} to="/admin/destinations" />
+        <StatCard icon={Package} label="Tour packages" value={packages.total} meta={`${packages.published} published · ${packages.unpublished} unpublished`} to="/admin/packages" />
+        <StatCard icon={BookOpen} label="Stories" value={stories.total} meta={`${stories.published} published · ${stories.unpublished} unpublished`} />
+      </div>
+
+      <section className="admin-card">
+        <h2>Recent administrative activity</h2>
+        {recentActivity.length === 0 ? (
+          <p className="admin-muted">Nothing has been logged yet.</p>
+        ) : (
+          <ul className="admin-activity-list">
+            {recentActivity.map((entry) => (
+              <li key={entry.id}>
+                <span className="admin-activity-summary">{entry.summary}</span>
+                <span className="admin-activity-meta">
+                  {entry.actor ? entry.actor.name : 'Unknown administrator'} · {new Date(entry.createdAt).toLocaleString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, meta, to }) {
+  const content = (
+    <>
+      <Icon size={22} aria-hidden="true" />
+      <div>
+        <div className="admin-stat-value">{value}</div>
+        <div className="admin-stat-label">{label}</div>
+        <div className="admin-stat-meta">{meta}</div>
+      </div>
+    </>
+  );
+  return to ? <Link to={to} className="admin-stat-card is-link">{content}</Link> : <div className="admin-stat-card">{content}</div>;
+}

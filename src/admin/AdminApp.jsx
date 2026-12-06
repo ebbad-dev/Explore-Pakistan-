@@ -1,0 +1,64 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AdminContext } from './context/AdminContext.jsx';
+import { useToasts } from './hooks/useToasts.js';
+import { AdminLayout } from './layouts/AdminLayout.jsx';
+import { DashboardPage } from './pages/DashboardPage.jsx';
+import { DestinationsPage } from './pages/DestinationsPage.jsx';
+import { DestinationFormPage } from './pages/DestinationFormPage.jsx';
+import { PackagesPage } from './pages/PackagesPage.jsx';
+import { PackageFormPage } from './pages/PackageFormPage.jsx';
+import './admin.css';
+
+// Frontend route protection is UX only — every admin API call this area
+// makes is independently rejected server-side unless the session's user
+// actually has role 'admin' (authenticate + authorize('admin'), see
+// server/src/modules/admin/admin.routes.js). This guard only avoids
+// flashing admin UI at a signed-out or non-admin visitor; it enforces
+// nothing by itself.
+function RequireAdmin({ profile, children }) {
+  if (!profile.signedIn) {
+    return (
+      <div className="admin-denied">
+        <h1>Sign in required</h1>
+        <p>You need to sign in with an administrator account to view this page.</p>
+        <a className="btn btn-primary" href="/account">Go to sign in</a>
+      </div>
+    );
+  }
+  if (profile.role !== 'admin') {
+    return (
+      <div className="admin-denied">
+        <h1>Administrators only</h1>
+        <p>Your account does not have administrator access.</p>
+        <a className="btn btn-primary" href="/">Return to the site</a>
+      </div>
+    );
+  }
+  return children;
+}
+
+// Rendered directly by src/main.jsx's AppShell (not nested under a
+// <Route path="/admin/*">), so the <Routes> below match against the full
+// browser pathname rather than a stripped-prefix remainder.
+export function AdminApp({ profile }) {
+  const { toasts, notify, dismissToast } = useToasts();
+
+  return (
+    <AdminContext.Provider value={{ profile, notify, toasts, dismissToast }}>
+      <RequireAdmin profile={profile}>
+        <AdminLayout>
+          <Routes>
+            <Route path="/admin" element={<DashboardPage />} />
+            <Route path="/admin/destinations" element={<DestinationsPage />} />
+            <Route path="/admin/destinations/new" element={<DestinationFormPage />} />
+            <Route path="/admin/destinations/:id" element={<DestinationFormPage />} />
+            <Route path="/admin/packages" element={<PackagesPage />} />
+            <Route path="/admin/packages/new" element={<PackageFormPage />} />
+            <Route path="/admin/packages/:id" element={<PackageFormPage />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
+          </Routes>
+        </AdminLayout>
+      </RequireAdmin>
+    </AdminContext.Provider>
+  );
+}
