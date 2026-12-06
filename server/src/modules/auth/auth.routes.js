@@ -1,0 +1,34 @@
+import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { validate } from '../../middleware/validate.js';
+import { doubleCsrfProtection, generateCsrfToken } from '../../middleware/csrf.js';
+import { ok } from '../../utils/apiResponse.js';
+import { registerSchema, loginSchema } from './auth.validation.js';
+import { register, login } from './auth.controller.js';
+
+export const authRouter = Router();
+
+// Tighter than the general /api limiter (300/15min) — these are the routes
+// brute-forcing actually targets.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many attempts. Try again later.', errors: [] },
+});
+
+// The frontend calls this once to obtain a CSRF token before any
+// state-changing auth request. Touching req.session forces express-session
+// to actually persist a session and send its cookie now — without this, a
+// brand-new visitor has no stable session id yet, and the CSRF token's
+// session-binding would mismatch on the very next request. See
+// src/middleware/csrf.js for why the binding needs this.
+authRouter.get('/csrf-token', (req, res) => {
+  req.session.csrfBootstrap = true;
+  const csrfToken = generateCsrfToken(req, res);
+  ok(res, { csrfToken });
+});
+
+authRouter.post('/register', authLimiter, doubleCsrfProtection, validate(registerSchema, 'body'), register);
+authRouter.post('/login', authLimiter, doubleCsrfProtection, validate(loginSchema, 'body'), login);

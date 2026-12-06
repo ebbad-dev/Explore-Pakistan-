@@ -1,6 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
 import { requestId } from './middleware/requestId.js';
@@ -10,6 +11,7 @@ import { createSessionMiddleware } from './middleware/session.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { destinationRouter } from './modules/destinations/destination.routes.js';
 import { packageRouter } from './modules/packages/package.routes.js';
+import { authRouter } from './modules/auth/auth.routes.js';
 
 export function createApp() {
   const app = express();
@@ -31,6 +33,7 @@ export function createApp() {
     }),
   );
   app.use(express.json({ limit: '1mb' }));
+  app.use(cookieParser()); // required by csrf-csrf to read req.cookies for the double-submit check
   app.use(createSessionMiddleware());
 
   // General API rate limit. Auth routes (Phase 5) will layer a stricter limit.
@@ -47,6 +50,7 @@ export function createApp() {
   app.use('/api/v1/health', healthRouter);
   app.use('/api/v1/destinations', destinationRouter);
   app.use('/api/v1/packages', packageRouter);
+  app.use('/api/v1/auth', authRouter);
 
   app.use(notFound);
   app.use(errorHandler);
