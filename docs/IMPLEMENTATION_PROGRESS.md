@@ -795,3 +795,28 @@ management.
   authorized *administrative* cancellation workflow instead); an already-terminal
   request returns `409`. Every create/cancel is recorded via the existing
   `recordAuditLog`. 18 new tests. Full regression: 270/270 server tests.
+- **Milestone D — Admin booking-request APIs and lifecycle enforcement** (this entry):
+  `GET /admin/booking-requests` (search by request number/customer name/customer
+  email, filter by status/package slug/date range, sort), `GET
+  /admin/booking-requests/:id` (full detail, including `adminNotes` — this is the
+  admin-only view, unlike every customer-facing endpoint from Milestone C), `PATCH
+  /admin/booking-requests/:id/status`, `POST /admin/booking-requests/:id/notes` — all
+  under the same `authenticate`+`authorize('admin')`+CSRF stack as every other
+  `/admin/*` route, reusing the exact same controller/route-mounting pattern Phase 7
+  established (functions live in `bookingRequest.controller.js`, routed from
+  `admin.routes.js`, no duplicate logic). Every status change is checked against
+  Milestone B's `BOOKING_STATUS_TRANSITIONS` before being written — an invalid
+  transition (e.g. `pending` straight to `confirmed`) is rejected with `409`, and the
+  frontend/admin UI is never given a path to assign an arbitrary status. Marking a
+  request `confirmed` requires a `confirmation` object (method/reference/confirmedAt/
+  explanation) in the same request body — there is no way to reach `confirmed` without
+  one, satisfying the brief's requirement that viewing or contacting alone can never
+  confirm a request; `recordedByAdminId` is always the acting administrator, from the
+  session. Cancelling an already-`confirmed` request additionally requires an explicit
+  `operatorCancellationConfirmed: true` acknowledgement in the body — the brief singles
+  this transition out as needing "an authorized administrative cancellation workflow",
+  not just an ordinary status change, so it's gated beyond the matrix check alone.
+  Every status change writes a `statusHistory` entry with a required customer-visible
+  `message`; the audit action logged is distinct per outcome
+  (`booking.confirm`/`booking.decline`/`booking.admin-cancel`/`booking.status-change`).
+  11 new tests. Full regression: 281/281 server tests.

@@ -26,6 +26,12 @@ import { listUsers, getUser, updateUserStatus } from '../users/user.controller.j
 import { listUsersQuerySchema, userIdParamSchema, updateUserStatusSchema } from '../users/user.validation.js';
 import { uploadMiddleware, uploadImage, deleteImage } from './image.controller.js';
 import { deleteImageQuerySchema } from './admin.validation.js';
+import {
+  listAdminBookingRequests, getAdminBookingRequest, updateBookingRequestStatus, addBookingRequestNote,
+} from '../booking-requests/bookingRequest.controller.js';
+import {
+  listAdminBookingRequestsQuerySchema, bookingRequestIdParamSchema, updateBookingRequestStatusSchema, addBookingRequestNoteSchema,
+} from '../booking-requests/bookingRequest.validation.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -61,5 +67,22 @@ adminRouter.patch('/users/:id/status', doubleCsrfProtection, validate(userIdPara
 
 adminRouter.post('/images', doubleCsrfProtection, uploadMiddleware, uploadImage);
 adminRouter.delete('/images', doubleCsrfProtection, validate(deleteImageQuerySchema, 'query'), deleteImage);
+
+adminRouter.get('/booking-requests', validate(listAdminBookingRequestsQuerySchema, 'query'), listAdminBookingRequests);
+adminRouter.get('/booking-requests/:id', validate(bookingRequestIdParamSchema, 'params'), getAdminBookingRequest);
+adminRouter.patch(
+  '/booking-requests/:id/status',
+  doubleCsrfProtection,
+  validate(bookingRequestIdParamSchema, 'params'),
+  validate(updateBookingRequestStatusSchema, 'body'),
+  updateBookingRequestStatus,
+);
+adminRouter.post(
+  '/booking-requests/:id/notes',
+  doubleCsrfProtection,
+  validate(bookingRequestIdParamSchema, 'params'),
+  validate(addBookingRequestNoteSchema, 'body'),
+  addBookingRequestNote,
+);
 
 adminRouter.get('/audit-logs', validate(listAuditLogsQuerySchema, 'query'), listAuditLogs);

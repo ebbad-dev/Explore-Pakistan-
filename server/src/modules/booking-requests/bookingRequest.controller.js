@@ -1,4 +1,4 @@
-import { BookingRequest, CUSTOMER_CANCELLABLE_STATUSES, generateRequestNumber } from './bookingRequest.model.js';
+import { BookingRequest, CUSTOMER_CANCELLABLE_STATUSES, BOOKING_STATUS_TRANSITIONS, generateRequestNumber } from './bookingRequest.model.js';
 import { Package } from '../packages/package.model.js';
 import { IDEMPOTENCY_KEY_PATTERN } from './bookingRequest.validation.js';
 import { ok } from '../../utils/apiResponse.js';
@@ -149,4 +149,109 @@ export const cancelMyBookingRequest = asyncHandler(async (req, res) => {
   });
 
   ok(res, toCustomerView(doc), 'Inquiry cancelled.');
+});
+
+// --- Admin (authenticate + authorize('admin'), applied by the router) ---
+
+export const listAdminBookingRequests = asyncHandler(async (req, res) => {
+  const { q, status, packageSlug, dateFrom, dateTo, sort, page, limit } = req.query;
+  const filter = {};
+  if (status) filter.status = status;
+  if (packageSlug) filter['packageSnapshot.slug'] = packageSlug;
+  if (dateFrom || dateTo) {
+    filter.startDate = {};
+    if (dateFrom) filter.startDate.$gte = dateFrom;
+    if (dateTo) filter.startDate.$lte = dateTo;
+  }
+  if (q) {
+    filter.$or = [
+      { requestNumber: { $regex: q, $options: 'i' } },
+      { customerName: { $regex: q, $options: 'i' } },
+      { customerEmail: { $regex: q, $options: 'i' } },
+    ];
+  }
+
+  const sortSpec = sort === 'oldest' ? { createdAt: 1 } : sort === 'startDate' ? { startDate: 1 } : { createdAt: -1 };
+
+  const [items, total] = await Promise.all([
+    BookingRequest.find(filter).sort(sortSpec).skip((page - 1) * limit).limit(limit).lean(),
+    BookingRequest.countDocuments(filter),
+  ]);
+
+  ok(res, { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
+});
+
+export const getAdminBookingRequest = asyncHandler(async (req, res) => {
+  const doc = await BookingRequest.findById(req.params.id).lean();
+  if (!doc) throw new ApiError(404, 'Booking request not found.');
+  ok(res, doc);
+});
+
+// The only way any request ever reaches 'confirmed' — genuine operator
+// confirmation details are required in the same request body, never
+// implied by merely viewing the request or a prior status change (brief
+// §9). Every transition is checked against the explicit, server-side-only
+// matrix; the frontend/admin UI never gets to assign an arbitrary status.
+export const updateBookingRequestStatus = asyncHandler(async (req, res) => {
+  const doc = await BookingRequest.findById(req.params.id);
+  if (!doc) throw new ApiError(404, 'Booking request not found.');
+
+  const { status: toStatus, message, confirmation, operatorCancellationConfirmed } = req.body;
+  const fromStatus = doc.status;
+
+  const allowedNextStatuses = BOOKING_STATUS_TRANSITIONS[fromStatus] || [];
+  if (!allowedNextStatuses.includes(toStatus)) {
+    throw new ApiError(409, `Cannot move a request from "${fromStatus}" to "${toStatus}".`);
+  }
+
+  if (toStatus === 'confirmed') {
+    if (!confirmation) {
+      throw new ApiError(400, 'Recording genuine operator confirmation details is required to mark a request confirmed.');
+    }
+    doc.confirmation = { ...confirmation, recordedByAdminId: req.user._id };
+  }
+
+  if (fromStatus === 'confirmed' && toStatus === 'cancelled' && !operatorCancellationConfirmed) {
+    throw new ApiError(400, 'Cancelling a confirmed request requires explicit acknowledgement that the operator cancellation was confirmed.');
+  }
+
+  doc.status = toStatus;
+  doc.statusHistory.push({
+    fromStatus, toStatus, message, actorRole: 'admin', actorUserId: req.user._id,
+  });
+  await doc.save();
+
+  const action = toStatus === 'confirmed' ? 'booking.confirm'
+    : toStatus === 'declined' ? 'booking.decline'
+      : toStatus === 'cancelled' ? 'booking.admin-cancel'
+        : 'booking.status-change';
+  await recordAuditLog(req, {
+    action,
+    resourceType: 'BookingRequest',
+    resourceId: doc._id,
+    summary: `${doc.requestNumber}: ${fromStatus} → ${toStatus}.`,
+    metadata: { fromStatus, toStatus },
+  });
+
+  ok(res, doc.toObject(), 'Status updated.');
+});
+
+// Private — this is the admin detail view, so adminNotes stays in the
+// response; nothing about this endpoint is ever reachable from a
+// customer-facing route.
+export const addBookingRequestNote = asyncHandler(async (req, res) => {
+  const doc = await BookingRequest.findById(req.params.id);
+  if (!doc) throw new ApiError(404, 'Booking request not found.');
+
+  doc.adminNotes.push({ adminUserId: req.user._id, note: req.body.note });
+  await doc.save();
+
+  await recordAuditLog(req, {
+    action: 'booking.note-added',
+    resourceType: 'BookingRequest',
+    resourceId: doc._id,
+    summary: `Added an internal note to ${doc.requestNumber}.`,
+  });
+
+  ok(res, doc.toObject(), 'Note added.', 201);
 });
