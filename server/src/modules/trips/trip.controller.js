@@ -108,3 +108,42 @@ export const duplicateTrip = asyncHandler(async (req, res) => {
 
   ok(res, duplicate.toObject(), 'Trip duplicated.', 201);
 });
+
+// Guest-data import (milestone G) — each local trip's own client-generated
+// `id` is stored as sourceLocalId, which the model indexes uniquely per
+// user (partial index, see trip.model.js). That makes this endpoint safe
+// to call more than once for the same local trip, including two
+// concurrent calls: the second either finds the already-imported trip up
+// front or hits the unique-index error, and either way reports it as
+// already imported rather than creating a duplicate. One bad/invalid
+// local trip never aborts the rest of the batch — each is attempted
+// independently and failures are reported individually so the caller can
+// decide what to do with its original (unimported) local copy.
+export const importTrips = asyncHandler(async (req, res) => {
+  const results = { imported: [], skipped: [], failed: [] };
+
+  for (const item of req.body.trips) {
+    const { id: sourceLocalId, ...fields } = item;
+    try {
+      const existing = await Trip.findOne({ userId: req.user._id, sourceLocalId }).lean();
+      if (existing) {
+        results.skipped.push({ sourceLocalId, tripId: existing._id, reason: 'Already imported.' });
+        continue;
+      }
+
+      const picked = pickTripFields(fields);
+      const days = await resolveDays(fields.days);
+      const trip = await Trip.create({ ...picked, ...(days ? { days } : {}), userId: req.user._id, sourceLocalId });
+      results.imported.push({ sourceLocalId, tripId: trip._id, trip: trip.toObject() });
+    } catch (err) {
+      if (err?.code === 11000) {
+        const existing = await Trip.findOne({ userId: req.user._id, sourceLocalId }).lean();
+        results.skipped.push({ sourceLocalId, tripId: existing?._id, reason: 'Already imported.' });
+        continue;
+      }
+      results.failed.push({ sourceLocalId, reason: err instanceof ApiError ? err.message : 'Could not import this trip.' });
+    }
+  }
+
+  ok(res, results, 'Import finished.');
+});
