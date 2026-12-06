@@ -13,6 +13,7 @@ import { destinationRouter } from './modules/destinations/destination.routes.js'
 import { packageRouter } from './modules/packages/package.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { userRouter } from './modules/users/user.routes.js';
+import { tripRouter } from './modules/trips/trip.routes.js';
 
 export function createApp() {
   const app = express();
@@ -53,6 +54,7 @@ export function createApp() {
   app.use('/api/v1/packages', packageRouter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/users', userRouter);
+  app.use('/api/v1/trips', tripRouter);
 
   app.use(notFound);
   app.use(errorHandler);
