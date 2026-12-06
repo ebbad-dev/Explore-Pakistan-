@@ -4130,9 +4130,134 @@ function AccountPage() {
           </div>
         </div>
       </div>
+      <div className="panel mt-4">
+        <h2 className="h-sub"><Send size={18} aria-hidden="true" /> My travel inquiries</h2>
+        <MyInquiriesPanel />
+      </div>
       <ConfirmDialog open={confirmRemove} onClose={() => setConfirmRemove(false)} title="Reset this device?" confirmLabel="Sign out and reset" danger onConfirm={async () => { await signOut(); setMembership('explorer'); setPreferences(DEFAULT_PREFERENCES); notify('Signed out and reset on this device'); }}>
         This signs you out and clears your membership choice and preferences on this device. Your account itself isn’t deleted — trips and saved places are kept.
       </ConfirmDialog>
+    </div>
+  );
+}
+
+const BOOKING_STATUS_LABELS = {
+  pending: 'Pending', under_review: 'Under review', operator_contacted: 'Operator contacted',
+  awaiting_customer: 'Awaiting your response', confirmed: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled',
+};
+const CUSTOMER_CANCELLABLE_STATUSES = ['pending', 'under_review', 'operator_contacted', 'awaiting_customer'];
+
+// "My Travel Inquiries" (brief §15) — lists what the customer submitted via
+// BookingInquiryForm (PackageDetails), never anything from adminNotes (the
+// API never returns that field to this endpoint at all, see
+// bookingRequest.controller.js's toCustomerView()).
+function MyInquiriesPanel() {
+  const { notify } = useApp();
+  const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
+  const [items, setItems] = useState([]);
+  const [selected, setSelected] = useState(null); // the full request object for the detail modal
+
+  const load = useCallback(() => {
+    setStatus('loading');
+    bookingRequestsApi.listMyBookingRequests({ page: 1, limit: 20 })
+      .then((data) => { setItems(data.items); setStatus('ready'); })
+      .catch(() => setStatus('error'));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const openDetail = (summary) => {
+    bookingRequestsApi.getMyBookingRequest(summary._id)
+      .then((full) => setSelected(full))
+      .catch((err) => notify(err instanceof ApiError ? err.message : 'Could not load this inquiry.', { tone: 'warn' }));
+  };
+
+  if (status === 'loading') return <EmptyState level={4} icon={Loader2} title="Loading your inquiries…" />;
+  if (status === 'error') {
+    return <EmptyState level={4} icon={AlertCircle} title="Couldn’t load your inquiries" actions={<button type="button" className="btn btn-ghost btn-sm" onClick={load}>Try again</button>} />;
+  }
+  if (!items.length) {
+    return <p className="muted small">You haven’t submitted any travel inquiries yet — look for “Submit a travel inquiry” on a package’s price details.</p>;
+  }
+
+  return (
+    <>
+      <ul className="plain-list">
+        {items.map((r) => {
+          const latest = r.statusHistory?.[r.statusHistory.length - 1];
+          return (
+            <li key={r._id} className="d-flex flex-wrap justify-content-between align-items-start gap-2 py-2" style={{ borderBottom: '1px solid var(--line)' }}>
+              <div>
+                <strong>{r.packageSnapshot.title}</strong>
+                <div className="small muted">
+                  {r.requestNumber} · {formatDate(r.startDate)}–{formatDate(r.endDate)} · {r.travelerCount} traveler{r.travelerCount === 1 ? '' : 's'}
+                </div>
+                <div className="small">{BOOKING_STATUS_LABELS[r.status] || r.status}{latest?.message ? ` — ${latest.message}` : ''}</div>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => openDetail(r)}>View</button>
+            </li>
+          );
+        })}
+      </ul>
+      <Modal open={!!selected} onClose={() => setSelected(null)} title={selected ? `Inquiry ${selected.requestNumber}` : ''} variant="side">
+        {selected && <InquiryDetail request={selected} onCancelled={(updated) => { setSelected(updated); load(); }} />}
+      </Modal>
+    </>
+  );
+}
+
+function InquiryDetail({ request, onCancelled }) {
+  const { notify } = useApp();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const cancellable = CUSTOMER_CANCELLABLE_STATUSES.includes(request.status);
+
+  const cancel = async () => {
+    setCancelling(true);
+    try {
+      const updated = await bookingRequestsApi.cancelMyBookingRequest(request._id, '');
+      notify('Inquiry cancelled.');
+      setConfirmOpen(false);
+      onCancelled(updated);
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Could not cancel this inquiry.', { tone: 'warn' });
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  return (
+    <div>
+      <p className="eyebrow">{request.packageSnapshot.operatorName}</p>
+      <h3>{request.packageSnapshot.title}</h3>
+      <dl className="detail-list">
+        <div><dt>Status</dt><dd>{BOOKING_STATUS_LABELS[request.status] || request.status}</dd></div>
+        <div><dt>Dates</dt><dd>{formatDate(request.startDate)} – {formatDate(request.endDate)}{request.flexibleDates ? ' (flexible)' : ''}</dd></div>
+        <div><dt>Travelers</dt><dd>{request.travelerCount}</dd></div>
+        <div><dt>Submitted</dt><dd>{formatDate(request.createdAt)}</dd></div>
+        <div><dt>Indicative price</dt><dd>{formatPkr(request.packageSnapshot.priceAmount)} ({PRICE_BASIS_LABEL[request.packageSnapshot.priceBasis]})</dd></div>
+      </dl>
+      <p className="small muted">The listed package price is indicative and subject to confirmation by the tour operator.</p>
+      <h4>Status history</h4>
+      <ul className="plain-list">
+        {request.statusHistory.map((h, i) => (
+          <li key={i} className="py-1">
+            <strong>{BOOKING_STATUS_LABELS[h.toStatus] || h.toStatus}</strong>
+            <div className="small muted">{formatDate(h.createdAt)}{h.message ? ` — ${h.message}` : ''}</div>
+          </li>
+        ))}
+      </ul>
+      {cancellable ? (
+        <>
+          <button type="button" className="btn btn-ghost text-danger-soft" onClick={() => setConfirmOpen(true)}><X size={16} aria-hidden="true" /> Cancel inquiry</button>
+          <ConfirmDialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Cancel this inquiry?" confirmLabel={cancelling ? 'Cancelling…' : 'Cancel inquiry'} danger onConfirm={cancel}>
+            This withdraws your travel inquiry. You can submit a new one at any time.
+          </ConfirmDialog>
+        </>
+      ) : (
+        <p className="small muted">
+          {request.status === 'confirmed' ? 'This inquiry has been confirmed by the operator — contact Explore Pakistan if you need to cancel.' : 'This inquiry is no longer eligible for self-service cancellation.'}
+        </p>
+      )}
     </div>
   );
 }

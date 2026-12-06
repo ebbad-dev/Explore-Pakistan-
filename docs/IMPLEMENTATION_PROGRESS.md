@@ -847,3 +847,17 @@ management.
   integration tests (signed-out redirect-to-sign-in, successful submission showing the
   reference, and the conditional-phone validation). Full regression: 281/281 server
   tests, 163/163 frontend tests, production build verified.
+- **Milestone F — Customer inquiry management interface** (this entry): a "My travel
+  inquiries" panel on `AccountPage` (`MyInquiriesPanel`) listing every inquiry the
+  signed-in user submitted — reference, package, dates, traveler count, current status,
+  and the latest customer-visible status-history message — with loading/error/empty
+  states reusing the existing `EmptyState` component. "View" opens a detail panel
+  (`InquiryDetail`, inside the existing `Modal`) showing the full customer-visible
+  status history and the indicative price with its disclaimer; `adminNotes` is never
+  fetched into this view in the first place (the API never returns it to this
+  endpoint). A "Cancel inquiry" action appears only when the request's status is
+  still customer-cancellable (mirrors the backend's `CUSTOMER_CANCELLABLE_STATUSES`
+  exactly — excludes `confirmed`, with an explicit explanatory message shown instead
+  in that case) and goes through the existing `ConfirmDialog` before calling
+  `cancelMyBookingRequest`. 2 new frontend integration tests. Full regression:
+  281/281 server tests, 165/165 frontend tests, production build verified.
