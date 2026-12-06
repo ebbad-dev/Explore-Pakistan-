@@ -626,3 +626,24 @@ such everywhere it appears.
   Destinations/Packages. No backend changes — Milestone B already shipped the story admin
   APIs this consumes. Full regression: 223/223 server tests, 153/153 frontend tests,
   production build verified.
+- **Milestone G — User management** (this entry): extended the existing admin-only
+  `listUsers` (now accepting `q`/`role`/`accountStatus` filters) and added `getUser` and
+  `updateUserStatus` to `user.controller.js`, routed from both the pre-existing
+  `GET /api/v1/users` and the brief's specified `/api/v1/admin/users`,
+  `/api/v1/admin/users/:id`, `PATCH /api/v1/admin/users/:id/status` — the same functions,
+  not duplicated logic, just mounted under both routers. `updateUserStatusSchema` is
+  `.strict()` and accepts only `accountStatus`, so there is no field an attacker could add
+  to also change a role through this path. `updateUserStatus` additionally, server-side:
+  rejects (400) an administrator trying to change their own account's status; rejects
+  (403) any attempt to suspend or reactivate another administrator through this
+  traveler-management action; records the acting administrator via the existing
+  `recordAuditLog`, logging `user.suspend`/`user.reactivate` as distinct actions. Confirmed
+  (by test) that a suspended account is rejected by the pre-existing `authenticate`
+  middleware on its very next request — no new enforcement needed there. 9 new backend
+  tests. Frontend: `UsersPage.jsx` (search, role/status filters, pagination, a
+  suspend/reactivate confirmation dialog that hides the action entirely for admin rows and
+  for the signed-in admin's own row) and `UserDetailPage.jsx` (full account detail —
+  verification status, join date, profile fields — with the same guarded suspend/
+  reactivate action). Added to `AdminApp`'s routes, `AdminLayout`'s sidebar nav, and the
+  dashboard's Users stat card now links to it. Full regression: 232/232 server tests,
+  153/153 frontend tests, production build verified.

@@ -22,6 +22,8 @@ import {
 import {
   listAdminPackagesQuerySchema, packageIdParamSchema, createPackageSchema, updatePackageSchema,
 } from '../packages/package.validation.js';
+import { listUsers, getUser, updateUserStatus } from '../users/user.controller.js';
+import { listUsersQuerySchema, userIdParamSchema, updateUserStatusSchema } from '../users/user.validation.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -50,5 +52,9 @@ adminRouter.get('/stories/:id', validate(storyIdParamSchema, 'params'), getAdmin
 adminRouter.post('/stories', doubleCsrfProtection, validate(createStorySchema, 'body'), createStory);
 adminRouter.patch('/stories/:id', doubleCsrfProtection, validate(storyIdParamSchema, 'params'), validate(updateStorySchema, 'body'), updateStory);
 adminRouter.delete('/stories/:id', doubleCsrfProtection, validate(storyIdParamSchema, 'params'), deleteStory);
+
+adminRouter.get('/users', validate(listUsersQuerySchema, 'query'), listUsers);
+adminRouter.get('/users/:id', validate(userIdParamSchema, 'params'), getUser);
+adminRouter.patch('/users/:id/status', doubleCsrfProtection, validate(userIdParamSchema, 'params'), validate(updateUserStatusSchema, 'body'), updateUserStatus);
 
 adminRouter.get('/audit-logs', validate(listAuditLogsQuerySchema, 'query'), listAuditLogs);

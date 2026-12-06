@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ROLE_IDS, ACCOUNT_STATUS_IDS } from './user.model.js';
 
 // .strict() on both levels: an unknown key (role, email, accountStatus,
 // passwordHash, ...) makes the whole request a 400, rather than silently
@@ -20,9 +21,25 @@ export const updateMeSchema = z
   })
   .strict();
 
-// Admin-only user listing (GET /api/v1/users) — pagination mirrors the
-// existing destinations/packages list endpoints.
+// Admin-only user listing (GET /api/v1/users, GET /api/v1/admin/users) —
+// pagination mirrors the existing destinations/packages list endpoints.
 export const listUsersQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  role: z.enum(ROLE_IDS).optional(),
+  accountStatus: z.enum(ACCOUNT_STATUS_IDS).optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
 });
+
+const objectIdPattern = /^[0-9a-fA-F]{24}$/;
+export const userIdParamSchema = z.object({
+  id: z.string().regex(objectIdPattern, 'Invalid user id'),
+});
+
+// Deliberately the only field this schema accepts: no role, no name, no
+// email — this endpoint exists to suspend/reactivate a traveler account,
+// nothing else. See user.controller.js's updateUserStatus for the actor/
+// target restrictions this alone cannot enforce.
+export const updateUserStatusSchema = z.object({
+  accountStatus: z.enum(ACCOUNT_STATUS_IDS),
+}).strict();

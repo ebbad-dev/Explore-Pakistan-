@@ -28,7 +28,7 @@ export function DashboardPage() {
     <div className="admin-page">
       <h1>Dashboard</h1>
       <div className="admin-stat-grid">
-        <StatCard icon={Users} label="Users" value={users.total} meta={`${users.active} active · ${users.suspended} suspended`} />
+        <StatCard icon={Users} label="Users" value={users.total} meta={`${users.active} active · ${users.suspended} suspended`} to="/admin/users" />
         <StatCard icon={MapPin} label="Destinations" value={destinations.total} meta={`${destinations.published} published · ${destinations.unpublished} unpublished`} to="/admin/destinations" />
         <StatCard icon={Package} label="Tour packages" value={packages.total} meta={`${packages.published} published · ${packages.unpublished} unpublished`} to="/admin/packages" />
         <StatCard icon={BookOpen} label="Stories" value={stories.total} meta={`${stories.published} published · ${stories.unpublished} unpublished`} />

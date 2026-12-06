@@ -65,6 +65,20 @@ export function deletePackage(id, { signal } = {}) {
   return mutateWithCsrf(`/admin/packages/${id}`, { method: 'DELETE', signal });
 }
 
+// --- Users ---
+
+export function listAdminUsers(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/users${qs(params)}`, { signal });
+}
+
+export function getAdminUser(id, { signal } = {}) {
+  return apiFetch(`/admin/users/${id}`, { signal });
+}
+
+export function updateUserStatus(id, accountStatus, { signal } = {}) {
+  return mutateWithCsrf(`/admin/users/${id}/status`, { method: 'PATCH', body: { accountStatus }, signal });
+}
+
 // --- Stories ---
 
 export function listAdminStories(params = {}, { signal } = {}) {

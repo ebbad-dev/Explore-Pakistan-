@@ -168,6 +168,15 @@
 .admin-image-row { display: flex; gap: .5rem; align-items: flex-start; margin-bottom: .5rem; }
 .admin-image-row .form-control { flex: 1; }
 
+.admin-detail-list { margin: 0; }
+.admin-detail-row {
+  display: flex; justify-content: space-between; gap: 1rem;
+  padding: .5rem 0; border-bottom: 1px solid var(--line, #e3ded2);
+}
+.admin-detail-row:last-child { border-bottom: 0; }
+.admin-detail-row dt { font-weight: 700; color: var(--text-muted, #5a6a6e); margin: 0; }
+.admin-detail-row dd { margin: 0; text-align: right; }
+
 @media (max-width: 860px) {
   .admin-sidebar { position: fixed; left: -260px; transition: left .2s ease; z-index: 40; }
   .admin-sidebar.is-open { left: 0; }
