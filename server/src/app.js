@@ -17,6 +17,7 @@ import { tripRouter } from './modules/trips/trip.routes.js';
 import { favoriteRouter } from './modules/favorites/favorite.routes.js';
 import { storyRouter } from './modules/stories/story.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
+import { bookingRequestRouter } from './modules/booking-requests/bookingRequest.routes.js';
 
 export function createApp() {
   const app = express();
@@ -61,6 +62,7 @@ export function createApp() {
   app.use('/api/v1/favorites', favoriteRouter);
   app.use('/api/v1/stories', storyRouter);
   app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1/booking-requests', bookingRequestRouter);
 
   app.use(notFound);
   app.use(errorHandler);

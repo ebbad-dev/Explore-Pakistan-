@@ -25,6 +25,14 @@ export const BOOKING_STATUS_TRANSITIONS = {
   cancelled: [],
 };
 
+// A customer may cancel their own request directly in any of these
+// statuses. `confirmed` is deliberately excluded here even though the
+// transition matrix above allows confirmed -> cancelled — the brief is
+// explicit that once a genuine operator confirmation is recorded,
+// cancellation must go through the authorized administrative workflow,
+// never a customer's own self-service action.
+export const CUSTOMER_CANCELLABLE_STATUSES = ['pending', 'under_review', 'operator_contacted', 'awaiting_customer'];
+
 // A short, human-readable reference shown to the customer and used for
 // admin search — not a secret, so collision resistance (not
 // unguessability) is what matters; the schema's unique index is the real

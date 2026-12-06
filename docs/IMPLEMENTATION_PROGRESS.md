@@ -741,3 +741,57 @@ performed at any point in this phase. No production or development data was dele
 every destructive-looking operation (destination/package hard delete, image delete) is
 reference-counted and refused when anything still depends on the record. Phase 8 has
 not been started, per the brief's explicit instruction.
+
+## Phase 8 — Booking inquiry and management system (in progress)
+
+Builds a genuine booking-*inquiry* workflow (never a reservation or payment system — see
+`docs/PHASE_8_AUDIT.md`'s "core business definition") on top of Phases 0–7, without
+touching the existing public browsing, trip planner, favourites, or admin content
+management.
+
+- **Milestone A — Repository audit and booking domain design** (`b239a55`):
+  `docs/PHASE_8_AUDIT.md`. Confirms the real `Package` field names/enums (not the
+  brief's assumed ones); documents that there is no dedicated package-detail route —
+  packages show in a `PackageCard` with a "Price details" side-modal
+  (`PackageDetails`), which is where the inquiry form gets added; notes that
+  `server/src/services/email/templates.js` already has unused
+  `bookingConfirmationEmail()`/`bookingStatusEmail()` scaffolding from Phase 1, with
+  wording already close enough to this phase's required tone to wire up directly
+  rather than duplicate.
+- **Milestone B — `BookingRequest` model and indexes** (`a0ba127`): a self-contained
+  `packageSnapshot` subdocument (resolved server-side from the real `Package`
+  document, never trusted from the client); `BOOKING_STATUS_TRANSITIONS`, an explicit
+  server-side-only transition matrix; `statusHistory` (customer-visible) kept
+  structurally separate from `adminNotes` (private) so "never expose admin notes to
+  customers" is enforced by simply never selecting that field into a customer-facing
+  response; a `confirmation` subdocument set only when an admin explicitly records
+  genuine operator confirmation; a partial unique index on `{userId, idempotencyKey}`
+  (same pattern as `Trip.sourceLocalId`); `startDate`/`endDate` as plain `'YYYY-MM-DD'`
+  strings, matching `Trip`'s existing convention, to avoid timezone-shift bugs. 10 new
+  tests.
+- **Milestone C — Customer booking-request API** (this entry): `POST
+  /booking-requests`, `GET /booking-requests/my`, `GET /booking-requests/:id`, `POST
+  /booking-requests/:id/cancel`, every route behind `authenticate` (no guest booking,
+  per the brief's explicit scope limit). The request body accepts only a package
+  *slug* plus travel/contact details (`.strict()` Zod schema) — `userId`,
+  `requestNumber`, `status`, and every package/price/operator field are rejected
+  outright if sent, not silently dropped (tested explicitly). The server resolves the
+  real `Package` document by slug, refuses an unpublished or `availabilityStatus:
+  'unavailable'` package, and builds the snapshot itself; `customerName`/
+  `customerEmail` come from the authenticated session, never the request body.
+  Idempotency: an `Idempotency-Key` header (validated against a plain
+  letters/digits/hyphen/underscore pattern) replays the original request's exact
+  response on a repeat instead of creating a second one, scoped per-user via the
+  Milestone B partial unique index; a malformed header is rejected before touching the
+  database. Every customer-facing query explicitly excludes `adminNotes`
+  (`.select('-adminNotes')`), and the one path that can't use `.select()` (the
+  freshly-created document) strips it via a shared `toCustomerView()` helper instead of
+  trusting every call site to remember. Cross-user isolation follows the exact
+  `Trip`/`Favorite` precedent: `GET`/`cancel` on another user's request id returns the
+  identical `404` as a nonexistent one, never `403`. Cancellation is only permitted
+  from a pre-confirmation status (`CUSTOMER_CANCELLABLE_STATUSES` — deliberately
+  excludes `confirmed`, even though the transition matrix technically allows
+  `confirmed -> cancelled`, since the brief requires that path to go through an
+  authorized *administrative* cancellation workflow instead); an already-terminal
+  request returns `409`. Every create/cancel is recorded via the existing
+  `recordAuditLog`. 18 new tests. Full regression: 270/270 server tests.
