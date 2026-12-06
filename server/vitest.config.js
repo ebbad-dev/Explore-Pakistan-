@@ -5,5 +5,9 @@ export default defineConfig({
     environment: 'node',
     hookTimeout: 180_000,
     testTimeout: 30_000,
+    // Not a production secret — env.js requires SESSION_SECRET to be set at
+    // all (fail-safe instead of a hardcoded default); this just satisfies
+    // that check for the test run.
+    env: { SESSION_SECRET: 'vitest-only-session-secret-never-used-outside-tests' },
   },
 });
