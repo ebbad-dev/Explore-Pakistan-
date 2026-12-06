@@ -107,6 +107,46 @@ field-by-field from an explicit allowlist.
   admin-bootstrap CLI's prompts), not password reset/verification tokens (only their SHA-256
   hashes are stored; the plaintext only ever exists in the one email it's sent in).
 
+## Resource ownership (Phase 6 — trips and favourites)
+
+Trips and favourites each belong to exactly one account, and the same pattern is applied
+everywhere one is looked up, changed, or removed:
+
+- Every query filters on `{..., userId: req.user._id}` at the database level — there is
+  no "fetch then check owner in application code" step that could be forgotten on one
+  route and not another.
+- `GET /trips/:id`, `PATCH /trips/:id`, `DELETE /trips/:id`, and `POST /trips/:id/
+  duplicate` all return an **identical `404`** whether the id doesn't exist at all or
+  belongs to a different account — never a `403`. A `403` would confirm the id is valid
+  and just not yours; the uniform `404` gives an attacker no signal either way (the same
+  account-enumeration-defense reasoning as Phase 5's login/resend-verification
+  responses).
+- `userId` is never accepted from a request body on any trip/favourite route — the
+  create/update Zod schemas are `.strict()`, so sending an extra `userId` field is
+  rejected outright with `400` rather than silently ignored (verified by a dedicated
+  test: `POST /trips` with a `userId` in the body creates nothing and returns `400`).
+  Ownership is set exclusively from `req.user._id`, derived from the session.
+- Verified against a real end-to-end run, not just the mocked test suite (see
+  `docs/IMPLEMENTATION_PROGRESS.md`'s Phase 6 milestone H): a second real user, logged
+  in against the actual dev database, received `404` for both a direct `GET` and a
+  direct `DELETE` of the first user's real trip id, and the first user's trip was
+  confirmed unchanged afterward.
+
+## Duplicate-safety under concurrency (Phase 6)
+
+- **Favourites**: `{userId, destinationId}` has a real unique index at the database
+  level, not just an application-level check-then-insert. The controller catches the
+  resulting `E11000` duplicate-key error and treats it as success rather than an error —
+  verified with a test that fires two concurrent `POST /favorites/:slug` requests for
+  the same user/destination and confirms exactly one favourite document exists
+  afterward.
+- **Guest-trip import**: `{userId, sourceLocalId}` has a unique index too (partial — it
+  only applies when `sourceLocalId` is a string, so ordinary trips are unaffected). The
+  import controller checks for an existing match before creating, *and* catches
+  `E11000` as a fallback for the race where two import requests for the same local trip
+  arrive concurrently — verified with an equivalent concurrent-request test. Either way
+  the second request is reported as "already imported," never a duplicate trip.
+
 ## Known limitations (not addressed in this phase)
 
 - No account lockout beyond per-IP rate limiting.
@@ -118,3 +158,8 @@ field-by-field from an explicit allowlist.
   domains) is a deployment decision still open — see `docs/AUTHENTICATION.md`'s "Cookie and
   domain assumptions". Local development is unaffected (same registrable domain,
   different port).
+- (Phase 6) Membership trip-count limits (e.g. "Explorer plan: up to 3 trips") are
+  enforced only in the frontend, same as before this phase — there is no server-side cap
+  on how many trips an authenticated account can create. This is a deliberate scope
+  decision (the brief did not ask to make membership/billing itself real), not an
+  oversight, but it means the limit is purely a UX nudge, not a real quota.

@@ -389,9 +389,10 @@ open deployment decision, not resolved by this phase.
 No deployment or push to a remote has been performed; all Phase 5 work is local, committed
 in the nine logical, independently-reviewable commits listed above.
 
-## Phase 6 — Persistent trips and favourites 🚧 in progress (milestones A–H complete)
+## Phase 6 — Persistent trips and favourites ✅ complete
 
-Eight independently-committed milestones so far (`4c7e51e` → `a490d59`). This phase
+Ten independently-committed milestones: `4c7e51e` → `a490d59` for A–G, `8ac358b` for H,
+and I below for the documentation/completion report. This phase
 migrates the existing localStorage-only trip planner and favourites into real,
 authenticated, database-backed persistence — explicitly a migration, not a redesign: the
 existing trip-planner UI, itinerary structure, drag-free reorder-by-button interaction,
@@ -497,12 +498,40 @@ and budget-calculation logic were preserved untouched; only where the data lives
     verification-only user accounts were removed directly from the dev database. No
     seed/destination data or persistent volume was touched or deleted.
 
-### Not yet done
+### Milestone I — Documentation and completion report
 
-Milestone I (documentation and final completion report, including `docs/
-TRIPS_AND_FAVORITES.md` and updates to `docs/API_DOCUMENTATION.md`, `docs/
-DATABASE_SCHEMA.md`, and `docs/SECURITY.md`) is in progress as the next and final
-commit of this phase.
+New `docs/TRIPS_AND_FAVORITES.md` (the feature-level overview: architecture, the
+guest/signed-in behavioral split, why three functions became `async`, the guest-import
+mechanics, budget handling, and a pointer to every relevant test file). Updated `docs/
+API_DOCUMENTATION.md` (`/trips`, `/favorites` route tables and bodies), `docs/
+DATABASE_SCHEMA.md` (`trips`, `favorites` collection reference), `docs/SECURITY.md`
+(resource-ownership and duplicate-safety-under-concurrency sections, plus the
+membership-limit known-limitation). This document.
+
+### Phase 6 acceptance criteria (per the brief's §17)
+
+| # | Criterion | Status |
+|---|---|---|
+| 1 | Authenticated users can create trips | ✅ `POST /trips`, `trips.api.test.js` |
+| 2 | Trips are saved in MongoDB | ✅ real-DB verified, milestone H |
+| 3 | Users can retrieve, edit, and delete their trips | ✅ `GET/PATCH/DELETE /trips/:id` |
+| 4 | Trips support multiple itinerary days | ✅ `days` array, up to 60 |
+| 5 | Reordering (day-reassignment select + up/down move, this app's actual interaction — see the audit's correction) persists | ✅ via `updateTrip` → debounced `PATCH` |
+| 6 | Budget estimates persist across sessions | ✅ `costs`/`packages` round-trip unchanged |
+| 7 | Users can save destinations as favourites | ✅ `POST /favorites/:slug` |
+| 8 | Favourites are unique per user+destination | ✅ real unique index, concurrency-tested |
+| 9 | Favourites persist across devices | ✅ server-backed, re-fetched on every sign-in |
+| 10 | Anonymous/local trip and favourite data can be safely migrated | ✅ `GuestImportDialog` + `POST /trips/import` |
+| 11 | Import operations are retry-safe (no duplication on repeat) | ✅ `sourceLocalId` partial unique index, concurrent-request test |
+| 12 | Users cannot access another user's trips or favourites | ✅ uniform 404, real-DB cross-user test |
+| 13 | Existing public destination/package browsing still works | ✅ untouched, full regression green |
+| 14 | Existing trip-planner UI/functionality is preserved, not redesigned | ✅ adapter-layer architecture, zero UI component changes |
+| 15 | Backend tests pass | ✅ 176/176 |
+| 16 | Frontend tests pass | ✅ 153/153 |
+| 17 | Production build succeeds | ✅ `npm run build` |
+| 18 | Actual MongoDB persistence is verified, not just mocked | ✅ milestone H's live-server run |
+| 19 | Documentation is updated | ✅ this commit |
+| 20 | No deployment, no push, no deleted persistent volume, Phase 7 not started | ✅ all local work only |
 
 ### Known limitations (Phase 6)
 
@@ -523,5 +552,6 @@ commit of this phase.
   would need to clear that flag or re-trigger import manually in a future iteration).
 
 No deployment or push to a remote has been performed; all Phase 6 work is local, committed
-in the eight (soon nine) logical, independently-reviewable commits listed above. No
-persistent database volume was deleted at any point.
+in the ten logical, independently-reviewable commits listed above. No persistent database
+volume was deleted at any point. Phase 7 has not been started, per the brief's explicit
+instruction.

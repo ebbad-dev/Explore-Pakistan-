@@ -1,8 +1,8 @@
 # Database schema
 
-MongoDB via Mongoose. Three collections exist as of Phase 5: `destinations`, `packages`
-(both from earlier phases, migrated from the frontend's static data — see
-`docs/PROJECT_AUDIT.md` §13), and `users` + `sessions` (added in Phase 5). Field
+MongoDB via Mongoose. Collections as of Phase 6: `destinations`, `packages` (both from
+earlier phases, migrated from the frontend's static data — see `docs/PROJECT_AUDIT.md`
+§13), `users` + `sessions` (Phase 5), and `trips` + `favorites` (Phase 6). Field
 definitions below are the schemas' own source of truth
 (`server/src/modules/*/*.model.js`) — read those files directly for anything this
 document doesn't cover.
@@ -62,3 +62,52 @@ Predates Phase 5 — migrated from `src/data/packages.js`. Key fields: `slug` (u
 `membershipEligibility` (enum array), `availabilityStatus`, `bookingMode` (always
 `'inquiry-only'` — no fake instant-book/payment, see `docs/PROJECT_AUDIT.md` §14),
 `isPublished`. Indexes: `destinationSlugs`, `isPublished`, `priceAmount`.
+
+## `trips` (`server/src/modules/trips/trip.model.js`) — Phase 6
+
+A trip belongs to exactly one user; every query from the API is scoped to
+`{userId: req.user._id}` — see `docs/API_DOCUMENTATION.md` and `docs/SECURITY.md`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `userId` | ObjectId ref `User`, required | Never settable from a request body — set exclusively from the authenticated session. |
+| `title` | String, required, 1–80 chars, default `'Untitled trip'` | |
+| `startCity` / `startDate` / `season` / `style` / `notes` | String | `startDate` is `YYYY-MM-DD` or empty, validated by regex, not by `Date` parsing (matches the frontend's own convention). |
+| `groupSize` | Number, 1–50, default 2 | |
+| `budgetTarget` | Number, min 0 | |
+| `interests` | String array, max 30 | |
+| `days` | Array of day subdocuments, max 60 | See below. |
+| `costs` | Subdocument | `roomRate`, `rooms`, `foodPerPersonPerDay`, `transport`, `activities`, `other` (all Number, min 0), `contingencyPct` (0–100). Mirrors the frontend's own budget-calculator inputs (`src/utils/domain.js`) field-for-field — this phase did not invent a new budget model. |
+| `packages` | Array of `{ packageId, quantity }`, max 50 | |
+| `status` | enum `['active', 'archived']`, default `'active'` | Reserved for a future soft-archive feature; no frontend UI yet. `DELETE /trips/:id` is a real hard delete today, not a status change. |
+| `sourceLocalId` | String, default `null` | Set only by the guest-data import flow (`POST /trips/import`) — the local trip's own client-generated id, used to make re-importing idempotent. |
+| `createdAt` / `updatedAt` | Date | Mongoose `timestamps: true`. |
+
+**Day subdocument** (`_id: false` — the `id` field below is the real identifier,
+client-controlled rather than a Mongo-generated ObjectId, so the server shape can round-trip
+through the frontend's existing local shape without inventing new ids for every day/stop):
+`id` (String, required), `notes` (String, max 2000), `stops` (array, max 20 per day).
+
+**Stop subdocument** (`_id: false`): `id` (String, required), `destinationSlug` (String,
+required — the identifier the client sends), `destinationId` (ObjectId ref `Destination`,
+required — resolved server-side from the slug), `destinationName` (String, required — a
+denormalized snapshot, so a historical itinerary stays meaningful even if the destination
+is later renamed, edited, or unpublished), `note` (String, max 160).
+
+**Indexes**: `{userId: 1, updatedAt: -1}` (the `GET /trips` list sort); `{userId: 1,
+sourceLocalId: 1}` unique, with a **partial filter** (`sourceLocalId: {$type: 'string'}`)
+so the uniqueness constraint only applies to imported trips — an ordinary trip's
+`sourceLocalId` is `null` and never collides with another ordinary trip's.
+
+## `favorites` (`server/src/modules/favorites/favorite.model.js`) — Phase 6
+
+| Field | Type | Notes |
+|---|---|---|
+| `userId` | ObjectId ref `User`, required | |
+| `destinationId` | ObjectId ref `Destination`, required | |
+| `destinationSlug` | String, required | Denormalized alongside `destinationId` so the API layer never needs an extra lookup just to report which slug a favourite is for. |
+| `createdAt` | Date | `timestamps: { createdAt: true, updatedAt: false }` — a favourite is never "updated", only created or removed. |
+
+**Indexes**: `{userId: 1, destinationId: 1}` unique (the core duplicate-prevention
+constraint — a user can only favourite a given destination once, enforced at the database
+level, not just in application code); `{userId: 1, createdAt: -1}` (list ordering).

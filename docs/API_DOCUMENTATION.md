@@ -135,6 +135,64 @@ shape as the user object above (no password/token fields, even though the contro
 uses `.lean()` and strips them by hand as a second layer on top of the already-excluded
 `select: false` fields).
 
+## Trips (`/trips`)
+
+Every route requires a session (`authenticate`); every one returns the same `401` as
+the other authenticated routes if there's no session. A trip belongs to exactly one
+account — every lookup is scoped to `{_id, userId: req.user._id}`, and `GET`, `PATCH`,
+`DELETE` and `duplicate` all return an identical `404 "Trip not found."` whether the id
+doesn't exist or belongs to someone else, never a `403` — a trip id alone never confirms
+whose account it belongs to.
+
+| Method | Path | CSRF | Notes |
+|---|---|---|---|
+| GET | `/trips` | — | Query: `page` (default 1), `limit` (default 20, max 50). Only the current user's trips, sorted by `updatedAt` desc. Returns `{ items, pagination }`. |
+| POST | `/trips` | required | Body: any subset of the trip fields below. `201` with the created trip. |
+| GET | `/trips/:id` | — | `400` for a malformed id (not a 24-char hex string), `404` if not found/not yours. |
+| PATCH | `/trips/:id` | required | Body: any subset of the trip fields below — only the fields sent are changed; everything else is left as-is. `userId` is never a settable field (rejected outright by the `.strict()` schema, not silently ignored). |
+| DELETE | `/trips/:id` | required | Hard delete. `404` if not found/not yours. |
+| POST | `/trips/:id/duplicate` | required | Creates a brand-new trip with the same content — fresh `_id`, fresh day/stop ids, no copied `sourceLocalId`/timestamps. `201` with the duplicate. |
+| POST | `/trips/import` | required | Guest-data migration — see below. |
+
+**Trip fields** (all optional on create/update; create fills in the model's own
+defaults for anything omitted): `title`, `startCity`, `startDate` (`YYYY-MM-DD` or
+empty), `season`, `groupSize`, `budgetTarget`, `style`, `interests` (string array),
+`notes`, `days` (see below), `costs` (`{ roomRate, rooms, foodPerPersonPerDay,
+transport, activities, other, contingencyPct }`, all numbers), `packages` (`[{
+packageId, quantity }]`).
+
+**`days`** — `[{ id, notes, stops: [{ id, destinationSlug, note }] }]`. Every
+`destinationSlug` across every day is resolved against the real `Destination`
+collection in one batched query; if any slug doesn't resolve, the whole request is
+rejected with `400 "Unknown destination(s): ..."` (create/update) — the response
+attaches `destinationId`/`destinationName` to each stop once resolved.
+
+**`POST /trips/import`** — body `{ trips: [{ id, ...trip fields }] }` (max 200). Each
+local trip's own `id` becomes `sourceLocalId`, which is uniquely indexed per user — so
+importing the same local trip twice, including two concurrent import requests, is
+reported as already-imported rather than creating a duplicate. Every item in the batch
+is attempted independently: one trip with an unresolvable destination is reported as
+failed without aborting the rest. `200` with:
+
+```jsonc
+{
+  "imported": [{ "sourceLocalId": "...", "tripId": "...", "trip": { /* full trip */ } }],
+  "skipped":  [{ "sourceLocalId": "...", "tripId": "...", "reason": "Already imported." }],
+  "failed":   [{ "sourceLocalId": "...", "reason": "Unknown destination(s): ..." }]
+}
+```
+
+## Favorites (`/favorites`)
+
+Every route requires a session; same `401` pattern as above. A favourite belongs to
+exactly one account.
+
+| Method | Path | CSRF | Notes |
+|---|---|---|---|
+| GET | `/favorites` | — | Returns `{ items }` — full destination records for the current user's favourites (plus `favoritedAt`), no pagination (dataset is small). |
+| POST | `/favorites/:destinationSlug` | required | `404` if the slug doesn't resolve to a published destination. Idempotent — favouriting an already-favourited destination (including a race between two concurrent requests) returns the existing favourite instead of erroring. |
+| DELETE | `/favorites/:destinationSlug` | required | Idempotent — removing a favourite that doesn't exist is a no-op, always `200`. |
+
 ## Error shapes
 
 A validation failure (`400`) includes `errors: [{ path, message }, ...]` per
