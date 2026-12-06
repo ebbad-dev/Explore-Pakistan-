@@ -2,9 +2,10 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { validate } from '../../middleware/validate.js';
 import { doubleCsrfProtection, generateCsrfToken } from '../../middleware/csrf.js';
+import { authenticate } from '../../middleware/auth.js';
 import { ok } from '../../utils/apiResponse.js';
 import { registerSchema, loginSchema } from './auth.validation.js';
-import { register, login } from './auth.controller.js';
+import { register, login, logout, me } from './auth.controller.js';
 
 export const authRouter = Router();
 
@@ -32,3 +33,5 @@ authRouter.get('/csrf-token', (req, res) => {
 
 authRouter.post('/register', authLimiter, doubleCsrfProtection, validate(registerSchema, 'body'), register);
 authRouter.post('/login', authLimiter, doubleCsrfProtection, validate(loginSchema, 'body'), login);
+authRouter.post('/logout', doubleCsrfProtection, logout);
+authRouter.get('/me', authenticate, me);

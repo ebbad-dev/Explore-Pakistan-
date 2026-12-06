@@ -20,6 +20,12 @@ function saveSession(req) {
   });
 }
 
+function destroySession(req) {
+  return new Promise((resolve, reject) => {
+    req.session.destroy((err) => (err ? reject(err) : resolve()));
+  });
+}
+
 export const register = asyncHandler(async (req, res) => {
   const { name, email, password } = req.body; // no role/accountStatus accepted — not in registerSchema at all
 
@@ -80,4 +86,20 @@ export const login = asyncHandler(async (req, res) => {
   await saveSession(req); // persisted before the response is sent, per brief §9
 
   ok(res, user.toJSON(), 'Signed in.');
+});
+
+export const logout = asyncHandler(async (req, res) => {
+  // Idempotent: an already-expired/invalid session (no session.destroy-able
+  // state) still results in the same success response and a cleared cookie,
+  // never an error — there's nothing unsafe about "logging out" twice.
+  if (req.session) await destroySession(req);
+  res.clearCookie('ep.sid', { path: '/' });
+  ok(res, {}, 'Signed out.');
+});
+
+export const me = asyncHandler(async (req, res) => {
+  // authenticate() already loaded req.user and rejected anything invalid —
+  // this route exists to let the frontend restore auth state after a
+  // refresh, nothing more.
+  ok(res, req.user.toJSON());
 });
