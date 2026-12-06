@@ -7,16 +7,7 @@
 // mutation keeps this correct without the caller having to reason about it.
 
 import { apiFetch } from './client.js';
-
-async function getCsrfToken({ signal } = {}) {
-  const { csrfToken } = await apiFetch('/auth/csrf-token', { signal });
-  return csrfToken;
-}
-
-async function mutate(path, { method = 'POST', body, signal } = {}) {
-  const csrfToken = await getCsrfToken({ signal });
-  return apiFetch(path, { method, body, signal, headers: { 'x-csrf-token': csrfToken } });
-}
+import { mutateWithCsrf as mutate } from './csrf.js';
 
 export function register({ name, email, password, confirmPassword }, { signal } = {}) {
   return mutate('/auth/register', { body: { name, email, password, confirmPassword }, signal });

@@ -55,6 +55,8 @@ import { usePersistentState } from './hooks/usePersistentState.js';
 import { MEDIA_DESTINATIONS, destinationMedia, extraMedia, allCreditedMedia, hasLicenceUrl } from './utils/media.js';
 import { hydrateAppData } from './services/api/hydrateAppData.js';
 import * as authApi from './services/api/auth.js';
+import * as tripsApi from './services/api/trips.js';
+import * as favoritesApi from './services/api/favorites.js';
 import { ApiError } from './services/api/client.js';
 
 // Motion tokens
@@ -352,9 +354,16 @@ const useApp = () => useContext(AppContext);
 
 // App state provider
 function AppProvider({ children }) {
-  const [favoritesRaw, setFavorites] = usePersistentState('favorites', [], isStringArray);
+  const [localFavoritesRaw, setFavorites] = usePersistentState('favorites', [], isStringArray);
   const [collections, setCollections] = usePersistentState('collections', [], validCollections);
-  const [trips, setTrips] = usePersistentState('trips', [], validTrips);
+  const [localTrips, setLocalTrips] = usePersistentState('trips', [], validTrips);
+  // Server-backed trips/favourites (Phase 6) — populated from the database
+  // once a real session exists; a signed-in user's `trips`/`favoritesRaw`
+  // below are these, never the localStorage copies above, which stay put
+  // untouched as a guest's (or not-yet-migrated) local data.
+  const [serverTrips, setServerTrips] = useState([]);
+  const [serverFavoriteSlugs, setServerFavoriteSlugs] = useState([]);
+  const [tripsStatus, setTripsStatus] = useState('idle'); // 'idle' | 'loading' | 'ready' | 'error'
   const [comparisonRaw, setComparison] = usePersistentState('comparison', [], (v) => isStringArray(v) && v.length <= 3);
   const [visitedRaw, setVisited] = usePersistentState('visited', [], isStringArray);
   const [recentRaw, setRecent] = usePersistentState('recent', [], isStringArray);
@@ -427,6 +436,11 @@ function AppProvider({ children }) {
 
   // Drop IDs that no longer exist in the catalogue (treat storage as untrusted).
   const known = (ids) => ids.filter((id) => getDestination(id));
+  // A signed-in user's trips/favourites always come from the server — real
+  // persistence, available on any device — never from this browser's
+  // localStorage; a guest's come only from localStorage, same as always.
+  const trips = profile.signedIn ? serverTrips : localTrips;
+  const favoritesRaw = profile.signedIn ? serverFavoriteSlugs : localFavoritesRaw;
   const favorites = useMemo(() => known(favoritesRaw), [favoritesRaw]);
   const comparison = useMemo(() => known(comparisonRaw), [comparisonRaw]);
   const visited = useMemo(() => known(visitedRaw), [visitedRaw]);
@@ -441,13 +455,56 @@ function AppProvider({ children }) {
   }, []);
   const dismissToast = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
+  // Load the signed-in user's real trips/favourites the moment a session is
+  // confirmed, and drop them again on sign-out (see docs/PHASE_6_AUDIT.md
+  // for why the server is the source of truth here, never localStorage).
+  useEffect(() => {
+    if (!authUser) {
+      setServerTrips([]);
+      setServerFavoriteSlugs([]);
+      setTripsStatus('idle');
+      return;
+    }
+    const controller = new AbortController();
+    setTripsStatus('loading');
+    Promise.all([
+      tripsApi.listTrips({ signal: controller.signal }),
+      favoritesApi.listFavoriteSlugs({ signal: controller.signal }),
+    ]).then(([loadedTrips, loadedSlugs]) => {
+      setServerTrips(loadedTrips);
+      setServerFavoriteSlugs(loadedSlugs);
+      setTripsStatus('ready');
+    }).catch((err) => {
+      if (err.name === 'AbortError') return;
+      console.error('[Explore Pakistan] failed to load trips/favourites', err);
+      setTripsStatus('error');
+      notify('Could not load your saved trips. Check your connection and refresh.', { tone: 'warn' });
+    });
+    return () => controller.abort();
+  }, [authUser, notify]);
+
   // Toggles read the current state, update it, then notify (no side effects inside updaters).
+  // Signed-in: optimistic update against the server list, rolled back if
+  // the request fails. Guest: unchanged localStorage toggle.
   const toggleFavorite = useCallback((id) => {
     const d = getDestination(id);
-    const on = favoritesRaw.includes(id);
+    if (profile.signedIn) {
+      const on = serverFavoriteSlugs.includes(id);
+      setServerFavoriteSlugs((prev) => (on ? prev.filter((x) => x !== id) : [...prev.filter((x) => x !== id), id]));
+      const request = on ? favoritesApi.removeFavorite(id) : favoritesApi.addFavorite(id);
+      request.then(() => {
+        notify(on ? `Removed ${d.name} from favourites` : `Saved ${d.name} to favourites`, on ? {} : { action: { label: 'View saved', to: '/saved' } });
+      }).catch((err) => {
+        console.error('[Explore Pakistan] failed to update favourite', err);
+        setServerFavoriteSlugs((prev) => (on ? [...prev.filter((x) => x !== id), id] : prev.filter((x) => x !== id)));
+        notify('Could not update your favourites — please try again.', { tone: 'warn' });
+      });
+      return;
+    }
+    const on = localFavoritesRaw.includes(id);
     setFavorites((prev) => (on ? prev.filter((x) => x !== id) : [...prev.filter((x) => x !== id), id]));
     notify(on ? `Removed ${d.name} from favourites` : `Saved ${d.name} to favourites`, on ? {} : { action: { label: 'View saved', to: '/saved' } });
-  }, [favoritesRaw, setFavorites, notify]);
+  }, [profile.signedIn, serverFavoriteSlugs, localFavoritesRaw, setFavorites, notify]);
 
   const toggleCompare = useCallback((id) => {
     const d = getDestination(id);
@@ -471,20 +528,94 @@ function AppProvider({ children }) {
 
   const recordView = useCallback((id) => setRecent((prev) => [id, ...prev.filter((x) => x !== id)].slice(0, 8)), [setRecent]);
 
-  // Trip actions
+  // Trip actions. createTrip/deleteTrip/duplicateTrip are async (they
+  // always return a Promise, even on the guest path) so every caller can
+  // await the real, persisted result before treating a save as successful
+  // — important once a signed-in trip only truly exists after the server
+  // confirms it. updateTrip/addStops stay fire-and-forget-looking: they
+  // operate on an already-known trip id, update local state optimistically,
+  // and (when signed in) sync to the server on a short debounce so rapid
+  // edits (e.g. typing a note) don't trigger a PATCH per keystroke.
   const canCreateTrip = trips.length < plan.limits.trips;
-  const createTrip = useCallback((overrides = {}) => {
+  const pendingTripPatchesRef = useRef({});
+  const tripPatchTimersRef = useRef({});
+  const flushTripPatch = useCallback((id) => {
+    const patch = pendingTripPatchesRef.current[id];
+    delete pendingTripPatchesRef.current[id];
+    delete tripPatchTimersRef.current[id];
+    if (!patch) return;
+    tripsApi.updateTrip(id, patch).catch((err) => {
+      console.error('[Explore Pakistan] failed to save trip', err);
+      notify('Could not save your last change — check your connection and try again.', { tone: 'warn' });
+    });
+  }, [notify]);
+
+  const createTrip = useCallback(async (overrides = {}) => {
     if (trips.length >= plan.limits.trips) {
       notify(`${plan.name} includes up to ${plan.limits.trips} trip plans. Delete one or upgrade for unlimited plans.`, { tone: 'warn', action: { label: 'See plans', to: '/membership' } });
       return null;
     }
+    if (profile.signedIn) {
+      try {
+        const trip = await tripsApi.createTrip(overrides);
+        setServerTrips((prev) => [trip, ...prev]);
+        return trip;
+      } catch (err) {
+        console.error('[Explore Pakistan] failed to create trip', err);
+        notify('Could not create your trip — please try again.', { tone: 'warn' });
+        return null;
+      }
+    }
     const trip = newTrip(overrides);
-    setTrips((prev) => [trip, ...prev]);
+    setLocalTrips((prev) => [trip, ...prev]);
     return trip;
-  }, [trips.length, plan, setTrips, notify]);
-  const updateTrip = useCallback((id, updater) => setTrips((prev) => prev.map((t) => (t.id === id ? { ...t, ...(typeof updater === 'function' ? updater(t) : updater) } : t))), [setTrips]);
-  const deleteTrip = useCallback((id) => setTrips((prev) => prev.filter((t) => t.id !== id)), [setTrips]);
-  const duplicateTrip = useCallback((id) => {
+  }, [trips.length, plan, profile.signedIn, setLocalTrips, notify]);
+
+  const updateTrip = useCallback((id, updater) => {
+    if (profile.signedIn) {
+      setServerTrips((prev) => prev.map((t) => {
+        if (t.id !== id) return t;
+        const patch = typeof updater === 'function' ? updater(t) : updater;
+        pendingTripPatchesRef.current[id] = { ...pendingTripPatchesRef.current[id], ...patch };
+        clearTimeout(tripPatchTimersRef.current[id]);
+        tripPatchTimersRef.current[id] = setTimeout(() => flushTripPatch(id), 800);
+        return { ...t, ...patch };
+      }));
+      return;
+    }
+    setLocalTrips((prev) => prev.map((t) => (t.id === id ? { ...t, ...(typeof updater === 'function' ? updater(t) : updater) } : t)));
+  }, [profile.signedIn, setLocalTrips, flushTripPatch]);
+
+  const deleteTrip = useCallback(async (id) => {
+    if (profile.signedIn) {
+      clearTimeout(tripPatchTimersRef.current[id]);
+      delete tripPatchTimersRef.current[id];
+      delete pendingTripPatchesRef.current[id];
+      try {
+        await tripsApi.deleteTrip(id);
+      } catch (err) {
+        console.error('[Explore Pakistan] failed to delete trip', err);
+        notify('Could not delete the trip — please try again.', { tone: 'warn' });
+        return;
+      }
+      setServerTrips((prev) => prev.filter((t) => t.id !== id));
+      return;
+    }
+    setLocalTrips((prev) => prev.filter((t) => t.id !== id));
+  }, [profile.signedIn, setLocalTrips, notify]);
+
+  const duplicateTrip = useCallback(async (id) => {
+    if (profile.signedIn) {
+      try {
+        const trip = await tripsApi.duplicateTrip(id);
+        setServerTrips((prev) => [trip, ...prev]);
+        return trip;
+      } catch (err) {
+        console.error('[Explore Pakistan] failed to duplicate trip', err);
+        notify('Could not duplicate the trip — please try again.', { tone: 'warn' });
+        return null;
+      }
+    }
     const src = trips.find((t) => t.id === id);
     if (!src) return null;
     return createTrip({
@@ -494,7 +625,8 @@ function AppProvider({ children }) {
       days: src.days.map((d) => ({ ...d, id: uid('day'), stops: d.stops.map((s) => ({ ...s, id: uid('stop') })) })),
       createdAt: new Date().toISOString(),
     });
-  }, [trips, createTrip]);
+  }, [profile.signedIn, trips, createTrip, notify]);
+
   const addStops = useCallback((tripId, dayIndex, destinationIds) => {
     updateTrip(tripId, (t) => {
       const days = t.days.length ? [...t.days] : [newDay()];
@@ -554,7 +686,7 @@ function AppProvider({ children }) {
 
   const value = {
     favorites, toggleFavorite, comparison, toggleCompare, setComparison, visited, toggleVisited, recent, recordView,
-    trips, canCreateTrip, createTrip, updateTrip, deleteTrip, duplicateTrip, addStops, requestAddToTrip,
+    trips, tripsStatus, canCreateTrip, createTrip, updateTrip, deleteTrip, duplicateTrip, addStops, requestAddToTrip,
     collections, createCollection, renameCollection, deleteCollection, toggleInCollection, setCollectionPicker,
     profile, authStatus, signIn, signOut, updateAuthProfile, setMembership,
     preferences, setPreferences, plan, packing, setPacking, storyBookmarks, toggleStoryBookmark,
@@ -604,10 +736,10 @@ function TripPickerDialog({ picker, onClose }) {
     notify(`Added ${names} to ${trip.name}, day ${dayIndex + 1}`, { action: { label: 'Open trip', to: `/plan/${trip.id}` } });
     onClose();
   };
-  const startNew = () => {
+  const startNew = async () => {
     const ids = picker.destinationIds;
     const first = getDestination(ids[0]);
-    const created = createTrip({
+    const created = await createTrip({
       name: ids.length === 1 ? `${first.name} trip` : 'My Pakistan trip',
       days: Array.from({ length: Math.max(ids.length, first?.durationDays[0] || 3) }, (_, i) => ({ id: uid('day'), notes: '', stops: ids[i] ? [{ id: uid('stop'), destinationId: ids[i], note: '' }] : [] })),
     });
@@ -2178,15 +2310,15 @@ function PlannerPage() {
 
 function TripList() {
   useDocumentTitle('Trip planner');
-  const { trips, createTrip, plan, notify } = useApp();
+  const { trips, tripsStatus, createTrip, plan, notify, profile } = useApp();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [name, setName] = useState('');
   const [startCity, setStartCity] = useState('Islamabad');
   const fromIds = (params.get('from') || '').split(',').filter((id) => getDestination(id));
-  const create = (e, overrides = {}) => {
+  const create = async (e, overrides = {}) => {
     e?.preventDefault();
-    const t = createTrip({ name: name.trim() || 'My Pakistan trip', startCity, ...overrides });
+    const t = await createTrip({ name: name.trim() || 'My Pakistan trip', startCity, ...overrides });
     if (t) { notify(`Created “${t.name}”`); navigate(`/plan/${t.id}`); }
   };
   const createFromIds = () => create(null, {
@@ -2228,7 +2360,15 @@ function TripList() {
           </form>
         </div>
         <div className="col-lg-8">
-          {trips.length === 0 ? (
+          {profile.signedIn && tripsStatus === 'loading' ? (
+            <EmptyState icon={Loader2} title="Loading your trips…" aria-busy="true">
+              Fetching your saved trips from your account.
+            </EmptyState>
+          ) : profile.signedIn && tripsStatus === 'error' ? (
+            <EmptyState icon={RouteIcon} title="Could not load your trips" actions={<button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Try again</button>}>
+              Check your connection and refresh the page.
+            </EmptyState>
+          ) : trips.length === 0 ? (
             <EmptyState icon={RouteIcon} title="No trips yet" actions={<><Link to="/quiz" className="btn btn-ghost">Find a destination</Link><Link to="/concierge" className="btn btn-primary">Ask the concierge</Link></>}>
               Create a trip on the left, or add places from any destination page with “Add to trip”.
             </EmptyState>
@@ -2364,7 +2504,7 @@ function TripEditor({ tripId }) {
           <div className="trip-head__actions">
             {routeUrl && <ExternalA href={routeUrl} className="btn btn-ghost btn-sm">Route in Google Maps</ExternalA>}
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> Print</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { const c = app.duplicateTrip(trip.id); if (c) { app.notify(`Duplicated as “${c.name}”`); navigate(`/plan/${c.id}`); } }}><Copy size={16} aria-hidden="true" /> Duplicate</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { const c = await app.duplicateTrip(trip.id); if (c) { app.notify(`Duplicated as “${c.name}”`); navigate(`/plan/${c.id}`); } }}><Copy size={16} aria-hidden="true" /> Duplicate</button>
             <button type="button" className="btn btn-ghost btn-sm text-danger-soft" onClick={() => setConfirmDelete(true)}><Trash2 size={16} aria-hidden="true" /> Delete</button>
           </div>
         </header>
@@ -2498,7 +2638,7 @@ function TripEditor({ tripId }) {
 
       <TripPrintView trip={trip} budget={budget} />
       <AddStopDialog open={addTo != null} dayLabel={`day ${addTo + 1}`} onClose={() => setAddTo(null)} onAdd={(id) => { app.addStops(trip.id, addTo, [id]); app.notify(`Added ${getDestination(id).name} to day ${addTo + 1}`); }} />
-      <ConfirmDialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete this trip?" confirmLabel="Delete trip" danger onConfirm={() => { app.deleteTrip(trip.id); app.notify(`Deleted “${trip.name}”`); navigate('/plan'); }}>
+      <ConfirmDialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete this trip?" confirmLabel="Delete trip" danger onConfirm={async () => { await app.deleteTrip(trip.id); app.notify(`Deleted “${trip.name}”`); navigate('/plan'); }}>
         “{trip.name}” and all its days, notes and costs will be removed from this browser. This can’t be undone.
       </ConfirmDialog>
     </div>
@@ -2608,10 +2748,10 @@ function ConciergePlaceCard({ destination: d, reasons, onNavigate }) {
 function AssistantReply({ reply, prefs, onFollowUp, onNavigate, compact }) {
   const { createTrip, notify } = useApp();
   const navigate = useNavigate();
-  const saveAsTrip = () => {
+  const saveAsTrip = async () => {
     const fromName = CITIES.find((c) => c.id === prefs.from)?.name || 'Islamabad';
     const firstNames = (reply.destinations || []).slice(0, 2).map((id) => getDestination(id).name).join(' + ');
-    const t = createTrip({
+    const t = await createTrip({
       name: `${firstNames || 'Concierge'} plan`,
       startCity: fromName,
       season: prefs.season || '',
