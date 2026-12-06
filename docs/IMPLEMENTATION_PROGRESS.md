@@ -389,9 +389,139 @@ open deployment decision, not resolved by this phase.
 No deployment or push to a remote has been performed; all Phase 5 work is local, committed
 in the nine logical, independently-reviewable commits listed above.
 
-## Next milestone: Phase 6 — not started
+## Phase 6 — Persistent trips and favourites 🚧 in progress (milestones A–H complete)
 
-Phase 5's acceptance criteria are verified per the evidence above, so Phase 6 (persistent
-trips/favourites) is unblocked, but no Phase 6 work has begun — it requires its own
-separate authorization per the brief's explicit instruction not to start it until Phase 5
-was verified.
+Eight independently-committed milestones so far (`4c7e51e` → `a490d59`). This phase
+migrates the existing localStorage-only trip planner and favourites into real,
+authenticated, database-backed persistence — explicitly a migration, not a redesign: the
+existing trip-planner UI, itinerary structure, drag-free reorder-by-button interaction,
+and budget-calculation logic were preserved untouched; only where the data lives changed.
+
+- **Milestone A — Repository audit** (`4c7e51e`): `docs/PHASE_6_AUDIT.md` documents the
+  exact pre-existing local trip/favourite shapes, storage keys, and user flows before any
+  code was written, per the brief's explicit Phase Zero requirement. Notably corrects the
+  brief's own assumption that drag-and-drop existed — reordering has always been up/down
+  buttons plus a day-reassignment `<select>`, which Phase 6 preserves rather than
+  replacing with real drag-and-drop. Also documents that `destinationId` in the local trip
+  shape has always held a destination *slug*, so no slug→id translation table was needed,
+  only an ObjectId lookup at the API boundary.
+- **Milestone B — Trip and Favorite Mongoose models** (`3508e14`): `Trip` (client-controlled
+  string ids on day/stop subdocuments — `_id: false` — so the server shape can be
+  translated back to the frontend's existing local shape without inventing new ids;
+  denormalized `destinationName`/`destinationSlug` snapshots per stop so a historical
+  itinerary stays meaningful if a destination is later edited/unpublished; a partial
+  unique index on `{userId, sourceLocalId}` that only applies to imported trips) and
+  `Favorite` (unique compound index on `{userId, destinationId}`). 12 new tests.
+- **Milestone C — Trip API** (`2f601b8`): `GET/POST /trips`, `GET/PATCH/DELETE /trips/:id`,
+  `POST /trips/:id/duplicate`. Every lookup is scoped to `{_id, userId: req.user._id}` and
+  returns an identical 404 whether the trip doesn't exist or belongs to another account —
+  never a 403, so a trip id never confirms whose account it belongs to. `userId` is never
+  read from the request body (`.strict()` Zod schemas reject it outright, verified by a
+  dedicated test). Day/stop destination slugs are resolved against the real `Destination`
+  collection with one batched query, never one query per stop. 19 new tests.
+- **Milestone D — Favorites API** (`df24a37`): `GET /favorites`, `POST/DELETE
+  /favorites/:destinationSlug`. Adding an already-favourited destination is idempotent
+  (duplicate-key races are caught and treated as success, verified with a concurrent
+  `Promise.all` test); removing a non-existent favourite is a no-op, never an error.
+  13 new tests.
+- **Milestone E — Frontend trip integration** (`9a082b2`): a small adapter layer
+  (`src/services/api/trips.js`, `favorites.js`, `csrf.js`) translates between the
+  server's field names and the frontend's long-standing local trip shape, so none of the
+  existing trip-planner UI (`TripList`, `TripEditor`, `AddStopDialog`, `domain.js`'s
+  `tripBudget`/`tripDestinationIds`) needed to change. `AppProvider` now fetches real
+  trips/favourites once a session is confirmed and branches every action (create, update,
+  delete, duplicate, toggle favourite) on signed-in state: guests keep the exact
+  localStorage behaviour; signed-in users get optimistic updates, a short debounce on
+  `updateTrip` so rapid edits don't PATCH per keystroke, and rollback-with-toast on
+  failure. `createTrip`/`duplicateTrip`/`deleteTrip` became `async` so the ~5 call sites
+  that use their result can wait for real persistence before treating a save as
+  successful. 14 new service-layer tests.
+- **Milestone F — Frontend favourite integration** (`cc9d23e`): verified every favourite
+  button and the Saved page already read `favorites`/called `toggleFavorite` from the
+  shared `AppProvider` context, so milestone E's changes already wired them to the
+  backend with no separate call sites to update; added a loading state to the Saved
+  page's favourites section matching the trip planner's equivalent state.
+- **Milestone G — Guest data migration** (`53a6b9f`, `a490d59`) — marked critical by the
+  brief. Backend: `POST /trips/import` tags each imported trip with its local id as
+  `sourceLocalId`; because that's uniquely indexed per user, re-running an import —
+  including two concurrent import requests for the same local trip — reports it as
+  already-imported instead of creating a duplicate (8 new tests covering exactly this,
+  plus per-item partial-batch failure so one bad local trip never aborts the rest).
+  Favourites import deliberately reuses the existing idempotent `POST /favorites/:slug`
+  per slug rather than adding a new endpoint. Frontend: a one-time `GuestImportDialog`,
+  offered only to a signed-in user who still has local trips/favourites on this device,
+  never automatic and never repeated once the user chooses import or skip (tracked by a
+  persisted `guestImportHandled` flag). Only the local items the server actually now has
+  a record of are cleared — anything that failed (e.g. a destination that no longer
+  exists) keeps its original local copy and is reported in the completion summary.
+  3 new tests cover the full offer → import → clear flow, the skip path, and the
+  no-local-data case.
+- **Milestone H — Security, regression, and real-database verification** (this entry):
+  see below.
+
+### Milestone H in detail
+
+- **176/176 server tests, 153/153 frontend tests, production build succeeds** — the full
+  suite, re-run after every milestone above, not assumed from an earlier run. (One
+  Vitest worker-pool crash was observed twice during full-suite runs, on two different,
+  unrelated test files each time — a `vitest-pool` fork-exit issue, not a test failure;
+  both files pass cleanly every time they're run in isolation or as part of a clean run,
+  confirming it's a pre-existing resource flake in the local test runner, not a Phase 6
+  regression.)
+- **Cross-user security, confirmed by both the automated suite and a real end-to-end
+  check** (see below): an authenticated user cannot read, update, delete, or duplicate
+  another user's trip (uniform 404, never 403 — no enumeration signal); cannot remove
+  another user's favourite; cannot inject a different `userId` via any request body
+  (`.strict()` schemas reject the extra field outright, `400`, verified both at the
+  schema layer and with a dedicated "ownership always comes from the session" test);
+  every trip/favourite route rejects an unauthenticated request with `401`; CSRF is
+  required on every state-changing route (verified per-route); malformed Mongo ids are
+  rejected with `400` before ever reaching a query.
+- **Real Docker-backed MongoDB verification** (not just the mocked/ephemeral test
+  database `trips.api.test.js`/`favorites.api.test.js` use) — run against the actual dev
+  MongoDB container (`explore-pakistan-mongo-dev`, the same one `docker-compose.yml`
+  defines) via a live Express instance and `curl` acting as the client, with the dev
+  database's existing seeded destination data:
+  - Registered and verified a real user, created a real trip (with a real resolved
+    destination stop), and added a real favourite — both persisted via `POST`.
+  - Started a second, completely independent Express process/Mongoose connection against
+    the same database (equivalent to restarting the server) and confirmed both the trip
+    and the favourite were retrievable through it, unchanged — proof of real persistence,
+    not an in-memory artifact of the original process.
+  - Registered a second real user and confirmed their trip/favourite lists were empty,
+    that a direct `GET`/`DELETE` of the first user's real trip id returned `404` ("Trip
+    not found"), and that the first user's trip survived that attempt untouched.
+  - Confirmed unauthenticated requests to both `/trips` and `/favorites` return `401`
+    against the real server.
+  - Cleaned up afterward: the real trip and favourite were deleted via the API, and both
+    verification-only user accounts were removed directly from the dev database. No
+    seed/destination data or persistent volume was touched or deleted.
+
+### Not yet done
+
+Milestone I (documentation and final completion report, including `docs/
+TRIPS_AND_FAVORITES.md` and updates to `docs/API_DOCUMENTATION.md`, `docs/
+DATABASE_SCHEMA.md`, and `docs/SECURITY.md`) is in progress as the next and final
+commit of this phase.
+
+### Known limitations (Phase 6)
+
+- Membership/plan trip-count limits (Explorer: 3, Plus/Trailblazer: unlimited) remain a
+  frontend-only, unauthenticated simulation, unchanged from before this phase — Phase 6's
+  brief did not ask to make membership itself real, so a signed-in user's trip count is
+  not enforced server-side.
+- Collections, comparison, visited/passport, recently-viewed, story bookmarks, packing
+  list, and membership were explicitly out of scope for this phase (see `docs/
+  PHASE_6_AUDIT.md`'s "what Phase 6 will not touch" section) and remain local-only.
+- `Trip.status` (`active`/`archived`) exists on the model for forward-compatibility but
+  has no frontend UI yet; `DELETE /trips/:id` performs a real hard delete, not a soft
+  archive.
+- The guest-import summary dialog is a single flat pass — a local trip whose destination
+  was removed from the catalogue is reported as failed and left in local storage, but
+  there's no in-app retry button yet beyond reloading (which re-offers nothing, since the
+  trip is still present locally and `guestImportHandled` is already `true` — the user
+  would need to clear that flag or re-trigger import manually in a future iteration).
+
+No deployment or push to a remote has been performed; all Phase 6 work is local, committed
+in the eight (soon nine) logical, independently-reviewable commits listed above. No
+persistent database volume was deleted at any point.
