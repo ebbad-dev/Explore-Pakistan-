@@ -1,0 +1,30 @@
+import mongoose from 'mongoose';
+
+const { Schema } = mongoose;
+
+// Booking-specific today (brief §16), but the shape is generic enough to
+// cover a future notification type without a schema change — `type` is a
+// plain validated string, not a hardcoded assumption that every
+// notification is about a booking.
+export const NOTIFICATION_TYPE_IDS = [
+  'booking.received', 'booking.under_review', 'booking.operator_contacted',
+  'booking.awaiting_customer', 'booking.confirmed', 'booking.declined', 'booking.cancelled',
+];
+
+const notificationSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    type: { type: String, enum: NOTIFICATION_TYPE_IDS, required: true },
+    title: { type: String, required: true, maxlength: 200 },
+    message: { type: String, required: true, maxlength: 1000 },
+    resourceType: { type: String, required: true },
+    resourceId: { type: Schema.Types.ObjectId, default: null },
+    readAt: { type: Date, default: null },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
+notificationSchema.index({ userId: 1, createdAt: -1 });
+notificationSchema.index({ userId: 1, readAt: 1 });
+
+export const Notification = mongoose.model('Notification', notificationSchema);

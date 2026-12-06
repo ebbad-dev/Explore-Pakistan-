@@ -4,6 +4,30 @@ import { IDEMPOTENCY_KEY_PATTERN } from './bookingRequest.validation.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { recordAuditLog } from '../admin/auditLog.service.js';
+import { createNotification } from '../notifications/notification.service.js';
+
+// Maps a new booking status to the notification it generates — kept in
+// one place so every status-driven notification (customer cancellation
+// included) has a consistent type/title. The message is always the real,
+// specific text already written for that event (the customer-visible
+// statusHistory message for admin-driven changes; a fixed, accurate
+// sentence for the two customer-driven events), never a generic one.
+const STATUS_NOTIFICATION_TYPES = {
+  under_review: 'booking.under_review',
+  operator_contacted: 'booking.operator_contacted',
+  awaiting_customer: 'booking.awaiting_customer',
+  confirmed: 'booking.confirmed',
+  declined: 'booking.declined',
+  cancelled: 'booking.cancelled',
+};
+const STATUS_NOTIFICATION_TITLES = {
+  under_review: 'Inquiry under review',
+  operator_contacted: 'Operator contacted',
+  awaiting_customer: 'Your response is needed',
+  confirmed: 'Inquiry confirmed',
+  declined: 'Inquiry declined',
+  cancelled: 'Inquiry cancelled',
+};
 
 // Never includes adminNotes — the private/customer-visible split is
 // enforced here, once, rather than trusting every call site to remember
@@ -100,6 +124,18 @@ export const createBookingRequest = asyncHandler(async (req, res) => {
     summary: `Created booking inquiry ${doc.requestNumber} for "${pkg.title}".`,
   });
 
+  // Only reached on an actual new document — the idempotent-replay branch
+  // above returns before this, so a retried submission never creates a
+  // second notification (brief §6/§16).
+  await createNotification({
+    userId: req.user._id,
+    type: 'booking.received',
+    title: 'Inquiry received',
+    message: `We've received your inquiry for "${pkg.title}" (reference ${doc.requestNumber}). This is not a confirmed reservation.`,
+    resourceType: 'BookingRequest',
+    resourceId: doc._id,
+  });
+
   ok(res, toCustomerView(doc), 'Inquiry received.', 201);
 });
 
@@ -146,6 +182,15 @@ export const cancelMyBookingRequest = asyncHandler(async (req, res) => {
     resourceType: 'BookingRequest',
     resourceId: doc._id,
     summary: `Customer cancelled booking inquiry ${doc.requestNumber}.`,
+  });
+
+  await createNotification({
+    userId: req.user._id,
+    type: 'booking.cancelled',
+    title: STATUS_NOTIFICATION_TITLES.cancelled,
+    message: `Your inquiry for "${doc.packageSnapshot.title}" (reference ${doc.requestNumber}) has been cancelled.`,
+    resourceType: 'BookingRequest',
+    resourceId: doc._id,
   });
 
   ok(res, toCustomerView(doc), 'Inquiry cancelled.');
@@ -231,6 +276,15 @@ export const updateBookingRequestStatus = asyncHandler(async (req, res) => {
     resourceId: doc._id,
     summary: `${doc.requestNumber}: ${fromStatus} → ${toStatus}.`,
     metadata: { fromStatus, toStatus },
+  });
+
+  await createNotification({
+    userId: doc.userId,
+    type: STATUS_NOTIFICATION_TYPES[toStatus],
+    title: STATUS_NOTIFICATION_TITLES[toStatus],
+    message,
+    resourceType: 'BookingRequest',
+    resourceId: doc._id,
   });
 
   ok(res, doc.toObject(), 'Status updated.');

@@ -8,6 +8,7 @@ import { User } from '../src/modules/users/user.model.js';
 import { Package } from '../src/modules/packages/package.model.js';
 import { BookingRequest } from '../src/modules/booking-requests/bookingRequest.model.js';
 import { AuditLog } from '../src/modules/admin/auditLog.model.js';
+import { Notification } from '../src/modules/notifications/notification.model.js';
 
 const app = createApp();
 
@@ -57,7 +58,7 @@ async function createRequest({ userId, status = 'pending', overrides = {} }) {
 }
 
 describe('Admin booking-request management', () => {
-  beforeAll(async () => { await startTestDb(); await User.init(); await Package.init(); await BookingRequest.init(); }, 180_000);
+  beforeAll(async () => { await startTestDb(); await User.init(); await Package.init(); await BookingRequest.init(); await Notification.init(); }, 180_000);
   afterAll(async () => { await stopTestDb(); });
   beforeEach(async () => { await clearTestDb(); });
 
@@ -138,6 +139,7 @@ describe('Admin booking-request management', () => {
       expect(res.body.data.statusHistory).toHaveLength(2);
       expect(res.body.data.statusHistory[1].message).toBe('We are reviewing your request.');
       expect(await AuditLog.countDocuments({ action: 'booking.status-change' })).toBe(1);
+      expect(await Notification.countDocuments({ type: 'booking.under_review', userId: traveler._id })).toBe(1);
     });
 
     it('rejects an invalid transition', async () => {

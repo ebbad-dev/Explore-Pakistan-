@@ -861,3 +861,26 @@ management.
   in that case) and goes through the existing `ConfirmDialog` before calling
   `cancelMyBookingRequest`. 2 new frontend integration tests. Full regression:
   281/281 server tests, 165/165 frontend tests, production build verified.
+- **Milestone G — Notification model and APIs** (this entry): a generic
+  `Notification` model (`userId`, `type`, `title`, `message`, `resourceType`,
+  `resourceId`, `readAt`) — booking-specific `type` values today
+  (`booking.received`/`under_review`/`operator_contacted`/`awaiting_customer`/
+  `confirmed`/`declined`/`cancelled`), but the shape itself assumes nothing about what
+  generates a notification. `createNotification()` mirrors `recordAuditLog()`'s
+  write-and-move-on philosophy exactly — it catches and logs its own failure rather
+  than ever rolling back or failing the real request it's describing. `GET
+  /notifications` (filterable to unread-only, returns an `unreadCount` alongside the
+  page), `PATCH /notifications/:id/read` (idempotent — re-marking an already-read
+  notification doesn't change its `readAt`), `POST /notifications/read-all` — every
+  query and mutation scoped to `{userId: req.user._id}`, the same pattern every other
+  per-user resource in this codebase already uses, so one user can never read or mark
+  read another's notification (returns `404`, not `403`). Wired into
+  `bookingRequest.controller.js` at exactly the three points a real notification-worthy
+  event happens: `createBookingRequest` (only on the branch that actually creates a new
+  document — the idempotent-replay branch returns earlier, so a retried submission
+  never double-notifies), `cancelMyBookingRequest`, and the admin
+  `updateBookingRequestStatus` (reusing the real, specific customer-visible `message`
+  the admin already wrote for the status-history entry, rather than a second generic
+  one). 14 new backend tests (10 for the model/API, 2 added assertions in the existing
+  booking-request test files confirming notification creation at the create/cancel/
+  status-change events). Full regression: 291/291 server tests.

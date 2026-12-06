@@ -7,6 +7,7 @@ import { User } from '../src/modules/users/user.model.js';
 import { Package } from '../src/modules/packages/package.model.js';
 import { BookingRequest } from '../src/modules/booking-requests/bookingRequest.model.js';
 import { AuditLog } from '../src/modules/admin/auditLog.model.js';
+import { Notification } from '../src/modules/notifications/notification.model.js';
 
 const app = createApp();
 
@@ -44,7 +45,7 @@ function validInquiry(overrides = {}) {
 }
 
 describe('Booking requests API (customer)', () => {
-  beforeAll(async () => { await startTestDb(); await User.init(); await Package.init(); await BookingRequest.init(); }, 180_000);
+  beforeAll(async () => { await startTestDb(); await User.init(); await Package.init(); await BookingRequest.init(); await Notification.init(); }, 180_000);
   afterAll(async () => { await stopTestDb(); });
   beforeEach(async () => { await clearTestDb(); });
 
@@ -77,6 +78,7 @@ describe('Booking requests API (customer)', () => {
       expect(res.body.data.adminNotes).toBeUndefined();
 
       expect(await AuditLog.countDocuments({ action: 'booking.create' })).toBe(1);
+      expect(await Notification.countDocuments({ type: 'booking.received' })).toBe(1);
     });
 
     it('rejects an attempt to inject userId, status, price or operator fields', async () => {
@@ -265,6 +267,7 @@ describe('Booking requests API (customer)', () => {
       expect(res.body.data.statusHistory).toHaveLength(2);
       expect(res.body.data.statusHistory[1].message).toBe('Changed plans.');
       expect(await AuditLog.countDocuments({ action: 'booking.cancel' })).toBe(1);
+      expect(await Notification.countDocuments({ type: 'booking.cancelled' })).toBe(1);
     });
 
     it('refuses to cancel an already-terminal request', async () => {
