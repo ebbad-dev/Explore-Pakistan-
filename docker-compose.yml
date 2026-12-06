@@ -12,6 +12,12 @@ services:
     # Mongo binds 0.0.0.0 *inside* the container (required for Docker's own
     # NAT to reach it) — host-only access is enforced by publishing the port
     # on 127.0.0.1 above, not inside the container.
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
   explore_pakistan_mongo_data:

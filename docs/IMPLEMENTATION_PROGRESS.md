@@ -45,10 +45,9 @@ request-id correlation, centralized error handler, `{success, message, data|erro
 response envelope, `/api/v1/health/live` + `/health/ready`. Reads `PORT` from env, binds
 default `0.0.0.0`, ready for Render per the brief's deployment requirements.
 
-**Docker Compose** for local MongoDB dev written (`docker-compose.yml`, named volume,
-host-only port binding) but **not yet verified end-to-end** — Docker Desktop's daemon
-is not running on this machine and wasn't started automatically (a GUI app with real
-resource cost; needs your go-ahead or you starting it directly).
+**Docker Compose** for local MongoDB dev (`docker-compose.yml`, named volume,
+host-only port binding) — see Docker verification section below for full end-to-end
+results now that Docker Desktop is available.
 
 **Email service**: provider-agnostic abstraction (`server/src/services/email/`), mock
 provider for dev/test (default, no network calls), Resend provider lazy-loaded once
@@ -81,22 +80,74 @@ fixed with `pathToFileURL()`. A second bug in the idempotency report (every re-r
 showed "updated" instead of "unchanged" because the comparison included `updatedAt`)
 was also caught and fixed this way. `npm audit`: 0 vulnerabilities.
 
-## Next milestone: Phase 5 (Authentication) — or Docker verification first
+## Docker verification ✅ complete (real Docker Desktop, not mongodb-memory-server)
 
-Per the brief's phase order, Phase 3/4 (connect existing public pages to the database)
-would come next, but since Phase 2's APIs already exist and are verified, the more
-valuable next step is your call:
+Ran against the actual `docker-compose.yml` with Docker Desktop's daemon up. No
+destructive action taken — the named volume `explore_pakistan_mongo_data` was never
+deleted at any point.
 
-1. **Verify Docker Compose for real** — start Docker Desktop, run
-   `docker compose up -d`, confirm `/api/v1/health/ready` goes green against it, run
-   the seed script against the real local MongoDB (not just the in-memory test one).
-2. **Phase 3/4**: wire the frontend's `/explore`, `/destinations/:id`, `/packages` pages
-   to call these new APIs instead of the static `DESTINATIONS`/`TOUR_PACKAGES` arrays —
-   this is the first visible behavior change, worth doing carefully with its own
-   before/after verification.
-3. **Phase 5 (auth)**: the real registration/login/session work — needs `SESSION_SECRET`
-   generated and decisions on session storage (connect-mongo) before starting.
+1. **Config valid** — `docker compose config` resolves cleanly (image `mongo:8`, named
+   volume, host-only `127.0.0.1:27017` port binding, no errors).
+2. **Container starts** — `docker compose up -d` pulled `mongo:8` and started
+   `explore-pakistan-mongo-dev`; `mongod startup complete` in logs, listening on
+   `0.0.0.0:27017` inside the container.
+3. **Health check works** — the compose file had no `healthcheck:` stanza yet, so one
+   was added (`mongosh --eval "db.runCommand({ping:1}).ok"`, 10s interval, 5 retries,
+   10s start period). `docker inspect` reports `starting` → `healthy` within ~8s of
+   container start.
+4. **Reachable at the configured dev URI** — `mongodb://127.0.0.1:27017/explore_pakistan_dev`
+   reached successfully both via `mongosh` from inside the container and via a real
+   Mongoose connection **from the host** (`readyState: 1`).
+5. **Named volume persists across restarts** — inserted a marker document, then verified
+   it survived two different kinds of restart: (a) `docker compose restart mongo`
+   (same container, process restart) and (b) a full `docker compose down` + `up -d`
+   (container removed and recreated, volume untouched) — marker document present and
+   countable after both. Test marker collection dropped afterward; no seeded data existed
+   yet at this point so nothing else was at risk.
+6. **Mongoose connects successfully** — confirmed in step 4, and again implicitly via the
+   seed script and the real server process below.
+7. **Seed script executes for real** — ran `node src/scripts/seed.js` with
+   `MONGODB_URI=mongodb://127.0.0.1:27017/explore_pakistan_dev` (not mongodb-memory-server)
+   from `server/`: `{"inserted":16,"updated":0,"unchanged":0}` destinations,
+   `{"inserted":11,"updated":0,"unchanged":0}` packages, verification against source
+   passed (every field round-tripped exactly).
+8. **Seed script is idempotent against real Docker Mongo** — ran it a second time:
+   `{"inserted":0,"updated":0,"unchanged":16}` destinations,
+   `{"inserted":0,"updated":0,"unchanged":11}` packages. No duplicates, verification
+   passed again.
+9. **Health endpoints behave correctly** — started the real server
+   (`MONGODB_URI=... node src/server.js`) against the Docker-backed Mongo:
+   `/api/v1/health/live` → `200` the entire time (liveness never depends on the DB).
+   `/api/v1/health/ready` → `200 {"data":{"db":"connected"}}` with Mongo up.
+10. **Readiness correctly reports 503 when MongoDB is unavailable** —
+    `docker compose stop mongo` (container stopped, volume untouched) while the server
+    kept running: `/api/v1/health/ready` → `503 {"success":false,"message":"Database not
+    connected","errors":[{"db":"disconnected"}]}`. `docker compose start mongo` brought it
+    back; Mongoose's driver auto-reconnected within a few seconds and `/health/ready`
+    returned to `200` without restarting the server process.
+
+All 26 server tests re-run after this and still pass. Test server process and temporary
+verification script were stopped/removed; no leftover processes or files.
+
+**File changed:** `docker-compose.yml` — added the `healthcheck:` stanza (item 3 above);
+no other change to the service, ports, environment, or volume definition.
+
+## Next milestone: Phase 3/4 (wire frontend to real APIs)
+
+Docker is now verified end-to-end, so the next step per the brief's authorization is:
+
+1. **Phase 3**: extend API integration tests (list/detail/search/filter/sort/pagination/
+   invalid-id/missing-record/db-failure/envelope-consistency) for `/api/v1/destinations`
+   and `/api/v1/packages`, and confirm frontend destination `id` values match backend
+   `slug` values (already true — the seed script maps `d.id → slug` directly, and the
+   spot-check above confirms `hunza`/`tt-hunza` round-trip exactly).
+2. **Phase 4**: build a centralized frontend API service layer and wire `ExplorePage`,
+   `DestinationPage`, `PackagesPage` to the real APIs, preserving all existing UI/filter/
+   sort/URL-param/pagination behavior, with loading/error/retry/empty states. Keep the
+   static `DESTINATIONS`/`TOUR_PACKAGES` arrays in place until this integration is fully
+   verified.
+3. **Phase 5 (auth)**: not started — explicitly deferred until Phase 3/4 are verified,
+   per the current authorization.
 
 Nothing above is blocked on missing credentials — Resend/Cloudinary/Render stay deferred
-exactly as decided. Docker is the one open item needing your action (starting the
-daemon) rather than a decision.
+exactly as decided.
