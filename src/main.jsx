@@ -19,7 +19,7 @@ import {
   Info, Landmark, LayoutGrid, Leaf, List, Loader2, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned,
   Menu, Mountain, Navigation, Pause, Pencil, Play, Plus, Printer, Receipt, RotateCcw,
   Route as RouteIcon, Scale, Search, Send, Share2, Shield, SlidersHorizontal, Snowflake,
-  Square, Sun, Ticket, Trash2, Trees, User, Users, Utensils, Volume2, VolumeX, Wallet, Waves, X,
+  Square, Star, Sun, Ticket, Trash2, Trees, User, Users, Utensils, Volume2, VolumeX, Wallet, Waves, X,
 } from 'lucide-react';
 
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -58,6 +58,7 @@ import * as authApi from './services/api/auth.js';
 import * as tripsApi from './services/api/trips.js';
 import * as favoritesApi from './services/api/favorites.js';
 import * as bookingRequestsApi from './services/api/bookingRequests.js';
+import * as reviewsApi from './services/api/reviews.js';
 import { ApiError } from './services/api/client.js';
 import { AdminApp } from './admin/AdminApp.jsx';
 
@@ -2168,6 +2169,436 @@ function Narration({ id, title, text }) {
   );
 }
 
+// Destination reviews (Phase 9E) — customer-facing review experience, built
+// on the Phase 9C/9D backend. A handful of small components rather than a
+// separate src/components tree, matching this project's existing
+// convention of keeping every page/section in this one file.
+
+const REVIEW_STATUS_LABELS = { pending: 'Awaiting approval', published: 'Published', rejected: 'Not approved' };
+
+function StarRatingDisplay({ rating, size = 16 }) {
+  return (
+    <span className="star-rating" role="img" aria-label={`${rating} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Star key={n} size={size} aria-hidden="true" className={cx('star-rating__star', n <= rating && 'is-filled')} fill={n <= rating ? 'currentColor' : 'none'} />
+      ))}
+    </span>
+  );
+}
+
+// A plain button group, not native radio inputs, so the existing visual
+// star styling is easy to apply — but it keeps full radio semantics
+// (role="radiogroup"/role="radio"/aria-checked) and ordinary <button>
+// keyboard behaviour (Tab between stars, Enter/Space to pick one), with an
+// explicit "Rate N out of 5" label on every star per the brief.
+function StarRatingInput({ value, onChange }) {
+  const [hoverValue, setHoverValue] = useState(0);
+  const display = hoverValue || value;
+  return (
+    <div className="star-rating-input" role="radiogroup" aria-label="Your rating">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          role="radio"
+          aria-checked={value === n}
+          aria-label={`Rate ${n} out of 5`}
+          className={cx('star-rating-input__star', n <= display && 'is-filled')}
+          onMouseEnter={() => setHoverValue(n)}
+          onMouseLeave={() => setHoverValue(0)}
+          onFocus={() => setHoverValue(n)}
+          onBlur={() => setHoverValue(0)}
+          onClick={() => onChange(n)}
+        >
+          <Star size={26} aria-hidden="true" fill={n <= display ? 'currentColor' : 'none'} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// The distribution bar widths are purely decorative (aria-hidden) — the
+// actual count next to each bar is what a screen reader announces, so the
+// information is never conveyed by width/colour alone.
+function RatingDistribution({ distribution, count }) {
+  return (
+    <ul className="rating-distribution" aria-label="Rating distribution">
+      {[5, 4, 3, 2, 1].map((star) => {
+        const n = distribution?.[star] || 0;
+        const pct = count > 0 ? Math.round((n / count) * 100) : 0;
+        return (
+          <li key={star}>
+            <span className="rating-distribution__label">{star} star{star === 1 ? '' : 's'}</span>
+            <span className="rating-distribution__bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+            <span className="rating-distribution__count">{n}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ReviewSummary({ summary }) {
+  if (!summary || summary.count === 0) {
+    return (
+      <div className="review-summary review-summary--empty">
+        <p className="review-summary__title">No reviews yet</p>
+        <p className="muted small mb-0">Be the first to share your experience at this destination.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="review-summary">
+      <div className="review-summary__score">
+        <strong>{summary.average.toFixed(1)}</strong><span className="muted"> / 5</span>
+        <div><StarRatingDisplay rating={Math.round(summary.average)} /></div>
+        <p className="muted small mb-0">Based on {summary.count} published review{summary.count === 1 ? '' : 's'}</p>
+      </div>
+      <RatingDistribution distribution={summary.distribution} count={summary.count} />
+    </div>
+  );
+}
+
+function ReviewCard({ review }) {
+  return (
+    <li className="review-card">
+      <div className="review-card__head">
+        <strong>{review.authorName}</strong>
+        <StarRatingDisplay rating={review.rating} size={14} />
+      </div>
+      {review.title && <h4 className="review-card__title">{review.title}</h4>}
+      {review.body && <p className="review-card__body">{review.body}</p>}
+      <p className="muted small mb-0">
+        {formatDate(review.createdAt)}
+        {review.updatedAt && review.updatedAt !== review.createdAt ? ' · edited' : ''}
+      </p>
+    </li>
+  );
+}
+
+// The authenticated author's own review — rendered on both the destination
+// page (Phase 9E §9/§10) and the Account page's My Reviews panel (§11),
+// sharing this one implementation rather than duplicating the status
+// display or the delete-confirmation flow in two places.
+function OwnReviewCard({ review, onEdit, onDeleted, destinationLink }) {
+  const { notify } = useApp();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const del = async () => {
+    setDeleting(true);
+    try {
+      await reviewsApi.deleteReview(review.id);
+      notify('Review deleted.');
+      onDeleted();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Could not delete your review. Please try again.', { tone: 'warn' });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div className="review-card review-card--own">
+      <div className="review-card__head">
+        {destinationLink ? <Link to={destinationLink.to}><strong>{destinationLink.label}</strong></Link> : <strong>Your review</strong>}
+        <span className={cx('review-status-badge', `review-status-badge--${review.status}`)}>{REVIEW_STATUS_LABELS[review.status] || review.status}</span>
+      </div>
+      <StarRatingDisplay rating={review.rating} size={14} />
+      {review.title && <h4 className="review-card__title">{review.title}</h4>}
+      {review.body && <p className="review-card__body">{review.body}</p>}
+      {review.status === 'pending' && <p className="muted small">Your review has been submitted and is awaiting administrator approval.</p>}
+      {review.status === 'rejected' && review.rejectionReason && (
+        <p className="small review-rejection-reason" role="alert"><AlertCircle size={14} aria-hidden="true" /> {review.rejectionReason}</p>
+      )}
+      <p className="muted small mb-0">{formatDate(review.createdAt)}</p>
+      <div className="d-flex gap-2 mt-2">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}><Pencil size={14} aria-hidden="true" /> Edit</button>
+        <button type="button" className="btn btn-ghost btn-sm text-danger-soft" onClick={() => setConfirmOpen(true)}><Trash2 size={14} aria-hidden="true" /> Delete</button>
+      </div>
+      <ConfirmDialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Delete this review?" confirmLabel={deleting ? 'Deleting…' : 'Delete review'} danger onConfirm={del}>
+        This permanently deletes your review. This can&rsquo;t be undone.
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+// Shared create/edit form. Editing always sends a review back to
+// `pending` server-side (brief §9) — this never pretends otherwise; the
+// caller re-fetches and re-renders the updated status once onSaved fires.
+function ReviewForm({ destinationSlug, existingReview, onCancelEdit, onSaved }) {
+  const { notify } = useApp();
+  const [rating, setRating] = useState(existingReview?.rating || 0);
+  const [title, setTitle] = useState(existingReview?.title || '');
+  const [body, setBody] = useState(existingReview?.body || '');
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const err = {};
+    if (!rating) err.rating = 'Choose a star rating.';
+    if (title.length > 120) err.title = 'Keep the title to 120 characters or fewer.';
+    if (body.length > 2000) err.body = 'Keep the review to 2,000 characters or fewer.';
+    setErrors(err);
+    if (Object.keys(err).length) return;
+
+    setSubmitting(true);
+    try {
+      if (existingReview) {
+        await reviewsApi.updateReview(existingReview.id, { rating, title: title.trim(), body: body.trim() });
+        notify('Review updated and is awaiting administrator approval.');
+      } else {
+        await reviewsApi.createReview({ destinationSlug, rating, title: title.trim(), body: body.trim() });
+        notify('Your review has been submitted and is awaiting administrator approval.');
+        setRating(0); setTitle(''); setBody(''); // only the create path clears — a failed/edit form keeps what the user typed
+      }
+      onSaved();
+    } catch (err2) {
+      notify(err2 instanceof ApiError ? err2.message : 'Could not save your review. Please try again.', { tone: 'warn' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form className="review-form" onSubmit={submit} noValidate>
+      {!existingReview && <p className="small muted">A rating alone is enough — a title and review text are optional.</p>}
+      {existingReview && <p className="small muted">Saving your changes sends this review for administrator approval again.</p>}
+      <fieldset className={cx('field', errors.rating && 'has-error')}>
+        <legend>Your rating</legend>
+        <StarRatingInput value={rating} onChange={(n) => setRating(n)} />
+        {errors.rating && <p className="field__error" role="alert"><AlertCircle size={14} aria-hidden="true" /> {errors.rating}</p>}
+      </fieldset>
+      <Field label="Title (optional)" error={errors.title} hint={`${title.length}/120`}>
+        <input className="form-control" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
+      </Field>
+      <Field label="Your review (optional)" error={errors.body} hint={`${body.length}/2000`}>
+        <textarea className="form-control" rows={4} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
+      </Field>
+      <div className="d-flex gap-2">
+        <button type="submit" className="btn btn-primary" disabled={submitting}>
+          {submitting ? 'Saving…' : existingReview ? 'Save changes' : 'Submit review'}
+        </button>
+        {existingReview && <button type="button" className="btn btn-ghost" onClick={onCancelEdit} disabled={submitting}>Cancel</button>}
+      </div>
+    </form>
+  );
+}
+
+const REVIEW_SORT_OPTIONS = [
+  { id: 'newest', label: 'Newest' },
+  { id: 'highest', label: 'Highest rated' },
+  { id: 'lowest', label: 'Lowest rated' },
+];
+const REVIEWS_PAGE_SIZE = 10;
+
+function ReviewsSection({ destinationSlug, destinationName }) {
+  const { profile } = useApp();
+  const [sort, setSort] = useState('newest');
+  const [listStatus, setListStatus] = useState('loading'); // loading | ready | error
+  const [moreStatus, setMoreStatus] = useState('idle'); // idle | loading | error
+  const [items, setItems] = useState([]);
+  const [pagination, setPagination] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [page, setPage] = useState(1);
+
+  const [ownReview, setOwnReview] = useState(null);
+  const [ownStatus, setOwnStatus] = useState('idle'); // idle | loading | ready | error
+  const [editingOwn, setEditingOwn] = useState(false);
+
+  // Resets and refetches whenever the destination or the chosen sort
+  // changes — never lets a page-1 response from a *previous* destination
+  // or sort overwrite the current one (the `active` flag below).
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    setListStatus('loading');
+    setPage(1);
+    reviewsApi.fetchDestinationReviews(destinationSlug, { page: 1, limit: REVIEWS_PAGE_SIZE, sort }, { signal: controller.signal })
+      .then((data) => {
+        if (!active) return;
+        setItems(data.items);
+        setPagination(data.pagination);
+        setSummary(data.summary);
+        setListStatus('ready');
+      })
+      .catch((err) => {
+        if (!active || err.name === 'AbortError') return;
+        setListStatus('error');
+      });
+    return () => { active = false; controller.abort(); };
+  }, [destinationSlug, sort]);
+
+  const loadOwnReview = useCallback(() => {
+    if (!profile.signedIn) { setOwnReview(null); setOwnStatus('idle'); return undefined; }
+    let active = true;
+    setOwnStatus('loading');
+    reviewsApi.findMyReviewForDestination(destinationSlug)
+      .then((review) => { if (active) { setOwnReview(review); setOwnStatus('ready'); } })
+      .catch(() => { if (active) setOwnStatus('error'); });
+    return () => { active = false; };
+  }, [destinationSlug, profile.signedIn]);
+
+  useEffect(() => loadOwnReview(), [loadOwnReview]);
+
+  const refreshList = useCallback(() => {
+    setListStatus('loading');
+    reviewsApi.fetchDestinationReviews(destinationSlug, { page: 1, limit: REVIEWS_PAGE_SIZE, sort })
+      .then((data) => { setItems(data.items); setPagination(data.pagination); setSummary(data.summary); setPage(1); setListStatus('ready'); })
+      .catch(() => setListStatus('error'));
+  }, [destinationSlug, sort]);
+
+  const loadMore = () => {
+    if (!pagination || page >= pagination.totalPages) return;
+    const nextPage = page + 1;
+    setMoreStatus('loading');
+    reviewsApi.fetchDestinationReviews(destinationSlug, { page: nextPage, limit: REVIEWS_PAGE_SIZE, sort })
+      .then((data) => {
+        // De-duplicates in case a slow "load more" lands after a refresh
+        // already reset the list back to page 1.
+        setItems((prev) => {
+          const seen = new Set(prev.map((r) => r.id));
+          return [...prev, ...data.items.filter((r) => !seen.has(r.id))];
+        });
+        setPagination(data.pagination);
+        setPage(nextPage);
+        setMoreStatus('idle');
+      })
+      .catch(() => setMoreStatus('error'));
+  };
+
+  // A create/edit/delete can change whether this review is published, so
+  // both the own-review state and the public list/summary are refreshed —
+  // never patched in place as though still published (brief §9/§10).
+  const handleOwnReviewChanged = () => {
+    setEditingOwn(false);
+    loadOwnReview();
+    refreshList();
+  };
+
+  const signInNext = encodeURIComponent(`destinations/${destinationSlug}`);
+
+  return (
+    <section id="reviews" aria-labelledby="reviews-title" className="review-section">
+      <div className="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <SectionHeading id="reviews-title" eyebrow="Traveler reviews" title="What travelers say" />
+        {items.length > 0 && (
+          <label className="small muted d-flex align-items-center gap-2">
+            Sort by
+            <select className="form-select form-select-sm w-auto" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort reviews">
+              {REVIEW_SORT_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+
+      {listStatus === 'loading' && <EmptyState level={4} icon={Loader2} title="Loading reviews…" />}
+      {listStatus === 'error' && (
+        <EmptyState level={4} icon={AlertCircle} title="Couldn’t load reviews" actions={<button type="button" className="btn btn-ghost btn-sm" onClick={refreshList}>Try again</button>} />
+      )}
+      {listStatus === 'ready' && (
+        <>
+          <ReviewSummary summary={summary} />
+          {items.length > 0 && (
+            <ul className="plain-list review-list">{items.map((r) => <ReviewCard key={r.id} review={r} />)}</ul>
+          )}
+          {pagination && page < pagination.totalPages && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={loadMore} disabled={moreStatus === 'loading'}>
+              {moreStatus === 'loading' ? 'Loading…' : 'Load more reviews'}
+            </button>
+          )}
+          {moreStatus === 'error' && <p className="small text-danger-soft">Couldn&rsquo;t load more reviews. <button type="button" className="btn-link-plain" onClick={loadMore}>Try again</button></p>}
+        </>
+      )}
+
+      <div className="review-own-area">
+        {!profile.signedIn && (
+          <div className="callout callout--plain">
+            <Pencil size={18} aria-hidden="true" />
+            <div>
+              <strong>Share your experience</strong>
+              <p>Sign in to write a review for {destinationName}.</p>
+              <Link to={`/account?next=${signInNext}`} className="btn btn-primary btn-sm">Sign in to write a review</Link>
+            </div>
+          </div>
+        )}
+        {profile.signedIn && ownStatus === 'loading' && <p className="muted small">Checking for your review…</p>}
+        {profile.signedIn && ownStatus !== 'loading' && (
+          ownReview && !editingOwn ? (
+            <OwnReviewCard review={ownReview} onEdit={() => setEditingOwn(true)} onDeleted={handleOwnReviewChanged} />
+          ) : ownReview && editingOwn ? (
+            <ReviewForm destinationSlug={destinationSlug} existingReview={ownReview} onCancelEdit={() => setEditingOwn(false)} onSaved={handleOwnReviewChanged} />
+          ) : (
+            <ReviewForm destinationSlug={destinationSlug} onSaved={handleOwnReviewChanged} />
+          )
+        )}
+      </div>
+    </section>
+  );
+}
+
+// "My Reviews" on the Account page (brief §11) — reuses OwnReviewCard and
+// ReviewForm exactly as the destination page does, so edit/delete/pending-
+// on-edit behaviour is defined once.
+function MyReviewsPanel() {
+  const [status, setStatus] = useState('loading'); // loading | ready | error
+  const [items, setItems] = useState([]);
+  const [pagination, setPagination] = useState(null);
+  const [page, setPage] = useState(1);
+  const [editingId, setEditingId] = useState(null);
+
+  const load = useCallback((targetPage = 1) => {
+    setStatus('loading');
+    reviewsApi.listMyReviews({ page: targetPage, limit: 20 })
+      .then((data) => { setItems(data.items); setPagination(data.pagination); setPage(targetPage); setStatus('ready'); })
+      .catch(() => setStatus('error'));
+  }, []);
+  useEffect(() => { load(1); }, [load]);
+
+  const handleChanged = () => { setEditingId(null); load(page); };
+
+  if (status === 'loading') return <EmptyState level={4} icon={Loader2} title="Loading your reviews…" />;
+  if (status === 'error') {
+    return <EmptyState level={4} icon={AlertCircle} title="Couldn’t load your reviews" actions={<button type="button" className="btn btn-ghost btn-sm" onClick={() => load(page)}>Try again</button>} />;
+  }
+  if (!items.length) {
+    return (
+      <EmptyState level={4} icon={Star} title="You haven’t written any reviews yet" actions={<Link to="/explore" className="btn btn-primary btn-sm">Explore destinations</Link>}>
+        Visit a destination page to share your experience.
+      </EmptyState>
+    );
+  }
+
+  return (
+    <>
+      <ul className="plain-list my-reviews-list">
+        {items.map((r) => (
+          <li key={r.id} className="my-reviews-list__item">
+            {editingId === r.id ? (
+              <ReviewForm destinationSlug={r.destination?.slug} existingReview={r} onCancelEdit={() => setEditingId(null)} onSaved={handleChanged} />
+            ) : (
+              <OwnReviewCard
+                review={r}
+                onEdit={() => setEditingId(r.id)}
+                onDeleted={handleChanged}
+                destinationLink={r.destination ? { to: `/destinations/${r.destination.slug}`, label: r.destination.name } : null}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+      {pagination && pagination.totalPages > 1 && (
+        <nav className="pagination-row d-flex align-items-center gap-2" aria-label="My reviews pages">
+          <button type="button" className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => load(page - 1)}>Previous</button>
+          <span className="small muted">Page {page} of {pagination.totalPages}</span>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={page >= pagination.totalPages} onClick={() => load(page + 1)}>Next</button>
+        </nav>
+      )}
+    </>
+  );
+}
+
 function DestinationPage() {
   const { id } = useParams();
   const d = getDestination(id);
@@ -2279,6 +2710,8 @@ function DestinationPage() {
               </div>
             )}
           </section>
+
+          <ReviewsSection destinationSlug={d.id} destinationName={d.name} />
         </div>
 
         <aside className="detail-side" aria-label="Key facts">
@@ -4133,6 +4566,10 @@ function AccountPage() {
       <div className="panel mt-4">
         <h2 className="h-sub"><Send size={18} aria-hidden="true" /> My travel inquiries</h2>
         <MyInquiriesPanel />
+      </div>
+      <div className="panel mt-4">
+        <h2 className="h-sub"><Star size={18} aria-hidden="true" /> My reviews</h2>
+        <MyReviewsPanel />
       </div>
       <ConfirmDialog open={confirmRemove} onClose={() => setConfirmRemove(false)} title="Reset this device?" confirmLabel="Sign out and reset" danger onConfirm={async () => { await signOut(); setMembership('explorer'); setPreferences(DEFAULT_PREFERENCES); notify('Signed out and reset on this device'); }}>
         This signs you out and clears your membership choice and preferences on this device. Your account itself isn’t deleted — trips and saved places are kept.
