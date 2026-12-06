@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { ExternalLink, LayoutGrid, MapPin, Menu, Package, X } from 'lucide-react';
+import { BookOpen, ExternalLink, LayoutGrid, MapPin, Menu, Package, X } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext.jsx';
 import { ToastRegion } from '../components/Toast.jsx';
 
@@ -8,6 +8,7 @@ const NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutGrid, end: true },
   { to: '/admin/destinations', label: 'Destinations', icon: MapPin },
   { to: '/admin/packages', label: 'Tour packages', icon: Package },
+  { to: '/admin/stories', label: 'Stories', icon: BookOpen },
 ];
 
 export function AdminLayout({ children }) {

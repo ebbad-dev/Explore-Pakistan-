@@ -617,3 +617,12 @@ such everywhere it appears.
   tests, 153/153 frontend tests (run with `--pool=forks`; the `threads` pool crashes in
   this sandbox for every test file, including ones untouched by this phase — a pre-
   existing environment issue, not a regression).
+- **Milestone F — Story admin frontend** (this entry): `StoriesPage.jsx` (search, category
+  and publication filters, pagination, publish/unpublish, delete) and `StoryFormPage.jsx`
+  (slug/title/category/author, related destination slugs, dek, pull quote, a repeatable
+  section editor — add/remove heading+body pairs, mirroring the model's actual
+  `sections[]` shape rather than a single free-text body — and a cover-image URL/alt
+  pair). Added to `AdminApp`'s routes and `AdminLayout`'s sidebar nav alongside
+  Destinations/Packages. No backend changes — Milestone B already shipped the story admin
+  APIs this consumes. Full regression: 223/223 server tests, 153/153 frontend tests,
+  production build verified.
