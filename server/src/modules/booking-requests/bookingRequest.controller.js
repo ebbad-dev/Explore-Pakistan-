@@ -5,6 +5,20 @@ import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { recordAuditLog } from '../admin/auditLog.service.js';
 import { createNotification } from '../notifications/notification.service.js';
+import { emailService } from '../../services/email/index.js';
+import { env } from '../../config/env.js';
+
+// Email-provider failure must never roll back or fail the real request
+// it's describing (brief §17) — the request/status change has already
+// been saved before this runs. Mirrors recordAuditLog/createNotification's
+// write-and-move-on philosophy: catch, log, move on.
+async function safeSendEmail(sendFn) {
+  try {
+    await sendFn();
+  } catch (err) {
+    console.error('[booking] failed to send email', err);
+  }
+}
 
 // Maps a new booking status to the notification it generates — kept in
 // one place so every status-driven notification (customer cancellation
@@ -136,6 +150,11 @@ export const createBookingRequest = asyncHandler(async (req, res) => {
     resourceId: doc._id,
   });
 
+  await safeSendEmail(() => emailService.sendBookingConfirmationEmail({
+    to: req.user.email, name: req.user.name, packageTitle: pkg.title,
+    bookingId: doc.requestNumber, statusUrl: `${env.appPublicUrl}/account`,
+  }));
+
   ok(res, toCustomerView(doc), 'Inquiry received.', 201);
 });
 
@@ -192,6 +211,11 @@ export const cancelMyBookingRequest = asyncHandler(async (req, res) => {
     resourceType: 'BookingRequest',
     resourceId: doc._id,
   });
+
+  await safeSendEmail(() => emailService.sendBookingStatusEmail({
+    to: doc.customerEmail, name: doc.customerName, packageTitle: doc.packageSnapshot.title,
+    bookingId: doc.requestNumber, status: 'cancelled', statusUrl: `${env.appPublicUrl}/account`,
+  }));
 
   ok(res, toCustomerView(doc), 'Inquiry cancelled.');
 });
@@ -286,6 +310,11 @@ export const updateBookingRequestStatus = asyncHandler(async (req, res) => {
     resourceType: 'BookingRequest',
     resourceId: doc._id,
   });
+
+  await safeSendEmail(() => emailService.sendBookingStatusEmail({
+    to: doc.customerEmail, name: doc.customerName, packageTitle: doc.packageSnapshot.title,
+    bookingId: doc.requestNumber, status: toStatus, statusUrl: `${env.appPublicUrl}/account`,
+  }));
 
   ok(res, doc.toObject(), 'Status updated.');
 });

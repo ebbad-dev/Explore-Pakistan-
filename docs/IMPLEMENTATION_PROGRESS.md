@@ -884,3 +884,19 @@ management.
   one). 14 new backend tests (10 for the model/API, 2 added assertions in the existing
   booking-request test files confirming notification creation at the create/cancel/
   status-change events). Full regression: 291/291 server tests.
+- **Milestone H — Transactional email integration** (this entry): wires up the two
+  unused Phase 1 templates the Milestone A audit found —
+  `emailService.sendBookingConfirmationEmail`/`sendBookingStatusEmail` — at the same
+  three lifecycle points Milestone G's notifications were added, rather than writing
+  new templates (their wording already says "This is **not** a confirmed reservation"
+  and reports status changes accurately). A `safeSendEmail()` wrapper mirrors
+  `recordAuditLog`/`createNotification`'s write-and-move-on philosophy exactly — brief
+  §17 is explicit that an email-provider failure must never roll back or fail a
+  request that already saved successfully, a stricter rule than the plain unguarded
+  `await emailService.send...()` Phase 5's auth flows use, applied deliberately only
+  here per that explicit instruction. Reuses the existing mock/Resend provider
+  selection (`getEmailProvider()`) unchanged — nothing here claims a real send occurred
+  when the mock provider is active, since the controller never inspects or surfaces
+  the provider's return value to the client at all. 4 new tests, including one that
+  forces the provider to reject and confirms the booking request/status-change is
+  still saved successfully regardless. Full regression: 295/295 server tests.
