@@ -1,122 +1,332 @@
 # Explore Pakistan
 
-A responsive travel discovery and trip-planning website for Pakistan, built with
-React, Vite, Bootstrap 5 and custom CSS. Frontend-only: data lives in the source,
-and personal data (trips, favourites, profile) is saved in the browser.
+A full-stack travel discovery and trip-planning platform for Pakistan: a React
+single-page frontend backed by a Node.js/Express REST API and MongoDB. Visitors
+can explore destinations and tour packages, build and save multi-day trip
+itineraries, write and read destination reviews, submit tour booking inquiries,
+and plan a trip conversationally with a database-grounded AI travel concierge.
+Signed-in accounts, trips, favourites, reviews and bookings are persisted
+server-side — nothing account-related lives only in the browser.
 
-## Run it
+## Key features
 
-```bash
-npm install
-npm run dev        # development server, usually http://localhost:5173
-npm run build      # production build into dist/
-npm run preview    # serve the production build locally
+- **Destination and package catalogue** — browse, filter and search real
+  destination and tour-package data served from MongoDB (`/api/v1/destinations`,
+  `/api/v1/packages`).
+- **Accounts and authentication** — session-cookie-based registration, login,
+  email verification, password reset/change, and profile management
+  (`server/src/modules/auth`, `users`).
+- **Trip planner** — create, edit, duplicate and delete day-by-day itineraries
+  tied to a signed-in account, with a one-time import for a guest's locally
+  saved trips (`server/src/modules/trips`).
+- **Favourites** — save/unsave destinations to a signed-in account
+  (`server/src/modules/favorites`).
+- **Destination reviews** — submit, edit and delete reviews, with admin
+  moderation (approve/reject with a reason) before a review is public
+  (`server/src/modules/reviews`).
+- **Booking inquiries** — submit a tour inquiry for a package, track its status,
+  and cancel it; admins manage the full inquiry lifecycle
+  (`server/src/modules/booking-requests`).
+- **Notifications** — in-app notifications for review-moderation outcomes and
+  booking-inquiry updates (`server/src/modules/notifications`).
+- **Admin dashboard** — manage destinations, packages, stories, users, reviews,
+  booking inquiries and image uploads, plus dashboard statistics and audit logs
+  (`server/src/modules/admin`, `src/admin/`).
+- **AI travel concierge** — a conversational assistant (Groq-hosted
+  `openai/gpt-oss-120b`) that answers using real, database-grounded tools
+  (destination/package search, budget calculation, structured itinerary
+  generation) rather than inventing information, with bounded conversation
+  memory and no server-side chat persistence (`server/src/modules/concierge`).
+
+## Technology stack
+
+### Frontend
+
+- React 18 + Vite 6, `react-router-dom` v7 for client-side routing
+- Bootstrap 5 and custom CSS (`src/style.css`) for layout/styling
+- `framer-motion` for motion/transitions, `lucide-react` for icons
+- Vitest + React Testing Library for component/integration tests
+
+### Backend
+
+- Node.js + Express 4, MongoDB via Mongoose 8
+- `express-session` with a MongoDB-backed store (`connect-mongo`) for
+  authentication state; `argon2` for password hashing
+- `csrf-csrf` (double-submit cookie) for CSRF protection on every mutating
+  route; `helmet`, `cors` and `express-rate-limit` for baseline hardening
+- `zod` for request validation throughout
+- `cloudinary` (optional) for admin-uploaded images; `resend` (optional) for
+  transactional email (verification, password reset, notifications)
+- `groq-sdk` (optional) for the AI concierge's language model calls
+- Vitest + Supertest + `mongodb-memory-server` for backend tests
+
+## Architecture and project structure
+
+This is a two-part application in one repository: a Vite-built React frontend
+at the repository root, and an independent Express API under `server/`. They
+are deployed and run separately — the frontend talks to the backend only over
+HTTP (`VITE_API_BASE_URL`), never by importing its code.
+
+```text
+.
+├── src/                      # Frontend (React + Vite)
+│   ├── main.jsx              # App shell, routing, and most page/view components
+│   ├── admin/                # Admin dashboard (separate layout, mounted at /admin)
+│   ├── data/                 # Static reference data (taxonomy, packing rules, etc.)
+│   ├── hooks/                # Shared React hooks
+│   ├── services/api/         # Backend API client modules (one per resource)
+│   └── utils/                # Pure domain/formatting helpers
+├── server/                   # Backend (Express + MongoDB)
+│   ├── src/
+│   │   ├── app.js            # Express app wiring: middleware, routers
+│   │   ├── server.js         # HTTP server entry point
+│   │   ├── config/           # Environment/config loading
+│   │   ├── middleware/       # Auth, CSRF, validation, error handling, sessions
+│   │   ├── modules/          # One folder per resource (model + controller +
+│   │   │                     #   routes + validation), e.g. auth, trips,
+│   │   │                     #   reviews, concierge, admin
+│   │   ├── services/         # Provider abstractions (email, images, AI)
+│   │   └── scripts/          # One-off CLI scripts (seed data, create an admin)
+│   └── tests/                # Backend test suite (Vitest + Supertest)
+├── docs/                     # Phase-by-phase audit/design documentation
+├── docker-compose.yml        # Local MongoDB for development
+└── netlify.toml               # Frontend deployment configuration (Netlify)
 ```
 
-Requires Node.js 18 or newer.
+Each backend module under `server/src/modules/<name>/` follows the same
+shape: a Mongoose model, Zod validation schemas, a controller, and an Express
+router — mounted in `app.js` under `/api/v1/<name>`. The frontend's
+`src/services/api/<name>.js` files are the only place that know the backend's
+request/response shapes; the rest of the UI reads a stable, frontend-side data
+shape regardless of where it came from.
 
-## Source layout
+## Local development setup
 
-| File | Purpose |
-| --- | --- |
-| `index.html` | HTML shell, fonts, metadata, `#root` |
-| `src/main.jsx` | Main React application code, components, and views |
-| `src/style.css` | Custom styling and design tokens |
-| `package.json` | Dependencies and scripts |
-| `vite.config.js` | Vite configuration with React plugin and relative base path |
+### Prerequisites
 
-## Google Maps setup
+- Node.js 18 or newer
+- A MongoDB instance reachable via a connection string (the included
+  `docker-compose.yml` runs one locally)
 
-The map works without a key — it shows a destination list with "Open in Google Maps"
-links. To enable the interactive map:
+### 1. Start MongoDB
 
-1. In Google Cloud Console, create a project and **enable billing** (Maps requires it).
-2. Enable the **Maps JavaScript API**.
-3. Create an **API key**, then restrict it:
-   - Application restriction: **HTTP referrers** — add `http://localhost:5173/*` and your deployed domain, e.g. `https://your-site.netlify.app/*`.
-   - API restriction: **Maps JavaScript API** only.
-4. Set a **budget alert** and quota limits under Billing and APIs & Services.
-5. Copy `.env.example` to `.env.local` and paste the key:
-   `VITE_GOOGLE_MAPS_API_KEY=your-key`. The Contact page defaults to `ebbadurrehman538@gmail.com` and WhatsApp `0313 7813498`; optionally set `VITE_CONTACT_EMAIL=your-inbox@example.com` to override the email recipient.
-6. Restart `npm run dev`. Never commit `.env.local`.
+```bash
+docker compose up -d
+```
 
-A browser key is visible to anyone using the site; the referrer and API restrictions are what protect it.
+This starts a local `mongod` (image `mongo:8`) on `127.0.0.1:27017`, with data
+persisted in a named Docker volume. Alternatively, point `MONGODB_URI` at any
+MongoDB instance, including a MongoDB Atlas cluster.
 
-## Deploying
+### 2. Configure and run the backend
 
-This is a single-page app using clean URLs, so the host must send every path to
-`index.html`. On Netlify, add a file `public/_redirects` containing
-`/*  /index.html  200` before building (or set the same rule in the Netlify UI).
-Add `VITE_GOOGLE_MAPS_API_KEY` as an environment variable in the host's settings.
+```bash
+cd server
+cp .env.example .env     # fill in at least SESSION_SECRET and MONGODB_URI
+npm install
+npm run dev               # http://localhost:4000, restarts on file changes
+```
 
-## Before publishing — things to check
+Optionally seed the database with the project's real destination/package
+catalogue, and create an admin account:
 
-- **Package prices** were re-checked on 2026-10-27 against the linked operator detail pages. Travelon Today's current pages publish group-departure starting rates per person, and every package links to its matching destination page. Rates can change with fuel prices; confirm the final quote with the operator. Pakistan Tour N Travel's PKR 20,000 Lahore rate applies to its published 6–10-person tier, while Paramount's PKR 22,000 Swat rate is for a 5–6-person group departing Islamabad (Lahore adds PKR 3,000/person). The source link and caveats are retained per package in `TOUR_PACKAGES`.
-- **Destination photos**: Every destination includes 5–7 authentic, reviewed WebP photographs (max 1600px width with 640px thumbnails) directly declared in `DESTINATIONS` in `src/main.jsx`. Nothing is fetched from external APIs at runtime.
-- **Hero video**: a Pexels mountain-road clip (Pexels licence: free use, no attribution required; source kept in `HERO_MEDIA.videoSource`). It loads only on screens 768px and wider, without data-saver or reduced motion; phones get the local poster. The clip is a 4K remote file — host a smaller local encode for production.
-- **Membership prices and savings** are Explore Pakistan's own proposed programme terms, not benefits guaranteed by the third-party operators.
+```bash
+node src/scripts/seed.js          # requires MONGODB_URI
+node src/scripts/createAdmin.js   # interactive CLI, requires MONGODB_URI
+```
 
-### Tour-rate verification log (checked 27 October 2026)
+### 3. Configure and run the frontend
 
-| Tour listing | Advertised starting price | Source |
-| --- | ---: | --- |
-| Hunza Valley, 5–7 days | PKR 28,500/person | [Travelon Today](https://travelontoday.com/hunza-valley-tour-packages/) |
-| Skardu, 6–8 days | PKR 32,500/person | [Travelon Today](https://travelontoday.com/skardu-tour-packages/) |
-| Hunza + Skardu, 8–10 days | PKR 46,500/person | [Travelon Today](https://travelontoday.com/hunza-skardu-tour-packages/) |
-| Fairy Meadows, 5–7 days | PKR 27,500/person | [Travelon Today](https://travelontoday.com/fairy-meadows-tour-packages/) |
-| Naran Kaghan, 3–5 days | PKR 17,500/person | [Travelon Today](https://travelontoday.com/naran-kaghan-tour-packages/) |
-| Swat Kalam, 3–5 days | PKR 17,500/person | [Travelon Today](https://travelontoday.com/swat-kalam-tour-packages/) |
-| Neelum Valley, 3–5 days | PKR 18,500/person | [Travelon Today](https://travelontoday.com/neelum-valley-tour-packages/) |
-| Kumrat Valley, 3–5 days | PKR 19,500/person | [Travelon Today](https://travelontoday.com/kumrat-valley-tour-packages/) |
-| Murree & Galiyat, 2–4 days | PKR 12,500/person | [Travelon Today](https://travelontoday.com/murree-tour-packages/) |
-| Lahore guided city tour, 1 day | PKR 20,000/person for 6–10 people | [Pakistan Tour N Travel](https://pakistantourntravel.com/lahore-city-tour-packages/) |
-| Swat Valley, 5 days, economy group of 5–6 | PKR 22,000/person from Islamabad; Lahore adds PKR 3,000/person | [Paramount Adventure Club](https://www.paramount.pk/pc_tour/swat-valley-5d/) |
+```bash
+cp .env.example .env.local   # optional — defaults work for local dev against
+                              #   the backend above
+npm install
+npm run dev                  # http://localhost:5173
+```
 
-These are published starting or stated-option prices observed on the linked pages, not booking confirmations. Tour operators may change prices, availability, pickup conditions, inclusions and exclusions. Recheck the source before presenting a final quote or accepting payment.
+The frontend defaults to calling the backend at `http://localhost:4000/api/v1`
+(see `VITE_API_BASE_URL` below) and expects the backend's `FRONTEND_ORIGINS`
+to include `http://localhost:5173` (the backend's `.env.example` already sets
+this as its default).
 
-## Architecture & Implementation Overview
+## Environment variables
 
-- **Routing:** `react-router-dom` maps 20 URLs to view components (section 14). Explore
-  filters are stored in the URL query string, so filtered views can be shared.
-- **Data:** canonical arrays at the top of `main.jsx` — `DESTINATIONS`, `TOUR_PACKAGES`,
-  `STORIES`, `MEMBERSHIP_PLANS`, `QUIZ_QUESTIONS`, `PACKING_RULES`, `FAQ_ITEMS`. Every
-  feature reads them by ID, so a fact is never duplicated.
-- **State:** `AppProvider` (section 6) holds shared state — favourites, trips, comparison,
-  profile — exposed via React Context. Page-only state (form fields, quiz answers) uses
-  local `useState`. Results, rankings and totals are *derived* with `useMemo`, not stored.
-- **Persistence:** `usePersistentState` syncs a slice of state to `localStorage` under
-  versioned keys (`explorePakistan:v1:...`). Every read is wrapped in try/catch and
-  validated, so corrupted storage falls back to defaults instead of crashing.
-  Passwords and card details are never stored.
-- **Domain logic** (section 4) is plain functions, separate from components:
-  `filterDestinations`, `rankDestinations` (quiz scoring with explainable reasons),
-  `calculateBudget`, `memberPrice`, and `generateConciergeResponse` — the concierge's
-  smart trip-planning engine that processes travel parameters (budget, duration, companions) and generates structured itineraries.
-- **Pricing integrity:** a price only renders through `PriceTag`, which always shows
-  "From" and the price basis; destinations without a sourced package show "Self-planned".
-  Member price = base − base × rate, only for packages with explicit eligibility.
-- **Maps:** `loadGoogleMaps` injects the script once, with a 12-second timeout and Google's
-  `gm_authFailure` hook. `MapPanel` creates markers in a `useEffect` and removes them in
-  the cleanup function. Any failure shows `MapFallback` — a real list, never a fake map.
-- **Accessibility:** one dialog component handles focus trapping, Escape, scroll lock and
-  returning focus; forms use labelled fields with inline errors; cards use a stretched
-  link so action buttons don't trigger navigation; motion respects `prefers-reduced-motion`.
-- **Trade-off:** one source file keeps the project explainable for assessment; a
-  production team would split it into modules and lazy-load routes.
+### Frontend (`.env.example` → `.env.local`)
 
-## Release-pass changes (27 October 2026)
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | No | Backend API base URL. Defaults to `http://localhost:4000/api/v1`. |
+| `VITE_GOOGLE_MAPS_API_KEY` | No | Enables the interactive Google Map on destination/map pages. Without it, the site falls back to a destination list with external "Open in Google Maps" links. |
+| `VITE_CONTACT_EMAIL` | No | Overrides the Contact page's recipient address. |
 
-- Curated, local WebP photo library (max 1600px width with 640px thumbnails) directly inlined in `DESTINATIONS` in `src/main.jsx`.
-- Simplified responsive `Image` component with sensible srcset/sizes, lazy loading, and loading skeleton.
-- Lightbox features a quiet credit line for Creative Commons photography (`Photo: <author> · <license>`).
-- Account page: split-screen travel-journal panel with animated mode changes.
-- Concierge launcher: compact round button with tooltip; steps aside while the footer is visible; hidden on `/account`.
-- Motion: shared timing tokens, route fade-in, section reveals, featured-card stagger, mild hero parallax — all reduced to opacity or none with reduced motion.
-- "Listen" narration on destination pages using the device's voice: opt-in, transcript shown, stops on Stop or leaving the page, clear message if the device has no voice.
-- Stories pick a subject-matched photo that isn't a destination's cover image.
+A browser-exposed Maps key must be restricted (HTTP referrer + API
+restriction) in Google Cloud Console — see the comments in `.env.example`.
 
-### Not production authentication
+### Backend (`server/.env.example` → `server/.env`)
 
-Profiles live in the browser only; passwords are validated but never stored or verified, and
-password reset sends nothing. Before a real launch, add a backend with server-side registration,
-password hashing, sessions, emailed reset links and authorisation checks.
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `SESSION_SECRET` | **Yes** | Signs session cookies. The server refuses to start without it. |
+| `MONGODB_URI` | No* | MongoDB connection string. Without it, the API starts in a degraded mode: `/health/live` works, `/health/ready` reports the database down, and every data route returns `503`. |
+| `PORT` | No | Defaults to `4000`. |
+| `NODE_ENV` | No | `development` / `production` / `test`. |
+| `FRONTEND_ORIGINS` | No | Comma-separated list of exact origins allowed to call the API with credentials. Defaults to `http://localhost:5173`. |
+| `APP_PUBLIC_URL`, `API_PUBLIC_URL` | No | Used to build links in emails (verification, password reset). |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | No | Enables admin image uploads. All three must be set together, or upload returns `503`; manually-pasted image URLs still work without them. |
+| `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` | No | Enables transactional email (Resend) for verification/reset/notification emails. Both must be set together. |
+| `GROQ_API_KEY` | No | Enables the AI concierge. Without it, `POST /api/v1/concierge/chat` returns `503`; the rest of the API is unaffected. |
+| `GROQ_MODEL` | No | Defaults to `openai/gpt-oss-120b` (Groq's free-tier model used by this project). |
+| `GROQ_TIMEOUT_MS` | No | Defaults to `30000`. |
+
+\* Technically optional at startup, but required for almost all functionality.
+
+Every optional integration (email, image uploads, AI concierge) is designed to
+degrade gracefully when unconfigured — the rest of the application keeps
+working. Never commit a real `.env` or `.env.local` file; both are
+git-ignored.
+
+## Core functionality
+
+### Authentication and accounts
+
+Registration, login and logout use a server-managed, httpOnly session cookie
+(`express-session` + `connect-mongo`) — not a token stored in `localStorage`.
+Passwords are hashed with Argon2. Email verification and password-reset flows
+send a link (via Resend, if configured) and are rate-limited. Every
+state-changing request additionally requires a CSRF token obtained from
+`GET /api/v1/auth/csrf-token`.
+
+### Admin
+
+A `role: 'admin'` account (created via `server/src/scripts/createAdmin.js` —
+there is no public endpoint that grants admin) gets access to `/admin` on the
+frontend: destination/package/story content management, user management,
+booking-inquiry and review moderation, image uploads, dashboard statistics,
+and an audit log of admin actions.
+
+### Trip planning
+
+A signed-in user's trips (name, start city/date, group size, budget, day-by-day
+stops referencing real destinations, and a cost breakdown) are stored in
+MongoDB and available from any device. A guest's locally-saved trips can be
+imported once after signing in, matched idempotently so re-running the import
+never duplicates a trip.
+
+### Reviews
+
+A signed-in user can leave one review per destination (rating + text), edit or
+delete their own, and see their review history. A review is not publicly
+visible until an admin approves it; a rejected review's author sees the
+rejection reason.
+
+### Booking inquiries
+
+Submitting a tour package inquiry creates a trackable request (status:
+pending → confirmed/rejected/cancelled, etc.) tied to the signed-in account.
+This is always an inquiry for a human to review — the application never
+performs an automatic booking or payment.
+
+### AI travel concierge
+
+`POST /api/v1/concierge/chat` is a guest-accessible (but CSRF-protected and
+rate-limited) endpoint backed by Groq's free-tier `openai/gpt-oss-120b` model.
+The model can call a small set of backend-controlled, read-only tools —
+destination search/details, package search/details, budget calculation, and
+structured itinerary generation — each validated with Zod before and after
+execution; it never has direct database access, cannot invent catalogue data,
+and cannot trigger a trip save, booking, or any other mutation. Conversation
+context is bounded (recent turns only, backend-enforced size limits) and never
+persisted server-side. A structured, schema-validated itinerary — shaped to
+match the trip planner's own data model — is returned alongside the assistant's
+reply when one was generated, so the frontend never has to parse one out of
+free text. See `docs/PHASE_10_AUDIT.md` onward for the full design history.
+
+## API overview
+
+All backend routes are mounted under `/api/v1`. Responses use a consistent
+envelope (`{ success, message, data }` or `{ success: false, message, errors }`).
+
+| Resource | Base path | Notes |
+| --- | --- | --- |
+| Health | `/health` | `GET /live`, `GET /ready` (checks the database connection) |
+| Destinations | `/destinations` | Public read-only list/detail/featured |
+| Packages | `/packages` | Public read-only list/detail |
+| Stories | `/stories` | Public read-only list/detail |
+| Auth | `/auth` | Register, login, logout, `/me`, email verification, password reset/change, CSRF token |
+| Users | `/users` | Own profile (`/me`); admin-only user listing |
+| Trips | `/trips` | Full CRUD + duplicate + guest-import, scoped to the signed-in account |
+| Favorites | `/favorites` | List/add/remove, scoped to the signed-in account |
+| Reviews | `/reviews` | Public destination reviews; authenticated submit/edit/delete/own-list |
+| Booking requests | `/booking-requests` | Authenticated create/list/get/cancel |
+| Notifications | `/notifications` | Authenticated list/mark-read |
+| Concierge | `/concierge/chat` | Guest-accessible AI chat endpoint |
+| Admin | `/admin/*` | Admin-only: destinations, packages, stories, users, images, booking requests, reviews, audit logs, dashboard stats |
+
+Authenticated routes require the session cookie (set by login); mutating
+routes additionally require a CSRF token header obtained from
+`GET /api/v1/auth/csrf-token`.
+
+## Testing
+
+```bash
+# Backend (from server/)
+npm test                 # vitest run
+
+# Frontend (from the repository root)
+npm test                 # vitest run
+```
+
+The backend suite (54 test files) runs against a real, in-memory MongoDB
+(`mongodb-memory-server`) and exercises the full HTTP layer with Supertest —
+no external services or real API keys are required; AI-provider and
+email/image-provider calls are mocked. The frontend suite (27 test files) uses
+Vitest + React Testing Library against the real app shell, with the backend
+API mocked at the adapter level.
+
+If the default test runner is unstable in a given environment (an existing,
+unrelated worker-pool issue in some sandboxes), run with:
+
+```bash
+npx vitest run --pool=threads --no-file-parallelism
+```
+
+## Production build
+
+```bash
+npm run build      # frontend: outputs static assets to dist/
+npm run preview    # serve the production build locally for a smoke test
+```
+
+The backend has no build step — run it directly with `node src/server.js`
+(or `npm start` from `server/`) against a production `MONGODB_URI` and the
+rest of its environment variables.
+
+## Deployment
+
+The frontend and backend are deployed independently.
+
+### Frontend deployment
+
+A static single-page app; `netlify.toml` is configured for
+Netlify (`npm run build`, publish `dist/`, SPA redirect to `index.html`,
+baseline security headers). Any static host that can serve `dist/` and rewrite
+every path to `index.html` will work. Set `VITE_API_BASE_URL` (and
+`VITE_GOOGLE_MAPS_API_KEY`, if used) as build-time environment variables on
+the host — a Vite env var is baked into the build, so it must be set *before*
+`npm run build` runs on the host, not only in a local `.env.local`.
+
+### Backend deployment
+
+Any Node.js host that can run `node src/server.js` and reach a
+MongoDB instance. At minimum, configure `SESSION_SECRET`, `MONGODB_URI`, and
+`FRONTEND_ORIGINS` (set to the deployed frontend's exact origin, so
+credentialed cross-origin requests and CORS succeed). `NODE_ENV=production`
+enables the production-only cookie/security behavior in session and CSRF
+middleware. The optional integrations (Cloudinary, Resend, Groq) can be added
+later without redeploying the rest of the application.
+
+## Documentation
+
+`docs/` contains the project's phase-by-phase audit and design documentation,
+written as the MERN transformation progressed — useful for understanding why
+a given design decision was made, beyond what this README summarizes.
