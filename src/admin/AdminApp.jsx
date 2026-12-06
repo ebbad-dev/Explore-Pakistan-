@@ -11,6 +11,7 @@ import { StoriesPage } from './pages/StoriesPage.jsx';
 import { StoryFormPage } from './pages/StoryFormPage.jsx';
 import { UsersPage } from './pages/UsersPage.jsx';
 import { UserDetailPage } from './pages/UserDetailPage.jsx';
+import { AuditLogsPage } from './pages/AuditLogsPage.jsx';
 import './admin.css';
 
 // Frontend route protection is UX only — every admin API call this area
@@ -64,6 +65,7 @@ export function AdminApp({ profile }) {
             <Route path="/admin/stories/:id" element={<StoryFormPage />} />
             <Route path="/admin/users" element={<UsersPage />} />
             <Route path="/admin/users/:id" element={<UserDetailPage />} />
+            <Route path="/admin/audit-logs" element={<AuditLogsPage />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </AdminLayout>

@@ -671,3 +671,10 @@ such everywhere it appears.
   CSRF-then-mutate sequencing as `mutateWithCsrf`. Documented required env vars in
   `server/.env.example` and `docs/SECURITY.md`. Full regression: 242/242 server tests,
   153/153 frontend tests, production build verified.
+- **Milestone I — Audit logs frontend** (this entry): `AuditLogsPage.jsx` — filterable
+  by resource type and a free-text `action` match, paginated, listing summary/resource/
+  event name/acting administrator/timestamp for every logged administrative action. No
+  backend changes — Milestone B already shipped `GET /api/v1/admin/audit-logs`. Added
+  to `AdminApp`'s routes and `AdminLayout`'s sidebar nav; the dashboard's "Recent
+  administrative activity" panel now links to it. Full regression: 242/242 server
+  tests, 153/153 frontend tests, production build verified.

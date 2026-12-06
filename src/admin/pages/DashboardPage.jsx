@@ -35,7 +35,10 @@ export function DashboardPage() {
       </div>
 
       <section className="admin-card">
-        <h2>Recent administrative activity</h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <h2>Recent administrative activity</h2>
+          <Link to="/admin/audit-logs" className="btn-link-plain">View all</Link>
+        </div>
         {recentActivity.length === 0 ? (
           <p className="admin-muted">Nothing has been logged yet.</p>
         ) : (
