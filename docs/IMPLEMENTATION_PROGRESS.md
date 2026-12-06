@@ -164,22 +164,120 @@ will keep working unchanged once Phase 4 points them at the API.
 
 47/47 server tests passing (was 26).
 
-## Next milestone: Phase 4 (wire frontend to real APIs)
+## Phase 4 — Frontend wired to real APIs ✅ complete
 
-Docker is now verified end-to-end, so the next step per the brief's authorization is:
+Added a centralized API service layer under `src/services/api/`:
 
-1. **Phase 3**: extend API integration tests (list/detail/search/filter/sort/pagination/
-   invalid-id/missing-record/db-failure/envelope-consistency) for `/api/v1/destinations`
-   and `/api/v1/packages`, and confirm frontend destination `id` values match backend
-   `slug` values (already true — the seed script maps `d.id → slug` directly, and the
-   spot-check above confirms `hunza`/`tt-hunza` round-trip exactly).
-2. **Phase 4**: build a centralized frontend API service layer and wire `ExplorePage`,
-   `DestinationPage`, `PackagesPage` to the real APIs, preserving all existing UI/filter/
-   sort/URL-param/pagination behavior, with loading/error/retry/empty states. Keep the
-   static `DESTINATIONS`/`TOUR_PACKAGES` arrays in place until this integration is fully
-   verified.
-3. **Phase 5 (auth)**: not started — explicitly deferred until Phase 3/4 are verified,
-   per the current authorization.
+- `client.js` — fetch wrapper around the backend's envelope; `fetchAllPages()` walks a
+  paginated list endpoint to completion.
+- `normalize.js` — maps each API document back to the exact shape
+  `src/data/destinations.js`/`packages.js` used to hard-code (the precise inverse of
+  `seed.js`'s `toDestinationDoc`/`toPackageDoc`).
+- `destinations.js` / `packages.js` — typed fetch-all functions.
+- `hydrateAppData.js` — fetches both, then replaces the `DESTINATIONS`/`TOUR_PACKAGES`
+  arrays' **contents in place**. Both are plain exported arrays that every consumer
+  (`domain.js`'s `getDestination`/`getPackage`/`packagesFor`, `ExplorePage`'s filtering,
+  the concierge, trip planner, comparison, passport, etc. — around 15 call sites in
+  total) already holds a reference to, so mutating contents makes the API the one live
+  data source everywhere at once, without threading fetched data through every call site
+  or creating a second, divergent copy of the data. The static files are unchanged and
+  remain the pre-hydration fallback shape, per the instruction not to delete them yet.
 
-Nothing above is blocked on missing credentials — Resend/Cloudinary/Render stay deferred
-exactly as decided.
+`main.jsx` gained `AppDataGate`, which calls `hydrateAppData()` once on mount and gates
+every route behind it: a loading state while fetching, a full error state with a working
+**Retry** button on failure, and the real routes only once data is confirmed loaded. The
+existing header/nav (`Layout`) renders throughout, so the app shell never disappears.
+**No changes were needed to `ExplorePage`, `DestinationPage`, or `PackagesPage`
+themselves** — they already read `DESTINATIONS`/`TOUR_PACKAGES` at render time, so once
+hydration populates those arrays, every existing filter, sort, URL-synced search/filter,
+and pagination behavior keeps working completely unchanged (verified by the unmodified
+`routing.test.jsx` and `domain.test.js` suites still passing against the new data path).
+
+**Verified against the real Docker-backed API**, not just mocks: a one-off live
+integration run (`fetchAllDestinations`/`fetchAllPackages`/`hydrateAppData` against the
+running server) confirmed all 16 destinations and 11 packages round-trip correctly,
+spot-checked against Hunza/tt-hunza, then removed — permanent unit coverage
+(`client.test.js`, `normalize.test.js`, `hydrateAppData.test.js`) uses mocked `fetch` so
+the suite doesn't depend on a live server. 125/125 frontend tests passing (was 111).
+
+No authentication was introduced on `/api/v1/destinations` or `/api/v1/packages` — both
+remain fully public, per the explicit constraint.
+
+## Task D — Full regression pass ✅ complete
+
+Ran with the real stack up (Docker MongoDB, Express API on :4000, Vite build) rather than
+assuming prior results still held:
+
+- **172/172 automated tests passing**: 125 frontend (Vitest/RTL/jsdom) + 47 server
+  (Vitest/Supertest/mongodb-memory-server).
+- **Frontend production build**: `npm run build` succeeds, 1958 modules transformed, no
+  warnings beyond Vite's standard chunk-size notice.
+- **Live API smoke test** against the real Docker-backed database: `GET /destinations`
+  and `GET /packages` both return the full 16/11 counts; `GET /destinations/hunza` and
+  `GET /packages/tt-hunza` return correct data; an unknown slug returns `404`.
+- **API-failure resilience, verified live (not just the mocked unit tests)**: stopped the
+  real Mongo container while the real server was running — `GET /destinations` returned
+  `500` with the consistent envelope in ~5.1s (confirming the Phase 3 fix holds under a
+  real outage, not just the in-memory test double), `/health/ready` returned `503`,
+  restarting the container brought `/health/ready` back to `200` without restarting the
+  server process.
+- **Routes, images, Google Maps, URL sharing, refresh/direct navigation**: covered by the
+  existing `routing.test.jsx` suite (all 20 routes + 404, URL-synced `/explore` filters,
+  `history.back()/forward()`, dynamic `/destinations/:id` routing) which required no
+  changes for Phase 4 and still passes in full — these behaviors were not touched by this
+  phase's changes and carry no new regression risk.
+- **What was not checked**: there is no browser-automation tool available in this
+  environment, so no pixel-level/visual check was done in an actual rendered browser;
+  verification above is via the real HTTP/API layer and the jsdom-based component test
+  suite, which does exercise real component rendering, routing and the real fetch/
+  normalize code path (with a mocked network boundary) but not actual browser paint,
+  Google Maps script loading, or manual click-through QA. Flagging this explicitly rather
+  than assuming it's equivalent to in-browser testing.
+
+## Task E — Data-integrity verification ✅ complete
+
+Ran directly against the seeded, Docker-backed MongoDB (not re-derived from memory):
+
+- Source counts: **16 destinations, 11 packages** (confirmed against the actual
+  `src/data/*.js` files, matching the corrected count in `docs/PROJECT_AUDIT.md`).
+- Seeded counts match exactly: 16/16 destinations, 11/11 packages.
+- Published counts match exactly: all 16 destinations and all 11 packages have
+  `isPublished: true`.
+- Unique slugs: no duplicates in either collection.
+- Required fields: every destination has a `name`, a valid region (one of the 7 taxonomy
+  regions), valid `coordinates` within range, and at least one category.
+- Package integrity: every package has a `priceAmount > 0`, an `https://` operator
+  `sourceUrl`, and at least one `destinationSlugs` entry — and every one of those
+  destination slugs resolves to a real, seeded destination (no dangling references).
+- Image references: **94 image references** across all destinations, every one pointing
+  to a file that actually exists on disk under `public/`.
+
+No missing or fabricated records found; no prices or data were invented at any point in
+this engagement.
+
+## Outstanding issues / known limitations
+
+- No browser-automation tool is available in this environment — see Task D's note above.
+  A manual click-through in an actual browser (images loading, Google Maps rendering,
+  responsive layout) has not been done as part of this phase and is recommended before
+  considering Phase 4 fully production-verified end to end.
+- The destination/package list endpoints don't yet support the full range of filters the
+  frontend's client-side `filterDestinations` supports (budget tier, styles, companions,
+  hidden-gem, duration range) — not a blocker, since Phase 4 intentionally fetches the
+  full dataset once and reuses the existing, already-verified client-side filter/sort
+  logic unchanged, rather than pushing filtering to the API. Worth revisiting only if the
+  dataset grows large enough that fetching everything up front stops being reasonable.
+- `docker-compose.yml`'s healthcheck was added during this engagement (none existed
+  before) — confirmed working, but this is a new addition rather than something that was
+  merely verified, worth knowing if anyone else was relying on its prior absence.
+
+## Next milestone: Phase 5 (Authentication) — now unblocked
+
+Phase 3 and Phase 4 are both verified per the explicit gate in the current authorization,
+so Phase 5 (registration/login/session) can begin next. It still needs `SESSION_SECRET`
+generated and a decision on session storage (`connect-mongo` against the now-verified
+MongoDB is the natural choice) before starting. Resend/Cloudinary/Render remain deferred
+exactly as previously decided — nothing above is blocked on missing credentials.
+
+No deployment or push to a remote has been performed; all work in this phase is local,
+committed in the logical, independently-reviewable commits listed above.
