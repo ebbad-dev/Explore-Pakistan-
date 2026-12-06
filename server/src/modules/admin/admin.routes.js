@@ -10,6 +10,12 @@ import {
 import {
   listAdminStoriesQuerySchema, storyIdParamSchema, createStorySchema, updateStorySchema,
 } from '../stories/story.validation.js';
+import {
+  listAdminDestinations, getAdminDestination, createDestination, updateDestination, deleteDestination,
+} from '../destinations/destination.controller.js';
+import {
+  listAdminDestinationsQuerySchema, destinationIdParamSchema, createDestinationSchema, updateDestinationSchema,
+} from '../destinations/destination.validation.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -20,6 +26,12 @@ export const adminRouter = Router();
 adminRouter.use(authenticate, authorize('admin'));
 
 adminRouter.get('/dashboard', getDashboard);
+
+adminRouter.get('/destinations', validate(listAdminDestinationsQuerySchema, 'query'), listAdminDestinations);
+adminRouter.get('/destinations/:id', validate(destinationIdParamSchema, 'params'), getAdminDestination);
+adminRouter.post('/destinations', doubleCsrfProtection, validate(createDestinationSchema, 'body'), createDestination);
+adminRouter.patch('/destinations/:id', doubleCsrfProtection, validate(destinationIdParamSchema, 'params'), validate(updateDestinationSchema, 'body'), updateDestination);
+adminRouter.delete('/destinations/:id', doubleCsrfProtection, validate(destinationIdParamSchema, 'params'), deleteDestination);
 
 adminRouter.get('/stories', validate(listAdminStoriesQuerySchema, 'query'), listAdminStories);
 adminRouter.get('/stories/:id', validate(storyIdParamSchema, 'params'), getAdminStory);
