@@ -22,22 +22,30 @@ export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }
 
   return {
     name: 'groq',
-    async generateReply({ message, history = [], instructions }) {
+    // `messages` holds only user/assistant/tool turns — the system message
+    // is always built fresh from `instructions` here, never supplied by
+    // the caller, so there is exactly one place that ever decides what the
+    // model's system instructions are (brief §9/§14: never built from or
+    // overridable by user/tool content).
+    async generateReply({ messages, instructions, tools }) {
       const { AuthenticationError, PermissionDeniedError, RateLimitError, APIConnectionTimeoutError, APIConnectionError, InternalServerError } = await import('groq-sdk');
       const groq = await getClient();
 
-      const messages = [
-        { role: 'system', content: instructions },
-        ...history.map((h) => ({ role: h.role, content: h.content })),
-        { role: 'user', content: message },
-      ];
+      const fullMessages = [{ role: 'system', content: instructions }, ...messages];
 
       let response;
       try {
         // max_completion_tokens bounds the cost/size of every call server-
         // side — never a client-controlled value (brief §11's "bounded
-        // output-token allowance").
-        response = await groq.chat.completions.create({ model, messages, max_completion_tokens: maxOutputTokens });
+        // output-token allowance"). `tools` is omitted entirely (not sent
+        // as an empty array) when there are none, matching the SDK's own
+        // "no tools present -> none" default behavior.
+        response = await groq.chat.completions.create({
+          model,
+          messages: fullMessages,
+          max_completion_tokens: maxOutputTokens,
+          ...(tools?.length ? { tools } : {}),
+        });
       } catch (err) {
         // Checked by HTTP status first, not only by SDK class — Groq's
         // exported error hierarchy has no dedicated "insufficient quota"
@@ -66,7 +74,29 @@ export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }
         throw new ConciergeProviderError('The travel assistant is temporarily unavailable.', { status: 503, category: 'unknown', cause: err });
       }
 
-      const text = response?.choices?.[0]?.message?.content;
+      const assistantMessage = response?.choices?.[0]?.message;
+      if (!assistantMessage) {
+        throw new ConciergeProviderError('The travel assistant returned an empty response.', { status: 503, category: 'empty_response' });
+      }
+
+      const usage = {
+        inputTokens: response?.usage?.prompt_tokens ?? null,
+        outputTokens: response?.usage?.completion_tokens ?? null,
+      };
+
+      // A tool-calling turn legitimately has `content: null` — that is not
+      // an empty/invalid response, it is the model asking to call a tool
+      // before it has any text to give. Only the no-tool-calls path is
+      // held to the "must be real, non-empty text" rule.
+      const toolCalls = assistantMessage.tool_calls?.length
+        ? assistantMessage.tool_calls.map((tc) => ({ id: tc.id, name: tc.function?.name, argumentsJson: tc.function?.arguments }))
+        : null;
+
+      if (toolCalls) {
+        return { text: null, toolCalls, assistantMessage, usage };
+      }
+
+      const text = assistantMessage.content;
       if (text === undefined || text === null) {
         throw new ConciergeProviderError('The travel assistant returned an empty response.', { status: 503, category: 'empty_response' });
       }
@@ -74,13 +104,7 @@ export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }
         throw new ConciergeProviderError('The travel assistant returned an invalid response.', { status: 503, category: 'invalid_response' });
       }
 
-      return {
-        text: text.trim(),
-        usage: {
-          inputTokens: response?.usage?.prompt_tokens ?? null,
-          outputTokens: response?.usage?.completion_tokens ?? null,
-        },
-      };
+      return { text: text.trim(), toolCalls: null, assistantMessage, usage };
     },
   };
 }

@@ -5,8 +5,24 @@
 // swapping or mocking the provider never touches the concierge controller
 // or route.
 //
-// Contract: generateReply({ message, history, instructions }) ->
-//   Promise<{ text: string, usage: { inputTokens: number|null, outputTokens: number|null } }>
+// Contract (extended in Phase 10C to support tool calling, while
+// preserving the Phase 10B text-only behavior for a call made without
+// `tools`):
+//
+//   generateReply({ messages, instructions, tools? }) -> Promise<{
+//     text: string | null,                 // null when the model made tool calls instead of finishing
+//     toolCalls: Array<{ id, name, argumentsJson }> | null,
+//     assistantMessage: object,             // the raw provider-shaped assistant message, to echo back verbatim in the next call when continuing a tool-calling turn — internal to the provider/service layer only, never returned to a controller or the frontend
+//     usage: { inputTokens: number|null, outputTokens: number|null },
+//   }>
+//
+// `messages` replaces Phase 10B's `{ message, history }` split — the
+// caller (concierge.service.js) now owns building and growing the full
+// message array itself (system + history + user + , once tool calls
+// happen, the assistant/tool turns), since a tool-calling conversation
+// needs to append to the same array across multiple provider calls, not
+// just a fixed "history so far" snapshot.
+//
 // Throws ConciergeProviderError on any failure. Never resolves with a
 // fabricated reply for a call that didn't actually happen — see
 // unconfiguredProvider.js.
