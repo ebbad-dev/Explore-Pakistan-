@@ -16,6 +16,12 @@ import {
 import {
   listAdminDestinationsQuerySchema, destinationIdParamSchema, createDestinationSchema, updateDestinationSchema,
 } from '../destinations/destination.validation.js';
+import {
+  listAdminPackages, getAdminPackage, createPackage, updatePackage, deletePackage,
+} from '../packages/package.controller.js';
+import {
+  listAdminPackagesQuerySchema, packageIdParamSchema, createPackageSchema, updatePackageSchema,
+} from '../packages/package.validation.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -32,6 +38,12 @@ adminRouter.get('/destinations/:id', validate(destinationIdParamSchema, 'params'
 adminRouter.post('/destinations', doubleCsrfProtection, validate(createDestinationSchema, 'body'), createDestination);
 adminRouter.patch('/destinations/:id', doubleCsrfProtection, validate(destinationIdParamSchema, 'params'), validate(updateDestinationSchema, 'body'), updateDestination);
 adminRouter.delete('/destinations/:id', doubleCsrfProtection, validate(destinationIdParamSchema, 'params'), deleteDestination);
+
+adminRouter.get('/packages', validate(listAdminPackagesQuerySchema, 'query'), listAdminPackages);
+adminRouter.get('/packages/:id', validate(packageIdParamSchema, 'params'), getAdminPackage);
+adminRouter.post('/packages', doubleCsrfProtection, validate(createPackageSchema, 'body'), createPackage);
+adminRouter.patch('/packages/:id', doubleCsrfProtection, validate(packageIdParamSchema, 'params'), validate(updatePackageSchema, 'body'), updatePackage);
+adminRouter.delete('/packages/:id', doubleCsrfProtection, validate(packageIdParamSchema, 'params'), deletePackage);
 
 adminRouter.get('/stories', validate(listAdminStoriesQuerySchema, 'query'), listAdminStories);
 adminRouter.get('/stories/:id', validate(storyIdParamSchema, 'params'), getAdminStory);
