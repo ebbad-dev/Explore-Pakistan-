@@ -1,0 +1,64 @@
+# Database schema
+
+MongoDB via Mongoose. Three collections exist as of Phase 5: `destinations`, `packages`
+(both from earlier phases, migrated from the frontend's static data — see
+`docs/PROJECT_AUDIT.md` §13), and `users` + `sessions` (added in Phase 5). Field
+definitions below are the schemas' own source of truth
+(`server/src/modules/*/*.model.js`) — read those files directly for anything this
+document doesn't cover.
+
+## `users` (`server/src/modules/users/user.model.js`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | String, required, trimmed, min 2 chars | |
+| `email` | String, required, unique index, trimmed, lowercased | Normalized on write (`set`) so lookups never need a separate case-insensitive query. |
+| `passwordHash` | String, required, **`select: false`** | Argon2id. Never returned by a normal query; stripped from every serialized response regardless (`toJSON`/`toObject` transform). |
+| `role` | enum `['traveler', 'admin']`, default `'traveler'` | Never settable by any client request — only set at creation (always `'traveler'`) or by `server/src/scripts/createAdmin.js` (always `'admin'`, local-only CLI). |
+| `accountStatus` | enum `['active', 'suspended']`, default `'active'` | No endpoint to set this to `'suspended'` yet — reserved for a future moderation feature; `authenticate()` already enforces it (a suspended account is rejected with `403`) so the enforcement exists ahead of the admin tooling to set it. |
+| `emailVerified` | Boolean, default `false` | Set `true` by `POST /auth/verify-email`, or directly by `createAdmin.js` (an operator-created account has nothing left to verify by email). |
+| `profile` | subdocument, `_id: false` | `phone`, `homeCity`, `interests` (array), `pace` — all optional strings/array, default `''`/`[]`. Editable via `PATCH /users/me`. |
+| `verificationTokenHash` | String, default `null`, **`select: false`** | SHA-256 of the plaintext token emailed to the user; the plaintext itself is never stored. |
+| `verificationTokenExpiresAt` | Date, default `null`, **`select: false`** | 24 hours from issue. |
+| `passwordResetTokenHash` | String, default `null`, **`select: false`** | Same pattern as verification, 1-hour expiry (`passwordResetTokenExpiresAt`). |
+| `passwordResetTokenExpiresAt` | Date, default `null`, **`select: false`** | |
+| `passwordChangedAt` | Date, default `null`, **`select: false`** | Set by both password reset and password change; compared against a session's `issuedAt` by `authenticate()` to invalidate sessions issued before a credential change. |
+| `createdAt` / `updatedAt` | Date | Mongoose `timestamps: true`. |
+
+**Indexes**: `email` (unique, from the field-level `unique: true` — do not also add an
+explicit `userSchema.index({ email: 1 })`, Mongoose warns about the duplicate), `role`.
+
+**Protected fields** (`PROTECTED_FIELDS` exported from the model, also independently
+enforced by every write path): `role`, `accountStatus`, `passwordHash`, `emailVerified`,
+`verificationTokenHash`, `verificationTokenExpiresAt`, `passwordResetTokenHash`,
+`passwordResetTokenExpiresAt`, `passwordChangedAt`. None of these are ever accepted from
+a request body on any endpoint a normal authenticated user can call.
+
+## `sessions` (managed by `connect-mongo`, no app-level schema)
+
+One document per active session, keyed by session id, with a server-side TTL index
+matching the cookie's `maxAge` (7 days) and `autoRemove: 'native'`. The document's own
+payload is whatever `express-session` stores — in this app, just `{ userId, issuedAt }`
+(see `docs/AUTHENTICATION.md`). Never queried directly by application code; `connect-mongo`
+owns its lifecycle entirely.
+
+## `destinations` (`server/src/modules/destinations/destination.model.js`)
+
+Predates Phase 5 — migrated from `src/data/destinations.js`. Key fields: `slug` (unique),
+`name`, `region` (enum, 7 Pakistani regions/provinces), `coordinates` (`lat`/`lng`),
+`categories`/`bestSeasons`/`styles`/`companions` (enum arrays), `difficulty`, `budgetTier`,
+`estimatedDuration` (`minDays`/`maxDays`, validated `min <= max`), free-text fields
+(`tagline`, `description`, `highlights`, `culture`, `food`, `practicalInformation`),
+`images` (subdocument array: `url`, `alt`, `order`, optional Cloudinary provider fields),
+`featured`, `isPublished`. Indexes: `region`, `categories`, `{featured, isPublished}`, and
+a text index on `name`/`tagline`/`description` for search.
+
+## `packages` (`server/src/modules/packages/package.model.js`)
+
+Predates Phase 5 — migrated from `src/data/packages.js`. Key fields: `slug` (unique),
+`title`, `destinationSlugs` (array, non-empty), `operator` (`name`, `sourceUrl` — must be
+`https://`), `priceAmount`/`currency`/`priceBasis`/`priceQualifier`, `priceVerifiedAt`,
+`duration` (`minDays`/`maxDays`, validated), `inclusions`/`exclusions`/`caveats`,
+`membershipEligibility` (enum array), `availabilityStatus`, `bookingMode` (always
+`'inquiry-only'` — no fake instant-book/payment, see `docs/PROJECT_AUDIT.md` §14),
+`isPublished`. Indexes: `destinationSlugs`, `isPublished`, `priceAmount`.

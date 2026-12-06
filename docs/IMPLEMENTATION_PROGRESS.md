@@ -271,13 +271,127 @@ this engagement.
   before) — confirmed working, but this is a new addition rather than something that was
   merely verified, worth knowing if anyone else was relying on its prior absence.
 
-## Next milestone: Phase 5 (Authentication) — now unblocked
+## Phase 5 — Production-quality authentication and user management ✅ complete
 
-Phase 3 and Phase 4 are both verified per the explicit gate in the current authorization,
-so Phase 5 (registration/login/session) can begin next. It still needs `SESSION_SECRET`
-generated and a decision on session storage (`connect-mongo` against the now-verified
-MongoDB is the natural choice) before starting. Resend/Cloudinary/Render remain deferred
-exactly as previously decided — nothing above is blocked on missing credentials.
+Nine independently-committed, independently-tested milestones (`b541437` → `2089d55`).
+Each one ran its own and the full test suite before being committed — no milestone was
+committed on an assumption that an earlier one still passed.
 
-No deployment or push to a remote has been performed; all work in this phase is local,
-committed in the logical, independently-reviewable commits listed above.
+- **Milestone A — User model and auth architecture** (`b541437`): `User` schema (name,
+  normalized/unique email, Argon2id `passwordHash` with `select: false`, role,
+  accountStatus, emailVerified, profile subdocument, verification/reset token hash+expiry
+  fields, `passwordChangedAt`), `PROTECTED_FIELDS` export, `toJSON`/`toObject` transform
+  stripping every sensitive field. `SESSION_SECRET` hardened to a required startup value
+  (previously defaulted to `''`). Inspected and documented the pre-existing fake
+  localStorage "auth" in `docs/AUTHENTICATION.md` before writing any new code, per the
+  brief's explicit requirement. 7 new tests (54 total).
+- **Milestone B — Session infrastructure** (`698a0cf`): `express-session` +
+  `connect-mongo`, MongoDB-backed, `httpOnly`/`secure`-in-prod/`SameSite=Lax` cookie,
+  7-day rolling expiry; throws at startup if production has no `MONGODB_URI` rather than
+  silently using an in-memory store; falls back to in-memory (with a warning) only in
+  non-production with no database configured, mirroring the app's existing degraded-mode
+  pattern. 3 new tests (57 total).
+- **Milestone C — Registration and login with CSRF** (`feab332`): `csrf-csrf`
+  double-submit protection (session-bound), `cookie-parser` added (a real missing
+  dependency, caught by a failing test, not assumed). Registration hashes with Argon2id
+  and sends a verification email; does not sign the user in. Login verifies the password
+  even for a nonexistent account (dummy Argon2 hash) so response timing can't reveal
+  whether an email is registered, regenerates the session id on success (fixation
+  defense), and returns identical `401` for "no such account" and "wrong password". 16
+  new tests (73 total).
+- **Milestone D — Logout and current-user restoration** (`4b671c9`): `GET /auth/me`,
+  idempotent `POST /auth/logout`, `authenticate`/`authorize` middleware. Found and fixed a
+  real bug here: the original `logout` handler's `req.session.destroy()` callback threw
+  outside the Promise chain `asyncHandler` watches, which would have crashed the process
+  unhandled on a destroy error rather than returning a clean `500` — fixed with a
+  Promise-wrapped `destroySession()`. 9 new tests (82 total).
+- **Milestone E — Email verification** (`47f6164`): random-token-hash-not-plaintext
+  pattern (`crypto.randomBytes` + SHA-256, not Argon2 — the secret is already
+  attacker-must-possess-it high-entropy, unlike a human password), 24-hour expiry,
+  single-use (cleared on success), identical generic response for resend-verification
+  regardless of whether the account exists or is already verified. Login on an unverified
+  account returns a structured `errors: [{ code: 'email_not_verified' }]`. 9 new tests
+  (91 total).
+- **Milestone F — Password recovery, change password, rate limiting** (`99d51e2`):
+  forgot/reset-password (1-hour token expiry — shorter than verification's 24 hours, since
+  a leaked reset link is a full account takeover), authenticated change-password, and the
+  `passwordChangedAt` + session `issuedAt` mechanism that invalidates sessions after a
+  credential change without needing to query/purge `connect-mongo`'s session collection by
+  user id. Per-route rate limiters, disabled under `NODE_ENV=test` with a separate
+  dedicated test proving the real (non-skipped) limiter configuration actually throttles.
+  Found and fixed a real bug: `/forgot-password` and `/resend-verification` originally
+  shared one rate-limiter instance, so exhausting one silently throttled the other. 12 new
+  tests (103 total, confirmed stable across repeated full-suite reruns).
+- **Milestone G — Profile management** (`f71cc9c`): `GET`/`PATCH /users/me`, `.strict()`
+  Zod schemas at both the top level and the nested `profile` object (an unknown field,
+  including any protected one, is rejected with `400` rather than silently dropped), and
+  the controller still builds the Mongo update field-by-field from an explicit allowlist
+  regardless, so there's no path from client input to a protected field even if the schema
+  were loosened by mistake later. 9 new tests (112 total).
+- **Milestone H — Admin bootstrap and authorization** (`08a0237`): `node
+  src/scripts/createAdmin.js` — the only way to create an admin account, no public
+  endpoint exists for it; masks the password at the terminal, validates before touching
+  the database, rejects a duplicate email (pre-check + duplicate-key-error fallback).
+  `GET /api/v1/users` (admin-only) is the first real HTTP route protected by `authorize()`,
+  not just its own isolated unit tests. 15 new tests (124 total).
+- **Milestone I — Frontend integration** (`2089d55`): replaced the fake, localStorage-only
+  `AuthForms`/`AccountPage` with real calls to every endpoint above. `profile` (the shape
+  most of the UI already read) is now a derived, read-only view over a real `authUser`
+  restored on load via `GET /auth/me` — nothing but the pre-existing, local-only
+  membership simulation is still read from `localStorage`. New `/verify-email` and
+  `/reset-password` routes for the backend's emailed links. Visual design preserved;
+  `AppDataGate` extended to also wait on the session-restore check so routes never render
+  against a still-unresolved "signed in?". 135 frontend tests passing (was ~125 before this
+  milestone's new `auth.js`/`auth.test.js`).
+
+### Full regression and real-network verification
+
+- **124/124 server tests, 135/135 frontend tests, production build succeeds** (all
+  re-confirmed after milestone I, not assumed from earlier runs).
+- **Real end-to-end HTTP smoke test** against a locally running server (not the mocked
+  test suite) — `curl` acting as the browser, with an explicit `Origin: http://localhost:
+  5173` header and a cookie jar, covering: CORS allows the configured origin with
+  credentials; `GET /auth/csrf-token` issues a session + CSRF cookie; register succeeds;
+  login on the (deliberately, directly-in-the-database) unverified account returns the
+  exact `email_not_verified` structured error the frontend checks for; after marking the
+  account verified, login succeeds and sets `ep.sid` (`httpOnly`, `SameSite=Lax`); `/auth/
+  me` returns the user; a login attempt with no `x-csrf-token` header is rejected
+  (`"invalid csrf token"`); `PATCH /users/me` and `PATCH /auth/change-password` both
+  succeed and the session stays valid afterward (confirming the `issuedAt` refresh);
+  logout clears the session; `/auth/me` then correctly returns `401`. The smoke-test
+  account was deleted from the dev database afterward.
+- **What was not checked**: no browser-automation tool is available in this environment
+  (same limitation noted in Phase 4), so there is no pixel-level/visual, real-mailbox, or
+  manual-click-through verification of the email links actually landing in an inbox and
+  being clicked — the token/link mechanics themselves are covered by both the automated
+  test suite and the real-HTTP smoke test above, just not via an actual email client.
+
+### Documentation
+
+`docs/AUTHENTICATION.md` extended with the full implementation (session lifecycle, cookie
+config, CSRF mechanics, password hashing, verification/recovery flows, environment
+variables, admin-account creation, local-dev instructions, production email
+configuration, and an honest "known limitations" section). New: `docs/SECURITY.md`
+(CORS/CSRF/rate-limiting/enumeration-defense/secrets-handling, cross-referenced rather than
+duplicated from AUTHENTICATION.md), `docs/DATABASE_SCHEMA.md` (all three collections),
+`docs/API_DOCUMENTATION.md` (every endpoint, request/response shapes, auth/CSRF/rate-limit
+requirements per route). `server/.env.example` already documented every Phase 5 variable
+from earlier work in this engagement — re-checked, nothing was missing.
+
+### Known limitations carried forward (see `docs/SECURITY.md` for the full list)
+
+No account lockout beyond per-IP rate limiting, no MFA, no email-change flow, no real
+account-deletion endpoint, a disallowed CORS origin returns `500` instead of a clean `4xx`
+(pre-existing, not a security hole — no CORS headers are sent either way), and production's
+cookie/domain arrangement (Netlify + Render are different registrable domains) is still an
+open deployment decision, not resolved by this phase.
+
+No deployment or push to a remote has been performed; all Phase 5 work is local, committed
+in the nine logical, independently-reviewable commits listed above.
+
+## Next milestone: Phase 6 — not started
+
+Phase 5's acceptance criteria are verified per the evidence above, so Phase 6 (persistent
+trips/favourites) is unblocked, but no Phase 6 work has begun — it requires its own
+separate authorization per the brief's explicit instruction not to start it until Phase 5
+was verified.
