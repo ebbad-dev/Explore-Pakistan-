@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Eye, Loader2 } from 'lucide-react';
 import * as adminApi from '../../services/api/admin.js';
 import { AdminState } from '../components/AdminState.jsx';
@@ -29,10 +29,19 @@ function previewText(review) {
 // explicitly here so the UI's selected filter always matches what was
 // actually requested.
 export function ReviewsPage() {
+  // Reads ?status= once, on mount — lets the dashboard's "Pending reviews"
+  // stat card link straight into /admin/reviews?status=pending with the
+  // filter pre-selected (Phase 9G), instead of opening on `pending` always
+  // and forcing a second click to confirm that's the one already
+  // requested. An unrecognised or absent value still falls back to the
+  // queue's own default.
+  const [searchParams] = useSearchParams();
+  const initialStatus = REVIEW_STATUS_FILTERS.includes(searchParams.get('status')) ? searchParams.get('status') : 'pending';
+
   const [state, setState] = useState('loading');
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1 });
-  const [status, setStatus] = useState('pending');
+  const [status, setStatus] = useState(initialStatus);
   const [destinationSlug, setDestinationSlug] = useState('');
   const [page, setPage] = useState(1);
   const [reloadToken, setReloadToken] = useState(0);

@@ -8,6 +8,7 @@ import { Destination } from '../src/modules/destinations/destination.model.js';
 import { Story } from '../src/modules/stories/story.model.js';
 import { Package } from '../src/modules/packages/package.model.js';
 import { BookingRequest } from '../src/modules/booking-requests/bookingRequest.model.js';
+import { Review } from '../src/modules/reviews/review.model.js';
 import mongoose from 'mongoose';
 
 const app = createApp();
@@ -33,8 +34,15 @@ function destinationFixture(overrides = {}) {
   });
 }
 
+function reviewFixture(overrides = {}) {
+  return Review.create({
+    userId: new mongoose.Types.ObjectId(), destinationId: new mongoose.Types.ObjectId(), rating: 4,
+    ...overrides,
+  });
+}
+
 describe('GET /admin/dashboard', () => {
-  beforeAll(async () => { await startTestDb(); await User.init(); await Package.init(); await BookingRequest.init(); }, 180_000);
+  beforeAll(async () => { await startTestDb(); await User.init(); await Package.init(); await BookingRequest.init(); await Review.init(); }, 180_000);
   afterAll(async () => { await stopTestDb(); });
   beforeEach(async () => { await clearTestDb(); });
 
@@ -100,6 +108,122 @@ describe('GET /admin/dashboard', () => {
     expect(res.body.data.recentActivity.length).toBeGreaterThan(0);
     expect(res.body.data.recentActivity[0].action).toBe('story.create');
     expect(res.body.data.recentActivity[0].actor.email).toBe('admin@example.com');
+  });
+
+  describe('reviews', () => {
+    it('reports all-zero counts when there are no reviews', async () => {
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+
+      const res = await agent.get('/api/v1/admin/dashboard');
+      expect(res.body.data.reviews).toEqual({ total: 0, pending: 0, published: 0, rejected: 0 });
+    });
+
+    it('counts multiple pending reviews', async () => {
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      await reviewFixture({ status: 'pending' });
+      await reviewFixture({ status: 'pending' });
+      await reviewFixture({ status: 'pending' });
+
+      const res = await agent.get('/api/v1/admin/dashboard');
+      expect(res.body.data.reviews).toEqual({ total: 3, pending: 3, published: 0, rejected: 0 });
+    });
+
+    it('counts multiple published reviews', async () => {
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      await reviewFixture({ status: 'published' });
+      await reviewFixture({ status: 'published' });
+
+      const res = await agent.get('/api/v1/admin/dashboard');
+      expect(res.body.data.reviews).toEqual({ total: 2, pending: 0, published: 2, rejected: 0 });
+    });
+
+    it('counts multiple rejected reviews', async () => {
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const adminId = new mongoose.Types.ObjectId();
+      await reviewFixture({ status: 'rejected', moderation: { moderatedByAdminId: adminId, moderatedAt: new Date(), reason: 'spam' } });
+      await reviewFixture({ status: 'rejected', moderation: { moderatedByAdminId: adminId, moderatedAt: new Date(), reason: 'spam' } });
+
+      const res = await agent.get('/api/v1/admin/dashboard');
+      expect(res.body.data.reviews).toEqual({ total: 2, pending: 0, published: 0, rejected: 2 });
+    });
+
+    it('reports a correct total across a mix of statuses, equal to pending + published + rejected', async () => {
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const adminId = new mongoose.Types.ObjectId();
+      await reviewFixture({ status: 'pending' });
+      await reviewFixture({ status: 'pending' });
+      await reviewFixture({ status: 'published' });
+      await reviewFixture({ status: 'rejected', moderation: { moderatedByAdminId: adminId, moderatedAt: new Date(), reason: 'spam' } });
+
+      const res = await agent.get('/api/v1/admin/dashboard');
+      const { total, pending, published, rejected } = res.body.data.reviews;
+      expect(total).toBe(4);
+      expect(pending).toBe(2);
+      expect(published).toBe(1);
+      expect(rejected).toBe(1);
+      expect(total).toBe(pending + published + rejected);
+    });
+
+    it('updates after a status transition (moderation) moves a review between buckets', async () => {
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const review = await reviewFixture({ status: 'pending' });
+
+      let res = await agent.get('/api/v1/admin/dashboard');
+      expect(res.body.data.reviews).toEqual({ total: 1, pending: 1, published: 0, rejected: 0 });
+
+      const csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'published' });
+
+      res = await agent.get('/api/v1/admin/dashboard');
+      expect(res.body.data.reviews).toEqual({ total: 1, pending: 0, published: 1, rejected: 0 });
+    });
+
+    it('updates after a review is deleted', async () => {
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const review = await reviewFixture({ status: 'pending' });
+      await reviewFixture({ status: 'published' });
+
+      let res = await agent.get('/api/v1/admin/dashboard');
+      expect(res.body.data.reviews.total).toBe(2);
+
+      const csrf = await getCsrf(agent);
+      await agent.delete(`/api/v1/admin/reviews/${review._id}`).set('x-csrf-token', csrf);
+
+      res = await agent.get('/api/v1/admin/dashboard');
+      expect(res.body.data.reviews).toEqual({ total: 1, pending: 0, published: 1, rejected: 0 });
+    });
+
+    it('leaves every other dashboard field intact', async () => {
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      await destinationFixture({ isPublished: true });
+      await reviewFixture({ status: 'pending' });
+
+      const res = await agent.get('/api/v1/admin/dashboard');
+      expect(res.body.data.users.total).toBe(1);
+      expect(res.body.data.destinations).toEqual({ total: 1, published: 1, unpublished: 0 });
+      expect(res.body.data.bookingRequests.total).toBe(0);
+      expect(Array.isArray(res.body.data.recentActivity)).toBe(true);
+    });
+
+    it('never exposes review content or author information in the dashboard statistics', async () => {
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      await reviewFixture({ status: 'pending', title: 'Private title', body: 'Private body text.' });
+
+      const res = await agent.get('/api/v1/admin/dashboard');
+      expect(res.body.data.reviews).toEqual({ total: 1, pending: 1, published: 0, rejected: 0 });
+      const serialized = JSON.stringify(res.body.data.reviews);
+      expect(serialized).not.toContain('Private title');
+      expect(serialized).not.toContain('Private body text.');
+    });
   });
 });
 

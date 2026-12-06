@@ -68,6 +68,32 @@ describe('Admin reviews moderation queue', () => {
     expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending', page: 1, limit: 20 }), expect.anything());
   });
 
+  it('reads the initial status filter from ?status= in the URL (Phase 9G dashboard link)', async () => {
+    vi.doMock('../../services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(ADMIN_USER) }));
+    const listMock = vi.fn(() => Promise.resolve(page([sampleReview({ status: 'published' })])));
+    vi.doMock('../../services/api/admin.js', () => ({ listAdminReviews: (...args) => listMock(...args) }));
+    vi.resetModules();
+    const { App } = await import('../../main.jsx');
+    window.history.pushState({}, '', '/admin/reviews?status=published');
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByLabelText('Filter reviews by status').value).toBe('published'));
+    expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'published', page: 1 }), expect.anything());
+  });
+
+  it('falls back to the pending default for an unrecognised status in the URL', async () => {
+    vi.doMock('../../services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(ADMIN_USER) }));
+    const listMock = vi.fn(() => Promise.resolve(page([sampleReview()])));
+    vi.doMock('../../services/api/admin.js', () => ({ listAdminReviews: (...args) => listMock(...args) }));
+    vi.resetModules();
+    const { App } = await import('../../main.jsx');
+    window.history.pushState({}, '', '/admin/reviews?status=not-a-real-status');
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByLabelText('Filter reviews by status').value).toBe('pending'));
+    expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }), expect.anything());
+  });
+
   it('switches to the published filter and resets to page one', async () => {
     vi.doMock('../../services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(ADMIN_USER) }));
     const listMock = vi.fn(() => Promise.resolve(page([sampleReview({ status: 'published' })])));

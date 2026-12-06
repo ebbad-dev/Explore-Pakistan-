@@ -3,6 +3,7 @@ import { Destination } from '../destinations/destination.model.js';
 import { Package } from '../packages/package.model.js';
 import { Story } from '../stories/story.model.js';
 import { BookingRequest, BOOKING_STATUS_IDS } from '../booking-requests/bookingRequest.model.js';
+import { Review, REVIEW_STATUS_IDS } from '../reviews/review.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../middleware/errorHandler.js';
@@ -21,6 +22,7 @@ export const getDashboard = asyncHandler(async (req, res) => {
     totalPackages, publishedPackages,
     totalStories, publishedStories,
     bookingStatusCounts, recentBookingRequests,
+    reviewStatusCounts,
     recentActivity,
   ] = await Promise.all([
     User.countDocuments({}),
@@ -34,6 +36,12 @@ export const getDashboard = asyncHandler(async (req, res) => {
     Story.countDocuments({ isPublished: true }),
     BookingRequest.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     BookingRequest.find({}).sort({ createdAt: -1 }).limit(5).select('requestNumber packageSnapshot.title status createdAt').lean(),
+    // One aggregation across the whole Review collection rather than three
+    // separate countDocuments calls (plus a fourth for the total) — same
+    // single-pass-per-status-group pattern as bookingStatusCounts above.
+    // Only a status + a count ever comes back; no review content or user
+    // information is read here at all.
+    Review.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     AuditLog.find({}).sort({ createdAt: -1 }).limit(10).populate('actorUserId', 'name email').lean(),
   ]);
 
@@ -42,6 +50,17 @@ export const getDashboard = asyncHandler(async (req, res) => {
   for (const { _id: statusId, count } of bookingStatusCounts) {
     bookingCountsByStatus[statusId] = count;
     totalBookingRequests += count;
+  }
+
+  // The Review schema's `status` enum only ever allows these three values
+  // (server/src/modules/reviews/review.model.js), so totalReviews here is
+  // always exactly the sum of the three — never a fourth, independently
+  // queried number that could drift out of sync with them.
+  const reviewCountsByStatus = Object.fromEntries(REVIEW_STATUS_IDS.map((s) => [s, 0]));
+  let totalReviews = 0;
+  for (const { _id: statusId, count } of reviewStatusCounts) {
+    reviewCountsByStatus[statusId] = count;
+    totalReviews += count;
   }
 
   ok(res, {
@@ -61,6 +80,12 @@ export const getDashboard = asyncHandler(async (req, res) => {
       recent: recentBookingRequests.map((r) => ({
         id: r._id, requestNumber: r.requestNumber, packageTitle: r.packageSnapshot.title, status: r.status, createdAt: r.createdAt,
       })),
+    },
+    reviews: {
+      total: totalReviews,
+      pending: reviewCountsByStatus.pending,
+      published: reviewCountsByStatus.published,
+      rejected: reviewCountsByStatus.rejected,
     },
     recentActivity: recentActivity.map((entry) => ({
       id: entry._id,

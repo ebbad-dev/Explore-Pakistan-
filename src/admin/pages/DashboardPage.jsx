@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, BookOpen, Loader2, MapPin, Package, Send, Users } from 'lucide-react';
+import { AlertCircle, BookOpen, Loader2, MapPin, Package, Send, Star, Users } from 'lucide-react';
 import * as adminApi from '../../services/api/admin.js';
 import { AdminState } from '../components/AdminState.jsx';
 
@@ -22,7 +22,7 @@ export function DashboardPage() {
     return <AdminState icon={AlertCircle} title="Couldn't load the dashboard">Check your connection and try again.</AdminState>;
   }
 
-  const { users, destinations, packages, stories, bookingRequests, recentActivity } = data;
+  const { users, destinations, packages, stories, bookingRequests, reviews, recentActivity } = data;
 
   return (
     <div className="admin-page">
@@ -33,6 +33,18 @@ export function DashboardPage() {
         <StatCard icon={Package} label="Tour packages" value={packages.total} meta={`${packages.published} published · ${packages.unpublished} unpublished`} to="/admin/packages" />
         <StatCard icon={BookOpen} label="Stories" value={stories.total} meta={`${stories.published} published · ${stories.unpublished} unpublished`} />
         <StatCard icon={Send} label="Booking inquiries" value={bookingRequests.total} meta={`${bookingRequests.pending} pending · ${bookingRequests.confirmed} confirmed`} to="/admin/booking-requests" />
+        {/* Missing/failed review statistics never break the rest of the
+            dashboard — this card simply doesn't render rather than reading
+            undefined fields or showing a fabricated zero. */}
+        {reviews ? (
+          <StatCard
+            icon={Star}
+            label="Reviews"
+            value={reviews.total}
+            meta={`${reviews.pending} pending · ${reviews.published} published · ${reviews.rejected} rejected`}
+            to="/admin/reviews?status=pending"
+          />
+        ) : null}
       </div>
 
       <section className="admin-card" style={{ marginBottom: '1.5rem' }}>
