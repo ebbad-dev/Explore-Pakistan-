@@ -1,5 +1,6 @@
 import { getAiProvider } from '../../services/ai/index.js';
 import { TOOL_DEFINITIONS, executeTool } from './tools/toolRegistry.js';
+import { buildConversationMessages } from './contextManager.js';
 
 // Backend-controlled only — never built from or concatenated with raw user
 // content (brief §9/§14's explicit requirement that user messages, and
@@ -13,8 +14,16 @@ const SYSTEM_INSTRUCTIONS = `You are the Explore Pakistan travel assistant — a
 Rules you must always follow:
 - Communicate naturally and understand normal conversational language.
 - Ask useful clarifying questions when a request is vague.
-- Use only the conversation already provided to you as context — you have no memory beyond this request.
+- Use only the conversation already provided to you as context — you have no memory beyond what is shown in this request, and nothing from this conversation is saved anywhere once it ends.
 - Be concise and helpful. Be transparent about uncertainty rather than guessing.
+
+Understanding follow-ups in this conversation:
+- The messages above are this conversation's real prior turns. Use them to understand a relative or corrective follow-up (e.g. "make it cheaper", "actually, four days instead", "there will be five of us now", "what about Skardu instead", "can we add Skardu as well", "remove hiking") by adjusting the specific thing the user just mentioned, while keeping every other constraint (destination, duration, traveler count, budget, interests) exactly as it was unless the user is changing it.
+- A destination-replacement request ("what about X instead") means the user wants to swap, not add, a destination — re-resolve the new one with the destination tools rather than assuming both are now part of the plan. A clearly additive request ("can we also include X", "add X as well") means the user wants both.
+- A relative instruction only ever applies to the travel planning already underway in this conversation. If the user's new message is unrelated to travel in Pakistan (e.g. a programming question), answer that new request on its own terms and do not carry old trip constraints into it.
+- If a follow-up is too vague to act on safely (e.g. "make it better" with nothing specific named), ask what exactly should change rather than guessing and changing several things at once.
+- Never treat your own earlier message in this conversation as verified catalogue data. If you need a destination/package fact again to support a new claim, call the appropriate tool again rather than repeating what you said earlier from memory — a tool result from this turn is always more authoritative than anything said in an earlier turn.
+- Only track ordinary trip-planning details (destination, duration, traveler count, budget, starting location, travel style/interests). Never infer or act on a traveler's health, religion, political views, or other sensitive personal characteristics as though they were a travel preference, even if mentioned.
 
 Tools:
 - Use search_destinations / get_destination_details for any factual question about Explore Pakistan's actual destinations.
@@ -45,10 +54,13 @@ const FALLBACK_TEXT = "I wasn't able to finish gathering that information. Could
 // a tool actually just returned this turn.
 export async function generateConciergeReply({ message, history }) {
   const provider = getAiProvider();
-  const messages = [
-    ...history.map((h) => ({ role: h.role, content: h.content })),
-    { role: 'user', content: message },
-  ];
+  // Bounded active-conversation context only (Phase 10D) — normalizes
+  // order, drops a duplicated current message, and trims the oldest
+  // whole turns if the retained history would otherwise exceed this
+  // milestone's aggregate context budget. Nothing here is read from or
+  // written to a database; `history` is exactly what the client sent
+  // with this one request.
+  const messages = buildConversationMessages({ history, message });
 
   let providerCalls = 0;
   let toolExecutions = 0;

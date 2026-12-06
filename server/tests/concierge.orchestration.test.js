@@ -44,7 +44,11 @@ function scriptedProvider(turns) {
   return {
     name: 'fake',
     generateReply: async (args) => {
-      calls.push(args);
+      // Snapshot `messages` at call time — concierge.service.js mutates
+      // the same array in place after this call returns, so capturing it
+      // by reference would let a later push rewrite what an earlier call
+      // appears to have received.
+      calls.push({ ...args, messages: [...args.messages] });
       const turn = turns[Math.min(i, turns.length - 1)];
       i += 1;
       return turn;
