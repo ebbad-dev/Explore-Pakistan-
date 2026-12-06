@@ -7,6 +7,7 @@ import { emailService } from '../../services/email/index.js';
 import { env } from '../../config/env.js';
 
 const VERIFICATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const PASSWORD_RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // short-lived, per brief §12
 
 function regenerateSession(req) {
   return new Promise((resolve, reject) => {
@@ -84,6 +85,7 @@ export const login = asyncHandler(async (req, res) => {
 
   await regenerateSession(req); // new session id on every login — prevents session fixation
   req.session.userId = user._id.toString();
+  req.session.issuedAt = Date.now(); // compared against passwordChangedAt by authenticate()
   await saveSession(req); // persisted before the response is sent, per brief §9
 
   ok(res, user.toJSON(), 'Signed in.');
@@ -138,4 +140,62 @@ export const resendVerification = asyncHandler(async (req, res) => {
 
   await issueVerificationEmail(user);
   genericResponse();
+});
+
+export const forgotPassword = asyncHandler(async (req, res) => {
+  const { email } = req.body;
+  const genericResponse = () => ok(res, {}, "If an account exists for that email, we've sent a reset link.");
+
+  const user = await User.findOne({ email });
+  if (!user) return genericResponse(); // never reveals whether the email is registered
+
+  const resetToken = generateToken();
+  user.passwordResetTokenHash = hashToken(resetToken);
+  user.passwordResetTokenExpiresAt = new Date(Date.now() + PASSWORD_RESET_TOKEN_TTL_MS);
+  await user.save();
+
+  const resetUrl = `${env.appPublicUrl}/reset-password?token=${resetToken}`;
+  await emailService.sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl });
+
+  genericResponse();
+});
+
+export const resetPassword = asyncHandler(async (req, res) => {
+  const { token, password } = req.body;
+  const tokenHash = hashToken(token);
+
+  const user = await User.findOne({ passwordResetTokenHash: tokenHash }).select('+passwordResetTokenHash +passwordResetTokenExpiresAt');
+  const invalidToken = () => new ApiError(400, 'This reset link is invalid or has expired.');
+
+  if (!user) throw invalidToken();
+  if (!user.passwordResetTokenExpiresAt || user.passwordResetTokenExpiresAt.getTime() < Date.now()) throw invalidToken();
+
+  user.passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+  user.passwordResetTokenHash = null;
+  user.passwordResetTokenExpiresAt = null;
+  user.passwordChangedAt = new Date(); // invalidates every session issued before this moment, everywhere
+  await user.save();
+
+  ok(res, { email: user.email }, 'Password reset. You can now sign in with your new password.');
+});
+
+export const changePassword = asyncHandler(async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+
+  const user = await User.findById(req.user._id).select('+passwordHash');
+  const currentOk = await argon2.verify(user.passwordHash, currentPassword);
+  if (!currentOk) throw new ApiError(401, 'Current password is incorrect.');
+
+  user.passwordHash = await argon2.hash(newPassword, { type: argon2.argon2id });
+  user.passwordChangedAt = new Date();
+  await user.save();
+
+  // Invalidates every *other* session (passwordChangedAt check in
+  // authenticate()), but this request's own session is the one making the
+  // change — refresh its issuedAt so the user isn't logged out of the
+  // session they're actively using.
+  req.session.issuedAt = Date.now();
+  await saveSession(req);
+
+  ok(res, {}, 'Password changed.');
 });

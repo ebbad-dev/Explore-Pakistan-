@@ -13,7 +13,7 @@ export const ACCOUNT_STATUS_IDS = ['active', 'suspended'];
 export const PROTECTED_FIELDS = [
   'role', 'accountStatus', 'passwordHash', 'emailVerified',
   'verificationTokenHash', 'verificationTokenExpiresAt',
-  'passwordResetTokenHash', 'passwordResetTokenExpiresAt',
+  'passwordResetTokenHash', 'passwordResetTokenExpiresAt', 'passwordChangedAt',
 ];
 
 const profileSchema = new Schema(
@@ -50,6 +50,14 @@ const userSchema = new Schema(
     verificationTokenExpiresAt: { type: Date, default: null, select: false },
     passwordResetTokenHash: { type: String, default: null, select: false },
     passwordResetTokenExpiresAt: { type: Date, default: null, select: false },
+
+    // Not in the brief's field list verbatim, but required to implement its
+    // "invalidate existing sessions where appropriate" requirement (§12/§13)
+    // without touching the sessions collection directly: authenticate()
+    // rejects any session whose login time predates this timestamp. Kept
+    // out of API responses like the other internal fields, even though it
+    // isn't a secret by itself.
+    passwordChangedAt: { type: Date, default: null, select: false },
   },
   {
     timestamps: true,
@@ -68,6 +76,7 @@ function stripPrivateFields(_doc, ret) {
   delete ret.verificationTokenExpiresAt;
   delete ret.passwordResetTokenHash;
   delete ret.passwordResetTokenExpiresAt;
+  delete ret.passwordChangedAt;
   delete ret.__v;
   return ret;
 }
