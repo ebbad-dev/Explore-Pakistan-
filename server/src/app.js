@@ -6,6 +6,7 @@ import { env } from './config/env.js';
 import { requestId } from './middleware/requestId.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { createSessionMiddleware } from './middleware/session.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { destinationRouter } from './modules/destinations/destination.routes.js';
 import { packageRouter } from './modules/packages/package.routes.js';
@@ -30,6 +31,7 @@ export function createApp() {
     }),
   );
   app.use(express.json({ limit: '1mb' }));
+  app.use(createSessionMiddleware());
 
   // General API rate limit. Auth routes (Phase 5) will layer a stricter limit.
   app.use(
