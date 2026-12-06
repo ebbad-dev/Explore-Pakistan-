@@ -159,3 +159,29 @@ export function updateBookingRequestStatus(id, body, { signal } = {}) {
 export function addBookingRequestNote(id, note, { signal } = {}) {
   return mutateWithCsrf(`/admin/booking-requests/${id}/notes`, { body: { note }, signal });
 }
+
+// --- Reviews (Phase 9D backend, Phase 9F frontend) ---
+
+export function listAdminReviews(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/reviews${qs(params)}`, { signal });
+}
+
+export function getAdminReview(id, { signal } = {}) {
+  return apiFetch(`/admin/reviews/${id}`, { signal });
+}
+
+// Moderator identity and timestamp are set server-side from the session —
+// never sent from here (server/src/modules/reviews/review.controller.js's
+// updateReviewModerationStatus rejects them outright via its strict Zod
+// schema if they were).
+export function publishReview(id, { signal } = {}) {
+  return mutateWithCsrf(`/admin/reviews/${id}/status`, { method: 'PATCH', body: { status: 'published' }, signal });
+}
+
+export function rejectReview(id, reason, { signal } = {}) {
+  return mutateWithCsrf(`/admin/reviews/${id}/status`, { method: 'PATCH', body: { status: 'rejected', reason }, signal });
+}
+
+export function deleteAdminReview(id, { signal } = {}) {
+  return mutateWithCsrf(`/admin/reviews/${id}`, { method: 'DELETE', signal });
+}
