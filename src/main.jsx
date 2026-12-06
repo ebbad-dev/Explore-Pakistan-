@@ -49,7 +49,7 @@ import { QUIZ_QUESTIONS } from './data/quiz.js';
 import { PACKING_RULES, FAQ_ITEMS, SEASON_GUIDE, CURATED_ROUTES, HERO_MEDIA } from './data/content.js';
 import { pkrFormatter, formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel } from './utils/format.js';
 
-import { PRICE_BASIS_LABEL, EMPTY_FILTERS, FILTER_KEYS, DEFAULT_BUDGET, getDestination, getPackage, getStory, getPlan, packagesFor, lowestPrice, mapsSearchUrl, mapsDirectionsUrl, mapsRouteUrl, haversineKm, matchesQuery, filterDestinations, sortDestinations, filtersFromParams, filtersToParams, buildSearchResults, rankDestinations, calculateBudget, memberPrice, newDay, newTrip, tripDestinationIds, tripBudget, moveItem, buildPackingList, parseConciergeMessage, buildItinerary, generateConciergeResponse } from './utils/domain.js';
+import { PRICE_BASIS_LABEL, EMPTY_FILTERS, FILTER_KEYS, DEFAULT_BUDGET, getDestination, getPackage, getStory, getPlan, packagesFor, lowestPrice, mapsSearchUrl, mapsDirectionsUrl, mapsRouteUrl, haversineKm, matchesQuery, filterDestinations, sortDestinations, filtersFromParams, filtersToParams, buildSearchResults, rankDestinations, calculateBudget, memberPrice, newDay, newTrip, tripDestinationIds, tripBudget, moveItem, buildPackingList, parseConciergeMessage, buildItinerary } from './utils/domain.js';
 import { STORAGE_PREFIX, storage, isStringArray, isObject, validTrips, validCollections } from './utils/storage.js';
 import { usePersistentState } from './hooks/usePersistentState.js';
 import { MEDIA_DESTINATIONS, destinationMedia, extraMedia, allCreditedMedia, hasLicenceUrl } from './utils/media.js';
@@ -60,6 +60,7 @@ import * as favoritesApi from './services/api/favorites.js';
 import * as bookingRequestsApi from './services/api/bookingRequests.js';
 import * as reviewsApi from './services/api/reviews.js';
 import * as notificationsApi from './services/api/notifications.js';
+import * as conciergeApi from './services/api/concierge.js';
 import { ApiError } from './services/api/client.js';
 import { AdminApp } from './admin/AdminApp.jsx';
 
@@ -448,7 +449,15 @@ function AppProvider({ children }) {
   const [packing, setPacking] = usePersistentState('packing', null, (v) => v === null || (isObject(v) && Array.isArray(v.items)));
   const [storyBookmarks, setStoryBookmarks] = usePersistentState('stories', [], isStringArray);
   const [toasts, setToasts] = useState([]);
-  const [conversation, setConversation] = useState({ messages: [], prefs: {} });
+  // Phase 10F: the active concierge conversation is request-scoped UI
+  // state only, same as the backend (Phase 10D) — never persisted to
+  // localStorage/sessionStorage, so a reload always starts fresh. `prefs`
+  // is gone: there is no local keyword-parsed preference object anymore,
+  // only the real conversation turns sent as bounded history.
+  // `pendingSend` lets another part of the app (e.g. the quiz results
+  // page) hand the chat a message to send on arrival, without either side
+  // needing to know about the other's internals.
+  const [conversation, setConversation] = useState({ messages: [], pendingSend: null });
   const [tripPicker, setTripPicker] = useState(null);
   const [collectionPicker, setCollectionPicker] = useState(null);
   const [conciergeOpen, setConciergeOpen] = useState(false);
@@ -3481,35 +3490,25 @@ function TripPrintView({ trip, budget }) {
 }
 
 // Concierge & Quiz Views
+//
+// Phase 10F: ConciergeChat talks to the real, Groq-backed assistant
+// (POST /api/v1/concierge/chat) instead of the local keyword-matched
+// generateConciergeResponse() — that function and its helpers
+// (parseConciergeMessage, rankDestinations) are left exactly as they were
+// in utils/domain.js, since rankDestinations still powers the quiz and
+// nothing here needs them deleted.
 
+// Suggested prompts are example UI actions a visitor can tap to try the
+// real assistant — never hardcoded response fixtures. Each one that names
+// a place names an actual published destination/city from this app's own
+// catalogue, never an invented option.
 const CONCIERGE_SUGGESTIONS = [
-  'Plan 4 days in Northern Pakistan',
-  'Find a family-friendly trip under PKR 40,000',
-  'I love culture and food',
-  'Compare Hunza and Skardu',
-  'Build a Lahore weekend',
+  'Plan a five-day trip to Hunza.',
+  'Find peaceful mountain destinations.',
+  'Suggest packages within my budget.',
+  'Compare Hunza and Skardu.',
+  'Build a relaxed, nature-focused itinerary.',
 ];
-
-function prefsToChips(prefs) {
-  const chips = [];
-  if (prefs.days) chips.push({ key: 'days', label: `${prefs.days} day${prefs.days > 1 ? 's' : ''}` });
-  if (prefs.season) chips.push({ key: 'season', label: labelOf(SEASONS, prefs.season) });
-  if (prefs.from) chips.push({ key: 'from', label: `From ${CITIES.find((c) => c.id === prefs.from)?.name}` });
-  if (prefs.budgetPkr) chips.push({ key: 'budgetPkr', label: `Up to ${formatPkr(prefs.budgetPkr)}` });
-  if (prefs.group) chips.push({ key: 'group', label: labelOf(COMPANIONS, prefs.group) });
-  if (prefs.pace) chips.push({ key: 'pace', label: prefs.pace === 'easy' ? 'Relaxed pace' : 'Adventurous pace' });
-  (prefs.interests || []).forEach((i) => chips.push({ key: `interest:${i}`, label: labelOf(CATEGORIES, i) }));
-  (prefs.mentioned || []).forEach((id) => chips.push({ key: `mentioned:${id}`, label: getDestination(id)?.name }));
-  return chips;
-}
-
-function removePref(prefs, key) {
-  const next = { ...prefs };
-  if (key.startsWith('interest:')) next.interests = (prefs.interests || []).filter((i) => i !== key.slice(9));
-  else if (key.startsWith('mentioned:')) next.mentioned = (prefs.mentioned || []).filter((i) => i !== key.slice(10));
-  else delete next[key];
-  return next;
-}
 
 function ConciergePlaceCard({ destination: d, reasons, onNavigate }) {
   const { requestAddToTrip, toggleCompare, comparison, toggleFavorite, favorites } = useApp();
@@ -3532,120 +3531,203 @@ function ConciergePlaceCard({ destination: d, reasons, onNavigate }) {
   );
 }
 
-function AssistantReply({ reply, prefs, onFollowUp, onNavigate, compact }) {
-  const { createTrip, notify } = useApp();
-  const navigate = useNavigate();
-  const saveAsTrip = async () => {
-    const fromName = CITIES.find((c) => c.id === prefs.from)?.name || 'Islamabad';
-    const firstNames = (reply.destinations || []).slice(0, 2).map((id) => getDestination(id).name).join(' + ');
-    const t = await createTrip({
-      name: `${firstNames || 'Concierge'} plan`,
-      startCity: fromName,
-      season: prefs.season || '',
-      groupSize: prefs.groupSize || (prefs.group === 'couple' ? 2 : prefs.group === 'solo' ? 1 : 2),
-      budgetTarget: prefs.budgetPkr || 0,
-      days: reply.itinerary.map((day) => ({ id: uid('day'), notes: `${day.title}. ${day.detail}`, stops: day.destinationId ? [{ id: uid('stop'), destinationId: day.destinationId, note: '' }] : [] })),
-    });
-    if (t) { notify(`Saved “${t.name}” to your trips`); onNavigate?.(); navigate(`/plan/${t.id}`); }
-  };
+// Renders one day of a validated backend itinerary. Only ever reads
+// fields the Phase 10E schema actually defines
+// (server/src/modules/concierge/tools/itinerarySchema.js) — nothing here
+// is invented when a field is absent.
+function ConciergeItineraryDay({ day, onNavigate }) {
   return (
-    <div className="reply">
-      <p>{reply.text}</p>
-      {reply.comparison && (
-        <div className="table-scroll">
-          <table className="compare-mini">
-            <thead><tr><th scope="col"><span className="visually-hidden">Attribute</span></th><th scope="col">{getDestination(reply.destinations[0]).name}</th><th scope="col">{getDestination(reply.destinations[1]).name}</th></tr></thead>
-            <tbody>{reply.comparison.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.a}</td><td>{row.b}</td></tr>)}</tbody>
-          </table>
+    <li>
+      <span className="reply__day-num">{day.dayNumber}</span>
+      <span>
+        <span className="d-block">{day.notes}</span>
+        {day.stops?.length > 0 && (
+          <span className="muted small d-block">
+            {day.stops.map((stop, i) => {
+              const dest = getDestination(stop.destinationSlug);
+              return (
+                <Fragment key={stop.id}>
+                  {i > 0 && ' · '}
+                  {/* Only a slug the backend itself validated is ever turned
+                      into a link — never an arbitrary model-generated id. */}
+                  {dest ? <Link to={`/destinations/${stop.destinationSlug}`} onClick={onNavigate}>{dest.name}</Link> : stop.destinationSlug}
+                  {stop.note ? `: ${stop.note}` : ''}
+                </Fragment>
+              );
+            })}
+          </span>
+        )}
+      </span>
+    </li>
+  );
+}
+
+// The structured itinerary proposal (Phase 10E/10F) — a backend-validated
+// object, never parsed from the assistant's own prose. Deliberately has
+// no "Save as trip" action: Phase 10E built proposals without persistent
+// saving, and that remains a separately approved future feature.
+function ConciergeItineraryCard({ itinerary, onNavigate }) {
+  if (!itinerary) return null;
+  const knownDestinations = (itinerary.destinationSlugs || []).map((slug) => getDestination(slug)).filter(Boolean);
+  return (
+    <div className="reply__block itinerary-proposal">
+      <h4><RouteIcon size={15} aria-hidden="true" /> {itinerary.title}</h4>
+      <p className="muted small itinerary-proposal__badge">Suggested itinerary — not yet saved to your trips.</p>
+      <p className="small itinerary-proposal__meta">
+        <span><Calendar size={13} aria-hidden="true" /> {itinerary.durationDays} day{itinerary.durationDays === 1 ? '' : 's'}</span>
+        <span><Users size={13} aria-hidden="true" /> {itinerary.travelerCount} traveler{itinerary.travelerCount === 1 ? '' : 's'}</span>
+        {itinerary.origin && <span><Navigation size={13} aria-hidden="true" /> From {itinerary.origin}</span>}
+      </p>
+      {knownDestinations.length > 0 && (
+        <div className={cx('reply__cards')}>
+          {knownDestinations.map((d) => <ConciergePlaceCard key={d.id} destination={d} onNavigate={onNavigate} />)}
         </div>
       )}
-      {reply.itinerary?.length > 0 && (
-        <div className="reply__block">
-          <h4><Calendar size={15} aria-hidden="true" /> Day by day</h4>
-          <ol className="reply__days">
-            {reply.itinerary.map((day, i) => (
-              <li key={`${i}-${day.title}`}><span className="reply__day-num">{i + 1}</span><span><strong>{day.title}</strong><span className="muted small d-block">{day.detail}</span></span></li>
-            ))}
-          </ol>
-          <button type="button" className="btn btn-primary btn-sm" onClick={saveAsTrip}><RouteIcon size={15} aria-hidden="true" /> Save as a trip</button>
-        </div>
+      <ol className="reply__days">
+        {itinerary.days.map((day) => <ConciergeItineraryDay key={day.id} day={day} onNavigate={onNavigate} />)}
+      </ol>
+      {itinerary.travelNotice && (
+        <p className="small itinerary-proposal__notice"><Info size={14} aria-hidden="true" /> {itinerary.travelNotice}</p>
       )}
-      {reply.destinations?.length > 0 && (
-        <div className={cx('reply__cards', compact && 'reply__cards--stack')}>
-          {reply.destinations.map((id) => <ConciergePlaceCard key={id} destination={getDestination(id)} reasons={reply.reasons?.[id]} onNavigate={onNavigate} />)}
-        </div>
-      )}
-      {reply.costs && (
-        <div className="reply__block">
-          <h4><Coins size={15} aria-hidden="true" /> Costs</h4>
-          {reply.costs.packages.length > 0 && (
-            <ul className="reply__costs">
-              {reply.costs.packages.map((p) => (
-                <li key={p.id}><span>{p.title} <span className="muted small">({p.operator}, {p.duration})</span></span><span>From {formatPkr(p.price)} <span className="muted small">{PRICE_BASIS_LABEL[p.basis]}</span></span></li>
-              ))}
-            </ul>
+      {itinerary.budget && (
+        <div className="small itinerary-proposal__budget">
+          <p className="mb-1"><Wallet size={14} aria-hidden="true" /> <strong>Estimated budget: </strong>
+            {typeof itinerary.budget.amount === 'number'
+              ? `${formatPkr(itinerary.budget.amount)}${itinerary.budget.isEstimate ? ' (a target, not a confirmed total)' : ''}`
+              : 'Not yet known.'}
+          </p>
+          {itinerary.budget.assumptions?.length > 0 && (
+            <ul className="tick-list small">{itinerary.budget.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
           )}
-          {reply.costs.budgetPkr && reply.costs.packages.length > 0 && (
-            <p className="small">{reply.costs.packages.some((p) => p.price <= reply.costs.budgetPkr) ? `At least one published starting rate is within your ${formatPkr(reply.costs.budgetPkr)} budget.` : `The published starting rates are above your ${formatPkr(reply.costs.budgetPkr)} budget — a self-planned trip may fit better.`}</p>
-          )}
-          <p className="muted small">{reply.costs.note}</p>
         </div>
-      )}
-      {reply.tips?.length > 0 && (
-        <div className="reply__block">
-          <h4><Info size={15} aria-hidden="true" /> Good to know</h4>
-          <ul className="tick-list small">{reply.tips.map((t) => <li key={t}>{t}</li>)}</ul>
-        </div>
-      )}
-      {reply.followUps?.length > 0 && (
-        <div className="suggestion-chips">{reply.followUps.map((f) => <button key={f} type="button" className="suggestion-chip" onClick={() => onFollowUp(f)}>{f}</button>)}</div>
       )}
     </div>
   );
 }
 
-// Concierge chat UI
+// Renders the assistant's natural-language reply as plain text — line
+// breaks and paragraphs preserved, nothing else. Never
+// dangerouslySetInnerHTML, never a Markdown/HTML renderer: the model's
+// text is treated strictly as data, not markup.
+function AssistantReply({ text, itinerary, onNavigate }) {
+  const paragraphs = (text || '').split(/\n{2,}/).filter(Boolean);
+  return (
+    <div className="reply">
+      {(paragraphs.length ? paragraphs : ['']).map((para, i) => (
+        <p key={i}>
+          {para.split('\n').map((line, j) => (
+            <Fragment key={j}>
+              {j > 0 && <br />}
+              {line}
+            </Fragment>
+          ))}
+        </p>
+      ))}
+      {itinerary && <ConciergeItineraryCard itinerary={itinerary} onNavigate={onNavigate} />}
+    </div>
+  );
+}
+
+// Concierge chat UI — Phase 10F: talks to the real backend endpoint
+// (POST /api/v1/concierge/chat) instead of generating a reply locally.
 function ConciergeChat({ compact, onNavigate }) {
   const { conversation, setConversation } = useApp();
   const [input, setInput] = useState('');
-  const [typing, setTyping] = useState(false);
+  const [sending, setSending] = useState(false);
+  // The one in-flight-or-last-failed attempt, if any — kept local to this
+  // component (brief §5's error state), never written into the shared
+  // conversation history, so it can never be sent back to the backend as
+  // a prior turn.
+  const [pendingError, setPendingError] = useState(null); // { forMessageId, text, message } | null
   const scrollRef = useRef(null);
-  const timerRef = useRef(null);
-  const { messages, prefs } = conversation;
+  const abortRef = useRef(null);
+  // Bumped on every "new conversation" — a response that resolves after
+  // the user has already reset the chat checks this and discards itself
+  // instead of appending a stale assistant message to the fresh one.
+  const generationRef = useRef(0);
+  const { messages } = conversation;
 
-  useEffect(() => () => window.clearTimeout(timerRef.current), []);
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, typing]);
+  }, [messages.length, sending]);
 
-  const clear = () => { window.clearTimeout(timerRef.current); setTyping(false); setConversation({ messages: [], prefs: {} }); };
-  const send = (text) => {
-    const clean = text.trim();
-    if (!clean || typing) return;
-    if (/^start over$/i.test(clean)) { clear(); return; }
+  // Abort any in-flight request when this view unmounts (e.g. the
+  // compact drawer closes) — the response, if it ever arrives, is simply
+  // dropped (brief §11: cancellation never claims to stop billing for
+  // inference the provider already started, only to ignore the result).
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const clear = () => {
+    abortRef.current?.abort();
+    generationRef.current += 1;
+    setPendingError(null);
+    setSending(false);
     setInput('');
-    setConversation((c) => ({ ...c, messages: [...c.messages, { id: uid('m'), role: 'user', text: clean }] }));
-    setTyping(true);
-    // Brief delay for natural message pacing
-    timerRef.current = window.setTimeout(() => {
-      setConversation((c) => {
-        const { prefs: nextPrefs, reply } = generateConciergeResponse(clean, c.prefs);
-        return { prefs: nextPrefs, messages: [...c.messages, { id: uid('m'), role: 'assistant', reply, prefs: nextPrefs }] };
+    setConversation({ messages: [], pendingSend: null });
+  };
+
+  const send = (text, retryMessageId) => {
+    const clean = text.trim();
+    if (!clean || sending) return;
+    if (/^start over$/i.test(clean)) { clear(); return; }
+
+    // Only real prior user/assistant turns, newest-first trimming handled
+    // by the adapter/backend — never an error message, loading marker, or
+    // anything else, and never the message about to be sent, which
+    // travels separately as `message` (brief §5).
+    const history = messages
+      .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
+      .map((m) => ({ role: m.role, content: m.text }));
+
+    const userMessageId = retryMessageId || uid('m');
+    if (!retryMessageId) {
+      // A fresh send appends a new user bubble; a retry reuses the one
+      // that already failed instead of duplicating it.
+      setConversation((c) => ({ ...c, messages: [...c.messages, { id: userMessageId, role: 'user', text: clean }] }));
+      setInput('');
+    }
+    setPendingError(null);
+    setSending(true);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const myGeneration = generationRef.current;
+
+    conciergeApi.sendConciergeMessage({ message: clean, history }, { signal: controller.signal })
+      .then(({ reply, itinerary }) => {
+        if (generationRef.current !== myGeneration) return;
+        setConversation((c) => ({ ...c, messages: [...c.messages, { id: uid('m'), role: 'assistant', text: reply, itinerary }] }));
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError' || generationRef.current !== myGeneration) return;
+        setPendingError({
+          forMessageId: userMessageId,
+          text: clean,
+          message: err instanceof ApiError ? err.message : 'Could not reach the travel assistant. Check your connection and try again.',
+        });
+      })
+      .finally(() => {
+        if (generationRef.current === myGeneration) setSending(false);
       });
-      setTyping(false);
-    }, 450);
   };
+
+  // Lets another part of the app (the quiz results page) hand this chat
+  // one message to send once it's mounted, without either side reaching
+  // into the other's internals or re-implementing the send logic.
+  useEffect(() => {
+    if (conversation.pendingSend) {
+      const text = conversation.pendingSend;
+      setConversation((c) => ({ ...c, pendingSend: null }));
+      send(text);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversation.pendingSend]);
+
   const retry = () => {
-    const lastUser = [...messages].reverse().find((m) => m.role === 'user');
-    if (!lastUser) return;
-    setConversation((c) => {
-      const idx = c.messages.map((m) => m.id).lastIndexOf(lastUser.id);
-      return { ...c, messages: c.messages.slice(0, idx) };
-    });
-    window.setTimeout(() => send(lastUser.text), 0);
+    if (!pendingError || sending) return;
+    send(pendingError.text, pendingError.forMessageId);
   };
-  const chips = prefsToChips(prefs);
 
   return (
     <div className={cx('chat', compact && 'chat--compact')}>
@@ -3654,7 +3736,7 @@ function ConciergeChat({ compact, onNavigate }) {
           <div className="chat__welcome">
             <span className="chat__mark" aria-hidden="true"><Compass size={22} /></span>
             <h3>Where would you like to go?</h3>
-            <p>Tell me how many days you have, when you’re travelling, where you’re starting from and what you enjoy. I’ll suggest places, a day-by-day outline and the published tour rates I know about.</p>
+            <p>Ask about destinations, tour packages, a budget estimate, or a day-by-day plan — I’ll answer using Explore Pakistan’s real, published listings.</p>
             <div className="suggestion-chips">{CONCIERGE_SUGGESTIONS.map((s) => <button key={s} type="button" className="suggestion-chip" onClick={() => send(s)}>{s}</button>)}</div>
           </div>
         ) : (
@@ -3664,39 +3746,36 @@ function ConciergeChat({ compact, onNavigate }) {
                 {m.role === 'assistant' && <span className="msg__avatar" aria-hidden="true"><Compass size={16} /></span>}
                 <div className="msg__bubble">
                   <span className="visually-hidden">{m.role === 'user' ? 'You said:' : 'Concierge:'}</span>
-                  {m.role === 'user' ? <p>{m.text}</p> : <AssistantReply reply={m.reply} prefs={m.prefs} onFollowUp={send} onNavigate={onNavigate} compact={compact} />}
+                  {m.role === 'user' ? <p>{m.text}</p> : <AssistantReply text={m.text} itinerary={m.itinerary} onNavigate={onNavigate} />}
                 </div>
+                {pendingError?.forMessageId === m.id && (
+                  <p className="msg__error small" role="alert" id={`concierge-error-${m.id}`}>
+                    <AlertCircle size={14} aria-hidden="true" /> {pendingError.message}{' '}
+                    <button type="button" className="btn-link-plain small" onClick={retry} disabled={sending}>Retry</button>
+                  </p>
+                )}
               </motion.li>
             ))}
-            {typing && (
+            {sending && (
               <li className="msg msg--assistant">
                 <span className="msg__avatar" aria-hidden="true"><Compass size={16} /></span>
-                <div className="msg__bubble msg__typing" aria-label="The concierge is writing"><span /><span /><span /></div>
+                <div className="msg__bubble msg__typing" aria-label="The concierge is thinking" role="status"><span /><span /><span /></div>
               </li>
             )}
           </ul>
         )}
       </div>
-      {chips.length > 0 && (
-        <div className="chat__prefs" aria-label="Your preferences">
-          <span className="muted small">Shaped by:</span>
-          {chips.map((c) => (
-            <button key={c.key} type="button" className="active-chip active-chip--sm" onClick={() => setConversation((conv) => ({ ...conv, prefs: removePref(conv.prefs, c.key) }))} aria-label={`Remove preference ${c.label}`}>
-              {c.label} <X size={12} aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-      )}
       <form className="chat__composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
         <label htmlFor={compact ? 'chat-input-compact' : 'chat-input'} className="visually-hidden">Message the concierge</label>
-        <input id={compact ? 'chat-input-compact' : 'chat-input'} className="form-control" value={input} onChange={(e) => setInput(e.target.value)} placeholder="e.g. 6 days in autumn from Lahore, we love history" autoComplete="off" data-autofocus />
-        <button type="submit" className="btn btn-accent" disabled={!input.trim() || typing} aria-label="Send"><Send size={18} aria-hidden="true" /></button>
+        <input id={compact ? 'chat-input-compact' : 'chat-input'} className="form-control" value={input} onChange={(e) => setInput(e.target.value)} placeholder="e.g. Plan 5 days in Hunza from Lahore for 2 people" autoComplete="off" data-autofocus disabled={sending} aria-describedby={compact ? undefined : 'concierge-input-hint'} />
+        <button type="submit" className="btn btn-accent" disabled={!input.trim() || sending} aria-label="Send">
+          {sending ? <Loader2 size={18} aria-hidden="true" className="spin" /> : <Send size={18} aria-hidden="true" />}
+        </button>
       </form>
       <div className="chat__foot">
-        <span className="muted small">Suggestions draw on our destination guides and sourced rates. Live weather and road conditions aren’t included.</span>
+        <span className="muted small" id="concierge-input-hint">Answers draw on Explore Pakistan’s real destinations and packages. Live weather and road conditions aren’t included.</span>
         <span className="chat__foot-actions">
-          {messages.some((m) => m.role === 'user') && <button type="button" className="btn-link-plain small" onClick={retry}><RotateCcw size={13} aria-hidden="true" /> Retry</button>}
-          {messages.length > 0 && <button type="button" className="btn-link-plain small" onClick={clear}>Clear conversation</button>}
+          {messages.length > 0 && <button type="button" className="btn-link-plain small" onClick={clear}><RotateCcw size={13} aria-hidden="true" /> New conversation</button>}
           {compact && <Link to="/concierge" className="btn-link-plain small" onClick={onNavigate}>Open full view</Link>}
         </span>
       </div>
@@ -3707,7 +3786,9 @@ function ConciergeChat({ compact, onNavigate }) {
 function ConciergePage() {
   useDocumentTitle('Travel concierge');
   const { conversation, comparison, trips } = useApp();
-  const lastPlan = [...conversation.messages].reverse().find((m) => m.role === 'assistant' && m.reply?.destinations?.length);
+  const lastItineraryMsg = [...conversation.messages].reverse().find((m) => m.role === 'assistant' && m.itinerary);
+  const lastItinerary = lastItineraryMsg?.itinerary;
+  const lastItineraryDestinations = (lastItinerary?.destinationSlugs || []).map((slug) => getDestination(slug)).filter(Boolean);
   return (
     <div className="page container-wide page--concierge">
       <header className="page-head page-head--plain">
@@ -3717,17 +3798,20 @@ function ConciergePage() {
       <div className="concierge-layout">
         <section className="panel panel--chat" aria-label="Conversation"><ConciergeChat /></section>
         <aside className="concierge-side" aria-label="Trip context">
-          <div className="panel">
-            <h2 className="h-sub"><Compass size={18} aria-hidden="true" /> Your brief</h2>
-            {prefsToChips(conversation.prefs).length ? (
-              <ul className="plain-list">{prefsToChips(conversation.prefs).map((c) => <li key={c.key}>{c.label}</li>)}</ul>
-            ) : <p className="muted small">Nothing yet — mention days, season, starting city, budget or interests.</p>}
-          </div>
-          {lastPlan && (
+          {lastItinerary ? (
             <div className="panel">
               <h2 className="h-sub"><MapPinned size={18} aria-hidden="true" /> Latest suggestions</h2>
-              <ul className="plain-list">{lastPlan.reply.destinations.map((id) => <li key={id}><Link to={`/destinations/${id}`}>{getDestination(id).name}</Link></li>)}</ul>
-              <Link to={`/map?focus=${lastPlan.reply.destinations[0]}`} className="btn btn-ghost btn-sm mt-2"><MapIcon size={15} aria-hidden="true" /> Open the map</Link>
+              {lastItineraryDestinations.length > 0 ? (
+                <>
+                  <ul className="plain-list">{lastItineraryDestinations.map((d) => <li key={d.id}><Link to={`/destinations/${d.id}`}>{d.name}</Link></li>)}</ul>
+                  <Link to={`/map?focus=${lastItineraryDestinations[0].id}`} className="btn btn-ghost btn-sm mt-2"><MapIcon size={15} aria-hidden="true" /> Open the map</Link>
+                </>
+              ) : <p className="muted small">The latest itinerary’s destinations couldn’t be matched to this app’s catalogue yet.</p>}
+            </div>
+          ) : (
+            <div className="panel">
+              <h2 className="h-sub"><Compass size={18} aria-hidden="true" /> Your brief</h2>
+              <p className="muted small">Nothing yet — ask for a destination, package, budget or day-by-day plan and the suggestions will show up here.</p>
             </div>
           )}
           <div className="panel">
@@ -3774,12 +3858,12 @@ function QuizPage() {
       answers.interests?.length ? `— we like ${answers.interests.join(', ')}` : '',
       results[0] ? `, thinking about ${results[0].destination.name}` : '',
     ].filter(Boolean).join(' ');
-    app.setConversation({ messages: [], prefs: {} });
+    // Hand the message to ConciergeChat to actually send once it mounts
+    // on the concierge page — this view has no business calling the real
+    // backend endpoint itself (that logic, and its loading/error
+    // handling, lives in one place: ConciergeChat).
+    app.setConversation({ messages: [], pendingSend: msg });
     navigate('/concierge');
-    window.setTimeout(() => {
-      const { prefs, reply } = generateConciergeResponse(msg, {});
-      app.setConversation({ prefs, messages: [{ id: uid('m'), role: 'user', text: msg }, { id: uid('m'), role: 'assistant', reply, prefs }] });
-    }, 0);
   };
 
   if (done) {

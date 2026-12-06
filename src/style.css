@@ -741,13 +741,23 @@ main { min-height: 60vh; outline: none; }
 .chat__welcome .suggestion-chips { justify-content: center; }
 .suggestion-chip { border: 1px solid rgba(31, 129, 126, .45); background: var(--paper); color: var(--teal-800); border-radius: 999px; padding: .45rem .9rem; font-weight: 600; font-size: .875rem; cursor: pointer; min-height: 38px; }
 .suggestion-chip:hover { background: rgba(31, 129, 126, .1); }
-.chat__prefs { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; padding: .5rem var(--space-5); border-top: 1px solid var(--line); background: var(--stone-100); }
 .chat__composer { display: flex; gap: .5rem; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); background: var(--paper); }
 .chat__composer .form-control { min-height: 48px; border-radius: var(--r-md); }
 .chat__composer .btn { min-width: 52px; }
 .chat__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; padding: 0 var(--space-5) var(--space-3); background: var(--paper); }
 .chat__foot-actions { display: flex; gap: var(--space-3); }
-.chat--compact .chat__scroll, .chat--compact .chat__composer, .chat--compact .chat__prefs, .chat--compact .chat__foot { padding-inline: var(--space-4); }
+.chat--compact .chat__scroll, .chat--compact .chat__composer, .chat--compact .chat__foot { padding-inline: var(--space-4); }
+.msg__error { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; color: var(--danger); font-weight: 600; margin: .4rem 0 0; max-width: min(680px, 92%); }
+.msg--user .msg__error { align-self: flex-end; }
+/* Phase 10F: the structured, backend-validated itinerary proposal card. */
+.itinerary-proposal { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--space-3) var(--space-4); background: var(--paper); }
+.itinerary-proposal__badge { text-transform: uppercase; letter-spacing: .04em; font-size: .72rem; font-weight: 700; margin-top: -.2rem; }
+.itinerary-proposal__meta { display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: center; }
+.itinerary-proposal__meta span { display: inline-flex; align-items: center; gap: .3rem; }
+.itinerary-proposal__notice, .itinerary-proposal__budget { display: flex; gap: .4rem; align-items: flex-start; margin-top: var(--space-3); }
+.itinerary-proposal__notice svg { flex: none; margin-top: .15rem; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin .8s linear infinite; }
 
 .quiz-head { margin-bottom: var(--space-5); }
 .quiz-progress-label { font-family: var(--font-display); font-size: 1.15rem; margin-bottom: .4rem; }
