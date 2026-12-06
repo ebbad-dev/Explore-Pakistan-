@@ -3444,7 +3444,9 @@ function SavedPage() {
 
       <section className="section-tight" aria-labelledby="fav-h">
         <h2 id="fav-h" className="h-section"><Heart size={20} aria-hidden="true" /> Favourites</h2>
-        {app.favorites.length ? (
+        {app.profile.signedIn && app.tripsStatus === 'loading' ? (
+          <EmptyState icon={Loader2} title="Loading your favourites…" aria-busy="true">Fetching your saved places from your account.</EmptyState>
+        ) : app.favorites.length ? (
           <div className="result-grid">{app.favorites.map((id) => <DestinationCard key={id} destination={getDestination(id)} />)}</div>
         ) : (
           <EmptyState icon={Heart} title="No favourites yet" actions={<><Link to="/explore" className="btn btn-primary">Explore places</Link><Link to="/quiz" className="btn btn-ghost">Quiz me</Link></>}>Tap the heart on any destination to keep it here.</EmptyState>
