@@ -6,6 +6,9 @@ import { createApp } from '../src/app.js';
 import { User } from '../src/modules/users/user.model.js';
 import { Destination } from '../src/modules/destinations/destination.model.js';
 import { Story } from '../src/modules/stories/story.model.js';
+import { Package } from '../src/modules/packages/package.model.js';
+import { BookingRequest } from '../src/modules/booking-requests/bookingRequest.model.js';
+import mongoose from 'mongoose';
 
 const app = createApp();
 
@@ -31,7 +34,7 @@ function destinationFixture(overrides = {}) {
 }
 
 describe('GET /admin/dashboard', () => {
-  beforeAll(async () => { await startTestDb(); await User.init(); }, 180_000);
+  beforeAll(async () => { await startTestDb(); await User.init(); await Package.init(); await BookingRequest.init(); }, 180_000);
   afterAll(async () => { await stopTestDb(); });
   beforeEach(async () => { await clearTestDb(); });
 
@@ -53,6 +56,38 @@ describe('GET /admin/dashboard', () => {
     expect(res.body.data.destinations).toEqual({ total: 2, published: 1, unpublished: 1 });
     expect(res.body.data.stories).toEqual({ total: 1, published: 1, unpublished: 0 });
     expect(Array.isArray(res.body.data.recentActivity)).toBe(true);
+  });
+
+  it('includes real booking-request status counts, not hardcoded numbers', async () => {
+    const agent = request.agent(app);
+    await loginAsAdmin(agent);
+
+    const pkg = await Package.create({
+      slug: 'fixture-pkg', title: 'Fixture', destinationSlugs: ['hunza'],
+      operator: { name: 'Op', sourceUrl: 'https://op.example.com' },
+      priceVerifiedAt: new Date(), priceAmount: 1000, durationLabel: '1 day', duration: { minDays: 1, maxDays: 1 },
+    });
+    const snapshot = {
+      slug: pkg.slug, title: pkg.title, operatorName: 'Op', operatorSourceUrl: 'https://op.example.com',
+      destinationSlugs: ['hunza'], durationLabel: '1 day', priceAmount: 1000, currency: 'PKR',
+      priceBasis: 'not-stated', priceQualifier: 'starting-from', priceVerifiedAt: new Date(),
+    };
+    const userId = new mongoose.Types.ObjectId();
+    const base = {
+      userId, packageId: pkg._id, packageSnapshot: snapshot,
+      startDate: '2026-07-01', endDate: '2026-07-02', travelerCount: 1,
+      customerName: 'C', customerEmail: 'c@example.com', preferredContactMethod: 'email',
+    };
+    await BookingRequest.create({ ...base, requestNumber: 'EP-1', status: 'pending' });
+    await BookingRequest.create({ ...base, requestNumber: 'EP-2', status: 'pending' });
+    await BookingRequest.create({ ...base, requestNumber: 'EP-3', status: 'confirmed' });
+
+    const res = await agent.get('/api/v1/admin/dashboard');
+    expect(res.body.data.bookingRequests.total).toBe(3);
+    expect(res.body.data.bookingRequests.pending).toBe(2);
+    expect(res.body.data.bookingRequests.confirmed).toBe(1);
+    expect(res.body.data.bookingRequests.declined).toBe(0);
+    expect(res.body.data.bookingRequests.recent).toHaveLength(3);
   });
 
   it('includes recent admin activity drawn from real audit log entries', async () => {

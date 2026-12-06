@@ -141,3 +141,21 @@ export async function uploadImage(file, { signal } = {}) {
 export function deleteImage(publicId, { signal } = {}) {
   return mutateWithCsrf(`/admin/images?publicId=${encodeURIComponent(publicId)}`, { method: 'DELETE', signal });
 }
+
+// --- Booking requests (Phase 8) ---
+
+export function listAdminBookingRequests(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/booking-requests${qs(params)}`, { signal });
+}
+
+export function getAdminBookingRequest(id, { signal } = {}) {
+  return apiFetch(`/admin/booking-requests/${id}`, { signal });
+}
+
+export function updateBookingRequestStatus(id, body, { signal } = {}) {
+  return mutateWithCsrf(`/admin/booking-requests/${id}/status`, { method: 'PATCH', body, signal });
+}
+
+export function addBookingRequestNote(id, note, { signal } = {}) {
+  return mutateWithCsrf(`/admin/booking-requests/${id}/notes`, { body: { note }, signal });
+}

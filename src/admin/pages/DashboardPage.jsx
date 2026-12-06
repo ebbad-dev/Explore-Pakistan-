@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, BookOpen, Loader2, MapPin, Package, Users } from 'lucide-react';
+import { AlertCircle, BookOpen, Loader2, MapPin, Package, Send, Users } from 'lucide-react';
 import * as adminApi from '../../services/api/admin.js';
 import { AdminState } from '../components/AdminState.jsx';
 
@@ -22,7 +22,7 @@ export function DashboardPage() {
     return <AdminState icon={AlertCircle} title="Couldn't load the dashboard">Check your connection and try again.</AdminState>;
   }
 
-  const { users, destinations, packages, stories, recentActivity } = data;
+  const { users, destinations, packages, stories, bookingRequests, recentActivity } = data;
 
   return (
     <div className="admin-page">
@@ -32,7 +32,27 @@ export function DashboardPage() {
         <StatCard icon={MapPin} label="Destinations" value={destinations.total} meta={`${destinations.published} published · ${destinations.unpublished} unpublished`} to="/admin/destinations" />
         <StatCard icon={Package} label="Tour packages" value={packages.total} meta={`${packages.published} published · ${packages.unpublished} unpublished`} to="/admin/packages" />
         <StatCard icon={BookOpen} label="Stories" value={stories.total} meta={`${stories.published} published · ${stories.unpublished} unpublished`} />
+        <StatCard icon={Send} label="Booking inquiries" value={bookingRequests.total} meta={`${bookingRequests.pending} pending · ${bookingRequests.confirmed} confirmed`} to="/admin/booking-requests" />
       </div>
+
+      <section className="admin-card" style={{ marginBottom: '1.5rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <h2>Recent booking inquiries</h2>
+          <Link to="/admin/booking-requests" className="btn-link-plain">View all</Link>
+        </div>
+        {bookingRequests.recent.length === 0 ? (
+          <p className="admin-muted">No inquiries have been submitted yet.</p>
+        ) : (
+          <ul className="admin-activity-list">
+            {bookingRequests.recent.map((r) => (
+              <li key={r.id}>
+                <span className="admin-activity-summary">{r.requestNumber} — {r.packageTitle}</span>
+                <span className="admin-activity-meta">{r.status} · {new Date(r.createdAt).toLocaleString()}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="admin-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>

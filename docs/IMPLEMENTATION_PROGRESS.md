@@ -900,3 +900,30 @@ management.
   the provider's return value to the client at all. 4 new tests, including one that
   forces the provider to reject and confirms the booking request/status-change is
   still saved successfully regardless. Full regression: 295/295 server tests.
+- **Milestone I — Admin dashboard and booking-management interface** (this entry):
+  `GET /admin/dashboard` now returns a real `bookingRequests` block (per-status counts
+  via a single `$group` aggregation, a `total`, and the 5 most recent inquiries) —
+  every existing key (`users`/`destinations`/`packages`/`stories`/`recentActivity`) is
+  unchanged. These are genuine counts from the real `BookingRequest` collection, not
+  the kind of fabricated booking statistic Phase 7 was explicitly told never to add —
+  the distinction the brief draws is between "invent numbers ahead of a real
+  collection" (still forbidden) and "report real numbers from a collection that now
+  exists" (this). Frontend: `BookingRequestsPage.jsx` (search by reference/customer
+  name/email, status filter, pagination) and `BookingRequestDetailPage.jsx` (full
+  detail — customer info, the package snapshot with its "stays fixed even if the live
+  package changes" note, operator confirmation record when present, the complete
+  customer-visible status history, and the internal-notes panel, clearly labeled
+  "never shown to the customer") reuse every admin primitive Phase 7 built
+  (`DataTable`, `Pagination`, `AdminState`, `Field`/`SelectInput`/`CheckboxInput`) —
+  no new table/form/pagination component was invented. The status-change form only
+  ever offers the statuses the request's current status can actually move to (a
+  frontend copy of the transition matrix, UX only — the server re-validates every
+  transition independently regardless of what this form offered); choosing `confirmed`
+  reveals the required confirmation fields, and cancelling an already-`confirmed`
+  request reveals the required acknowledgement checkbox — both exactly mirroring the
+  server-side requirements from Milestone D, so a form submission that would be
+  rejected server-side is already disabled or incomplete client-side. Added to
+  `AdminLayout`'s sidebar nav and the dashboard, which also gained a "Recent booking
+  inquiries" panel alongside the existing "Recent administrative activity" one. 1 new
+  backend test (dashboard booking-request stats). Full regression: 296/296 server
+  tests, 165/165 frontend tests, production build verified.

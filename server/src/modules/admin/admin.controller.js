@@ -2,21 +2,25 @@ import { User } from '../users/user.model.js';
 import { Destination } from '../destinations/destination.model.js';
 import { Package } from '../packages/package.model.js';
 import { Story } from '../stories/story.model.js';
+import { BookingRequest, BOOKING_STATUS_IDS } from '../booking-requests/bookingRequest.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../middleware/errorHandler.js';
 
 // Every number here is a real aggregate/count query against the actual
 // collections — nothing is hardcoded and nothing is derived from frontend
-// localStorage, per the brief's explicit requirement. No booking-shaped
-// statistic is included: there is no booking/reservation collection yet,
-// and the brief explicitly forbids inventing one's numbers ahead of it.
+// localStorage, per the brief's explicit requirement. Booking-request
+// counts (Phase 8) are real per-status counts from the BookingRequest
+// collection, not a fabricated booking/reservation statistic — this is
+// exactly the genuine inquiry data the brief distinguishes from the kind
+// of invented booking numbers Phase 7 was told never to add.
 export const getDashboard = asyncHandler(async (req, res) => {
   const [
     totalUsers, activeUsers, suspendedUsers,
     totalDestinations, publishedDestinations,
     totalPackages, publishedPackages,
     totalStories, publishedStories,
+    bookingStatusCounts, recentBookingRequests,
     recentActivity,
   ] = await Promise.all([
     User.countDocuments({}),
@@ -28,14 +32,36 @@ export const getDashboard = asyncHandler(async (req, res) => {
     Package.countDocuments({ isPublished: true }),
     Story.countDocuments({}),
     Story.countDocuments({ isPublished: true }),
+    BookingRequest.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    BookingRequest.find({}).sort({ createdAt: -1 }).limit(5).select('requestNumber packageSnapshot.title status createdAt').lean(),
     AuditLog.find({}).sort({ createdAt: -1 }).limit(10).populate('actorUserId', 'name email').lean(),
   ]);
+
+  const bookingCountsByStatus = Object.fromEntries(BOOKING_STATUS_IDS.map((s) => [s, 0]));
+  let totalBookingRequests = 0;
+  for (const { _id: statusId, count } of bookingStatusCounts) {
+    bookingCountsByStatus[statusId] = count;
+    totalBookingRequests += count;
+  }
 
   ok(res, {
     users: { total: totalUsers, active: activeUsers, suspended: suspendedUsers },
     destinations: { total: totalDestinations, published: publishedDestinations, unpublished: totalDestinations - publishedDestinations },
     packages: { total: totalPackages, published: publishedPackages, unpublished: totalPackages - publishedPackages },
     stories: { total: totalStories, published: publishedStories, unpublished: totalStories - publishedStories },
+    bookingRequests: {
+      total: totalBookingRequests,
+      pending: bookingCountsByStatus.pending,
+      underReview: bookingCountsByStatus.under_review,
+      operatorContacted: bookingCountsByStatus.operator_contacted,
+      awaitingCustomer: bookingCountsByStatus.awaiting_customer,
+      confirmed: bookingCountsByStatus.confirmed,
+      declined: bookingCountsByStatus.declined,
+      cancelled: bookingCountsByStatus.cancelled,
+      recent: recentBookingRequests.map((r) => ({
+        id: r._id, requestNumber: r.requestNumber, packageTitle: r.packageSnapshot.title, status: r.status, createdAt: r.createdAt,
+      })),
+    },
     recentActivity: recentActivity.map((entry) => ({
       id: entry._id,
       action: entry.action,
