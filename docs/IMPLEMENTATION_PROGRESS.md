@@ -820,3 +820,30 @@ management.
   `message`; the audit action logged is distinct per outcome
   (`booking.confirm`/`booking.decline`/`booking.admin-cancel`/`booking.status-change`).
   11 new tests. Full regression: 281/281 server tests.
+- **Milestone E — Package detail inquiry interface** (this entry): per the Phase 8
+  audit's finding that there's no dedicated package-detail route, the inquiry form
+  (`BookingInquiryForm`) mounts inside the existing `PackageDetails` side-modal
+  (opened from each `PackageCard`'s "Price details" button) rather than replacing any
+  of that layout. Shows the package/operator info already there, plus the price
+  disclaimer and an explicit "this is a request to review, not an instant reservation"
+  statement, before the form fields (dates, traveler count, flexible-dates checkbox,
+  preferred contact method, conditionally-required phone, additional requirements).
+  Uses the signed-in user's existing name/email (`profile.name`/`profile.email`) for
+  display — never collects redundant account credentials. A signed-out visitor sees a
+  "Sign in to continue" prompt instead of the form, linking to `/account?next=...`
+  (the exact `?next=` redirect `AuthForms` already supported, reused unchanged); the
+  `next` value encodes `packages?inquire=<id>`, and `PackageCard` now reads an
+  `?inquire=` query param on mount to reopen the same package's modal automatically
+  after sign-in — a small, additive change that doesn't touch how any other page using
+  `PackageCard` behaves. On success, shows the real `requestNumber` and a link to
+  `/account` (where Milestone F adds "My Travel Inquiries"). A fresh idempotency key is
+  generated once per form instance (`newIdempotencyKey()`, `useRef`) so a genuine retry
+  of the same submission reuses it and safely replays instead of risking a duplicate
+  inquiry. New `src/services/api/bookingRequests.js` (createBookingRequest/
+  listMyBookingRequests/getMyBookingRequest/cancelMyBookingRequest) — `createBookingRequest`
+  is the one call that can't go through the shared JSON `apiFetch` convenience wrapper
+  in quite the same way other mutating calls do, since it also needs to conditionally
+  attach the `Idempotency-Key` header. 6 new service-layer tests, 3 new frontend
+  integration tests (signed-out redirect-to-sign-in, successful submission showing the
+  reference, and the conditional-phone validation). Full regression: 281/281 server
+  tests, 163/163 frontend tests, production build verified.

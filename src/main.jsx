@@ -57,6 +57,7 @@ import { hydrateAppData } from './services/api/hydrateAppData.js';
 import * as authApi from './services/api/auth.js';
 import * as tripsApi from './services/api/trips.js';
 import * as favoritesApi from './services/api/favorites.js';
+import * as bookingRequestsApi from './services/api/bookingRequests.js';
 import { ApiError } from './services/api/client.js';
 import { AdminApp } from './admin/AdminApp.jsx';
 
@@ -1316,9 +1317,16 @@ function DestinationCard({ destination: d, variant = 'grid', index, eager, extra
 /** Package card with a source disclosure drawer. */
 function PackageCard({ pkg, compact }) {
   const { plan } = useApp();
+  const [params] = useSearchParams();
   const [open, setOpen] = useState(false);
   const member = memberPrice(pkg, plan.id);
   const dests = pkg.destinationIds.map(getDestination).filter(Boolean);
+  // Lets "Sign in to continue" (from the inquiry form below, for a signed-out
+  // visitor) return here and reopen this exact package's modal afterward —
+  // see AuthForms' existing ?next= redirect, reused unchanged.
+  useEffect(() => {
+    if (params.get('inquire') === pkg.id) setOpen(true);
+  }, [params, pkg.id]);
   return (
     <article className={cx('pkg-card', compact && 'pkg-card--compact')}>
       <div className="pkg-card__top">
@@ -1380,7 +1388,136 @@ function PackageDetails({ pkg }) {
         <ExternalA href={pkg.sourceUrl} className="btn btn-primary">View operator details</ExternalA>
         <Link to={`/plan?from=${pkg.destinationIds.join(',')}`} className="btn btn-ghost">Plan a similar trip</Link>
       </div>
+      <hr className="my-4" />
+      <BookingInquiryForm pkg={pkg} />
     </div>
+  );
+}
+
+// Booking inquiry (Phase 8) — never a reservation or payment: this only
+// sends Explore Pakistan a request to review and, if the operator
+// confirms, follow up on. See docs/PHASE_8_AUDIT.md for why a dedicated
+// package-detail route doesn't exist — this mounts inside the existing
+// PackageDetails side-modal instead of replacing any of its layout.
+function BookingInquiryForm({ pkg }) {
+  const { profile, notify } = useApp();
+  const [form, setForm] = useState({
+    startDate: '', endDate: '', travelerCount: 2, flexibleDates: false,
+    customerPhone: '', preferredContactMethod: 'email', additionalRequirements: '',
+  });
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState(null);
+  const idempotencyKeyRef = useRef(bookingRequestsApi.newIdempotencyKey());
+
+  if (!profile.signedIn) {
+    const next = encodeURIComponent(`packages?inquire=${pkg.id}`);
+    return (
+      <div className="callout">
+        <Send size={18} aria-hidden="true" />
+        <div>
+          <strong>Submit a travel inquiry</strong>
+          <p>Sign in to send a travel inquiry for this package — we&rsquo;ll use your account name and verified email to follow up.</p>
+          <Link to={`/account?next=${next}`} className="btn btn-primary btn-sm">Sign in to continue</Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (result) {
+    return (
+      <div className="callout">
+        <CheckCircle2 size={18} aria-hidden="true" />
+        <div>
+          <strong>Inquiry sent — reference {result.requestNumber}</strong>
+          <p>This is not a confirmed reservation. We&rsquo;ll review it and keep you updated on its status.</p>
+          <Link to="/account" className="btn btn-sm btn-primary">View my inquiries</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const err = {};
+    if (!form.startDate) err.startDate = 'Choose a start date.';
+    if (!form.endDate) err.endDate = 'Choose an end date.';
+    if (form.startDate && form.endDate && form.startDate > form.endDate) err.endDate = 'End date must be on or after the start date.';
+    if (!Number(form.travelerCount) || Number(form.travelerCount) < 1) err.travelerCount = 'Enter at least 1 traveler.';
+    if (form.preferredContactMethod !== 'email' && !form.customerPhone.trim()) err.customerPhone = 'A phone number is required for this contact method.';
+    setErrors(err);
+    if (Object.keys(err).length) return;
+
+    setSubmitting(true);
+    try {
+      const created = await bookingRequestsApi.createBookingRequest(
+        {
+          packageSlug: pkg.id,
+          startDate: form.startDate,
+          endDate: form.endDate,
+          travelerCount: Number(form.travelerCount),
+          flexibleDates: form.flexibleDates,
+          customerPhone: form.customerPhone.trim(),
+          preferredContactMethod: form.preferredContactMethod,
+          additionalRequirements: form.additionalRequirements.trim(),
+        },
+        { idempotencyKey: idempotencyKeyRef.current },
+      );
+      setResult(created);
+      notify('Inquiry sent.');
+    } catch (err2) {
+      notify(err2 instanceof ApiError ? err2.message : 'Could not send your inquiry. Please try again.', { tone: 'warn' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form className="booking-inquiry-form" onSubmit={submit} noValidate>
+      <h4>Submit a travel inquiry</h4>
+      <p className="small muted">
+        This sends Explore Pakistan a request to review, not an instant reservation. The listed
+        package price is indicative and subject to confirmation by the tour operator.
+      </p>
+      <div className="row g-2">
+        <div className="col-sm-6">
+          <Field label="Start date" error={errors.startDate}>
+            <input type="date" value={form.startDate} onChange={set('startDate')} />
+          </Field>
+        </div>
+        <div className="col-sm-6">
+          <Field label="End date" error={errors.endDate}>
+            <input type="date" value={form.endDate} onChange={set('endDate')} />
+          </Field>
+        </div>
+      </div>
+      <Field label="Number of travelers" error={errors.travelerCount}>
+        <input type="number" min={1} max={50} value={form.travelerCount} onChange={set('travelerCount')} />
+      </Field>
+      <div className="form-check mb-3">
+        <input type="checkbox" className="form-check-input" id="inquiry-flexible" checked={form.flexibleDates} onChange={(e) => setForm((f) => ({ ...f, flexibleDates: e.target.checked }))} />
+        <label className="form-check-label" htmlFor="inquiry-flexible">My dates are flexible</label>
+      </div>
+      <Field label="Preferred contact method">
+        <select value={form.preferredContactMethod} onChange={set('preferredContactMethod')}>
+          <option value="email">Email</option>
+          <option value="phone">Phone</option>
+          <option value="whatsapp">WhatsApp</option>
+        </select>
+      </Field>
+      <Field label="Contact phone" error={errors.customerPhone} hint={form.preferredContactMethod === 'email' ? 'Optional' : 'Required for this contact method'}>
+        <input type="tel" value={form.customerPhone} onChange={set('customerPhone')} />
+      </Field>
+      <Field label="Additional requirements">
+        <textarea rows={3} maxLength={1000} value={form.additionalRequirements} onChange={set('additionalRequirements')} />
+      </Field>
+      <p className="small muted">We&rsquo;ll contact you as {profile.name} at {profile.email}.</p>
+      <button type="submit" className="btn btn-primary" disabled={submitting}>
+        {submitting ? 'Sending…' : <><Send size={16} aria-hidden="true" /> Submit Travel Inquiry</>}
+      </button>
+    </form>
   );
 }
 
