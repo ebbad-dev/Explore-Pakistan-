@@ -2607,10 +2607,16 @@ function NotificationsPanel() {
               <div>
                 <strong>{n.title}</strong>
                 <p className="mb-1">{n.message}</p>
-                {/* Only an in-page anchor to the My Reviews panel already
-                    on this same Account page — never a field invented on
-                    the Notification model, which has no link/url/href. */}
-                {n.resourceType === 'Review' && <a href="#my-reviews" className="btn-link-plain">View in My Reviews</a>}
+                {/* A real route+hash (/account#my-reviews via the existing
+                    router, not an invented link/url/href field on the
+                    Notification model) — correct whether this panel is
+                    ever reached from the Account page itself or, later,
+                    from anywhere else. AccountPage scrolls to the anchor
+                    once there (see its own #my-reviews effect), since a
+                    router Link navigation doesn't trigger the browser's
+                    native scroll-to-anchor behaviour the way a bare
+                    <a href="#..."> would. */}
+                {n.resourceType === 'Review' && <Link to="/account#my-reviews" className="btn-link-plain">View in My Reviews</Link>}
                 <div className="small muted">{formatDate(n.createdAt)}</div>
               </div>
               {!n.readAt && <button type="button" className="btn btn-ghost btn-sm" onClick={() => markRead(n._id)}>Mark read</button>}
@@ -4545,6 +4551,19 @@ function AccountPage() {
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   useEffect(() => { setDraft({ name: profile.name, homeCity: preferences.homeCity, interests: preferences.interests || [], pace: preferences.pace }); }, [profile.name, preferences]);
+
+  // Scrolls to the My Reviews panel when this page is reached with
+  // #my-reviews in the URL (Phase 9H's notification "View in My Reviews"
+  // link, Phase 9I's navigation fix) — a React Router <Link> navigation
+  // changes the URL/hash but, unlike a bare <a href="#...">, never
+  // triggers the browser's own scroll-to-anchor behaviour, so this page
+  // has to do it itself once the element exists.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash !== '#my-reviews') return;
+    const el = document.getElementById('my-reviews');
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [hash]);
 
   if (!profile.signedIn) {
     const art = extraMedia('generated-01-mountain-road-sunrise');

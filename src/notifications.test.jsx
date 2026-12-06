@@ -81,7 +81,7 @@ describe('Account notifications panel', () => {
     expect(screen.queryByText(/rejection reason:/i)).toBeNull();
   });
 
-  it('the "View in My Reviews" link points at the in-page My Reviews anchor', async () => {
+  it('the "View in My Reviews" link navigates to /account#my-reviews (not just an in-page hash change)', async () => {
     vi.doMock('./services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(SIGNED_IN_USER) }));
     vi.doMock('./services/api/notifications.js', () => ({
       listNotifications: () => Promise.resolve(listPage([publishedNotification()])),
@@ -92,7 +92,27 @@ describe('Account notifications panel', () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByText('View in My Reviews')).toBeTruthy());
-    expect(screen.getByText('View in My Reviews').getAttribute('href')).toBe('#my-reviews');
+    expect(screen.getByText('View in My Reviews').getAttribute('href')).toBe('/account#my-reviews');
+  });
+
+  it('clicking the link performs a real navigation to /account#my-reviews, not just an in-page hash change', async () => {
+    vi.doMock('./services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(SIGNED_IN_USER) }));
+    vi.doMock('./services/api/notifications.js', () => ({
+      listNotifications: () => Promise.resolve(listPage([rejectedNotification()])),
+      markNotificationRead: vi.fn(), markAllNotificationsRead: vi.fn(),
+    }));
+    const { App } = await import('./main.jsx');
+    window.history.pushState({}, '', '/account');
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByText('Your review was not approved')).toBeTruthy());
+    const link = screen.getByText('View in My Reviews');
+    expect(link.getAttribute('href')).toBe('/account#my-reviews');
+
+    fireEvent.click(link);
+
+    await waitFor(() => expect(window.location.pathname).toBe('/account'));
+    await waitFor(() => expect(window.location.hash).toBe('#my-reviews'));
   });
 
   it('marks a single notification read and updates the unread count', async () => {
