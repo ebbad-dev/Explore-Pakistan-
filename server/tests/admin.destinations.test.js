@@ -7,6 +7,7 @@ import { User } from '../src/modules/users/user.model.js';
 import { Destination } from '../src/modules/destinations/destination.model.js';
 import { Trip } from '../src/modules/trips/trip.model.js';
 import { Favorite } from '../src/modules/favorites/favorite.model.js';
+import { Review } from '../src/modules/reviews/review.model.js';
 import { AuditLog } from '../src/modules/admin/auditLog.model.js';
 
 const app = createApp();
@@ -45,7 +46,7 @@ function destinationFixture(overrides = {}) {
 }
 
 describe('Admin destination management', () => {
-  beforeAll(async () => { await startTestDb(); await User.init(); await Destination.init(); }, 180_000);
+  beforeAll(async () => { await startTestDb(); await User.init(); await Destination.init(); await Review.init(); }, 180_000);
   afterAll(async () => { await stopTestDb(); });
   beforeEach(async () => { await clearTestDb(); });
 
@@ -173,5 +174,52 @@ describe('Admin destination management', () => {
     const agent = request.agent(app);
     await loginAsAdmin(agent);
     expect((await agent.post('/api/v1/admin/destinations').send(validDestinationPayload())).status).toBe(403);
+  });
+
+  describe('review reference protection (Phase 9B)', () => {
+    it('refuses to hard-delete a destination referenced by a review, and succeeds once the review is removed', async () => {
+      const dest = await destinationFixture();
+      const traveler = await User.create({ name: 'Reviewer', email: 'reviewer@example.com', passwordHash: 'x', role: 'traveler' });
+      const review = await Review.create({ userId: traveler._id, destinationId: dest._id, rating: 5 });
+
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      let csrf = await getCsrf(agent);
+      const blocked = await agent.delete(`/api/v1/admin/destinations/${dest._id}`).set('x-csrf-token', csrf);
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.message).toMatch(/review/i);
+      expect(await Destination.findById(dest._id)).not.toBeNull();
+
+      await Review.deleteOne({ _id: review._id });
+      csrf = await getCsrf(agent);
+      const allowed = await agent.delete(`/api/v1/admin/destinations/${dest._id}`).set('x-csrf-token', csrf);
+      expect(allowed.status).toBe(200);
+      expect(await Destination.findById(dest._id)).toBeNull();
+    });
+
+    it('still allows deletion when no trips, favourites, or reviews reference the destination', async () => {
+      const dest = await destinationFixture();
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      const res = await agent.delete(`/api/v1/admin/destinations/${dest._id}`).set('x-csrf-token', csrf);
+      expect(res.status).toBe(200);
+      expect(await Destination.findById(dest._id)).toBeNull();
+    });
+
+    it('existing trip and favourite protections still work alongside the new review check', async () => {
+      const dest = await destinationFixture();
+      const traveler = await User.create({ name: 'Owner Three', email: 'owner3@example.com', passwordHash: 'x', role: 'traveler' });
+      await Trip.create({
+        userId: traveler._id, title: 'Trip',
+        days: [{ id: 'day_1', stops: [{ id: 'stop_1', destinationSlug: dest.slug, destinationId: dest._id, destinationName: dest.name }] }],
+      });
+
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      const res = await agent.delete(`/api/v1/admin/destinations/${dest._id}`).set('x-csrf-token', csrf);
+      expect(res.status).toBe(409);
+    });
   });
 });

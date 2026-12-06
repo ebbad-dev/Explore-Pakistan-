@@ -1,6 +1,7 @@
 import { Destination } from './destination.model.js';
 import { Trip } from '../trips/trip.model.js';
 import { Favorite } from '../favorites/favorite.model.js';
+import { Review } from '../reviews/review.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { recordAuditLog } from '../admin/auditLog.service.js';
@@ -120,22 +121,29 @@ export const updateDestination = asyncHandler(async (req, res) => {
   ok(res, destination.toObject(), 'Destination updated.');
 });
 
-// A destination may be referenced by a trip's stop snapshot or a user's
-// favourite — deleting it out from under either would orphan real user
-// data (a dangling destinationId, or a trip stop whose destination can no
-// longer be resolved for new edits). Per the brief: prefer unpublishing
-// where a record is referenced; only allow a hard delete when nothing
-// actually depends on it.
+// A destination may be referenced by a trip's stop snapshot, a user's
+// favourite, or (Phase 9B) a review — deleting it out from under any of
+// these would orphan real user data (a dangling destinationId, or a trip
+// stop whose destination can no longer be resolved for new edits). Per the
+// brief: prefer unpublishing where a record is referenced; only allow a
+// hard delete when nothing actually depends on it. Reviews are never
+// cascade-deleted to make room for a destination delete — the destination
+// is protected instead, same as every other reference type here.
 export const deleteDestination = asyncHandler(async (req, res) => {
   const destination = await Destination.findById(req.params.id);
   if (!destination) throw new ApiError(404, 'Destination not found.');
 
-  const [tripRefCount, favoriteRefCount] = await Promise.all([
+  const [tripRefCount, favoriteRefCount, reviewRefCount] = await Promise.all([
     Trip.countDocuments({ 'days.stops.destinationId': destination._id }),
     Favorite.countDocuments({ destinationId: destination._id }),
+    Review.countDocuments({ destinationId: destination._id }),
   ]);
-  if (tripRefCount > 0 || favoriteRefCount > 0) {
-    throw new ApiError(409, 'This destination is referenced by existing trips or favourites — unpublish it instead of deleting it.', [{ tripRefCount, favoriteRefCount }]);
+  if (tripRefCount > 0 || favoriteRefCount > 0 || reviewRefCount > 0) {
+    throw new ApiError(
+      409,
+      'This destination is referenced by existing trips, favourites, or reviews — unpublish it instead of deleting it.',
+      [{ tripRefCount, favoriteRefCount, reviewRefCount }],
+    );
   }
 
   await Destination.deleteOne({ _id: destination._id });
