@@ -168,7 +168,7 @@ async function main() {
     console.error('[seed] MONGODB_URI is not set. Aborting — refusing to seed without a target database.');
     process.exit(1);
   }
-  await mongoose.connect(env.mongoUri);
+  await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 5000 });
   console.log(`[seed] connected to ${env.mongoUri}`);
 
   const { destReport, pkgReport, problems, sourceCounts } = await runSeed();

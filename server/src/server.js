@@ -8,7 +8,11 @@ async function connectDb() {
     return;
   }
   try {
-    await mongoose.connect(env.mongoUri);
+    // Without this, a dropped connection makes every in-flight query hang for
+    // the driver's 30s default server-selection timeout before failing — found
+    // during Docker/API verification by killing the DB mid-request and timing
+    // the response. 5s keeps failures fast without flapping on brief hiccups.
+    await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 5000 });
     console.log('[server] MongoDB connected');
   } catch (err) {
     console.error('[server] MongoDB connection failed:', err.message);
