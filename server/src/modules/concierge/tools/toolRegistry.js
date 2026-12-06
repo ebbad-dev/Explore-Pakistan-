@@ -191,9 +191,32 @@ export function isRegisteredTool(name) {
 // consume an unbounded share of the request's token budget.
 const MAX_RESULT_JSON_CHARS = 4000;
 
+// An oversized result from search_destinations/search_packages (the only
+// handlers that return a `{items: [...]}` list — see TOOL_HANDLERS above)
+// is shrunk by dropping trailing items, never by discarding the whole
+// result. This matters because the items that remain keep every field
+// the model needs to answer correctly (slug, publication-derived identity,
+// price basis/qualifier, etc. — see destinationTools.js/packageTools.js's
+// own field allowlists) — losing a few results to a shorter list is safe;
+// silently losing e.g. a package's price qualifier is not (brief §5's
+// explicit "never remove important information" list). A non-list result
+// (get_*_details, calculate_trip_budget, build_itinerary) has no array to
+// shrink, so it falls back to the generic truncated marker — in practice
+// those are already small, fixed-shape objects, never observed to hit
+// this limit.
 function boundResultJson(value) {
   const json = JSON.stringify(value);
   if (json.length <= MAX_RESULT_JSON_CHARS) return json;
+
+  if (Array.isArray(value?.items) && value.items.length > 1) {
+    const items = [...value.items];
+    while (items.length > 1) {
+      items.pop();
+      const candidate = JSON.stringify({ ...value, items, truncated: true });
+      if (candidate.length <= MAX_RESULT_JSON_CHARS) return candidate;
+    }
+  }
+
   return JSON.stringify({ truncated: true, note: 'Result was too large and has been truncated.' });
 }
 

@@ -9,7 +9,7 @@
 // preserving the Phase 10B text-only behavior for a call made without
 // `tools`):
 //
-//   generateReply({ messages, instructions, tools? }) -> Promise<{
+//   generateReply({ messages, instructions, tools?, signal? }) -> Promise<{
 //     text: string | null,                 // null when the model made tool calls instead of finishing
 //     toolCalls: Array<{ id, name, argumentsJson }> | null,
 //     assistantMessage: object,             // the raw provider-shaped assistant message, to echo back verbatim in the next call when continuing a tool-calling turn — internal to the provider/service layer only, never returned to a controller or the frontend
@@ -33,7 +33,7 @@
 // one in server logs without ever leaking a raw provider error string.
 export const CONCIERGE_ERROR_CATEGORIES = [
   'unconfigured', 'auth', 'quota', 'rate_limited', 'timeout',
-  'unavailable', 'network', 'empty_response', 'invalid_response', 'unknown',
+  'unavailable', 'network', 'empty_response', 'invalid_response', 'aborted', 'unknown',
 ];
 
 export class ConciergeProviderError extends Error {

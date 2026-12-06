@@ -102,6 +102,31 @@ describe('Concierge tool registry', () => {
     expect(outcome.resultJson.length).toBeLessThanOrEqual(4100);
   });
 
+  // Phase 10G: a list result is shrunk by dropping trailing items, never
+  // by discarding the whole thing — the items that remain keep every
+  // field the model needs (brief §5's "never remove important
+  // information" list: identity, publication-derived fields, etc.).
+  it('shrinks an oversized list result by dropping trailing items, keeping real fields on the ones that remain', async () => {
+    for (let i = 0; i < 10; i += 1) {
+      await destinationFixture({
+        slug: `dest-${i}`, name: `Destination Number ${i}`,
+        tagline: 'x'.repeat(1000),
+        highlights: ['a'.repeat(500), 'b'.repeat(500), 'c'.repeat(500)],
+      });
+    }
+    const outcome = await executeTool('search_destinations', JSON.stringify({ limit: 10 }));
+    expect(outcome.ok).toBe(true);
+    const parsed = JSON.parse(outcome.resultJson);
+    expect(parsed.truncated).toBe(true);
+    expect(Array.isArray(parsed.items)).toBe(true);
+    expect(parsed.items.length).toBeGreaterThan(0);
+    expect(parsed.items.length).toBeLessThan(10);
+    // The surviving items are real, complete results — not a generic
+    // placeholder with the actual data stripped out.
+    expect(parsed.items[0].slug).toMatch(/^dest-\d$/);
+    expect(parsed.items[0].tagline.length).toBe(1000);
+  });
+
   it('never fabricates a successful result when the handler throws', async () => {
     // An invalid ObjectId-shaped slug would be rejected by the schema
     // before this point; this test instead confirms the catch-all path by

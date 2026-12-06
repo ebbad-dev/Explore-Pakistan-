@@ -4,7 +4,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // and never require a real GROQ_API_KEY. vi.hoisted() because the mock
 // factory below needs these values, and vi.mock calls are hoisted above
 // ordinary top-level statements.
-const { mockCreate, MockGroq, AuthenticationError, PermissionDeniedError, RateLimitError, APIConnectionError, APIConnectionTimeoutError, InternalServerError } = vi.hoisted(() => {
+const {
+  mockCreate, MockGroq, AuthenticationError, PermissionDeniedError, RateLimitError,
+  APIConnectionError, APIConnectionTimeoutError, InternalServerError, APIUserAbortError,
+} = vi.hoisted(() => {
   class GroqTestError extends Error {
     constructor(message, status) { super(message); this.status = status; }
   }
@@ -14,18 +17,22 @@ const { mockCreate, MockGroq, AuthenticationError, PermissionDeniedError, RateLi
   class APIConnectionError extends GroqTestError {}
   class APIConnectionTimeoutError extends APIConnectionError {}
   class InternalServerError extends GroqTestError {}
+  class APIUserAbortError extends GroqTestError {}
   const mockCreate = vi.fn();
   // A regular function, not an arrow — `new MockGroq()` requires something
   // callable as a constructor, and arrow functions can never be `new`-ed.
   const MockGroq = vi.fn().mockImplementation(function MockGroqClient() {
     return { chat: { completions: { create: mockCreate } } };
   });
-  return { mockCreate, MockGroq, AuthenticationError, PermissionDeniedError, RateLimitError, APIConnectionError, APIConnectionTimeoutError, InternalServerError };
+  return {
+    mockCreate, MockGroq, AuthenticationError, PermissionDeniedError, RateLimitError,
+    APIConnectionError, APIConnectionTimeoutError, InternalServerError, APIUserAbortError,
+  };
 });
 
 vi.mock('groq-sdk', () => ({
   default: MockGroq,
-  AuthenticationError, PermissionDeniedError, RateLimitError, APIConnectionError, APIConnectionTimeoutError, InternalServerError,
+  AuthenticationError, PermissionDeniedError, RateLimitError, APIConnectionError, APIConnectionTimeoutError, InternalServerError, APIUserAbortError,
 }));
 
 const { createGroqProvider } = await import('../src/services/ai/groqProvider.js');

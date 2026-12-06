@@ -284,5 +284,50 @@ describe('POST /api/v1/concierge/chat', () => {
         expect(res.status).toBe(200);
       }
     });
+
+    // Phase 10G: the real limiter's keyGenerator is
+    // `(req) => req.session?.userId ? 'user:'+userId : req.ip` — built in
+    // isolation here (same reasoning as above) to prove the two tiers are
+    // actually independent: a signed-in identity gets its own bucket
+    // regardless of which IP it connects from, and different IPs never
+    // share a guest bucket with a signed-in account.
+    it('gives a signed-in session identity its own bucket, independent of IP (per-account limiting)', async () => {
+      const isolated = express();
+      isolated.use((req, res, next) => { req.session = { userId: req.headers['x-test-user-id'] || undefined }; next(); });
+      isolated.use(rateLimit({
+        windowMs: 60 * 60 * 1000,
+        limit: 2,
+        standardHeaders: true,
+        legacyHeaders: false,
+        keyGenerator: (req) => (req.session?.userId ? `user:${req.session.userId}` : req.ip),
+        message: { success: false, message: 'Too many assistant requests. Try again later.', errors: [] },
+      }));
+      isolated.post('/test', (req, res) => res.json({ success: true }));
+
+      // Same account id, exhausts its own 2-request bucket.
+      expect((await request(isolated).post('/test').set('x-test-user-id', 'account-1')).status).toBe(200);
+      expect((await request(isolated).post('/test').set('x-test-user-id', 'account-1')).status).toBe(200);
+      expect((await request(isolated).post('/test').set('x-test-user-id', 'account-1')).status).toBe(429);
+
+      // A different account id (same test client/IP) is a separate bucket.
+      expect((await request(isolated).post('/test').set('x-test-user-id', 'account-2')).status).toBe(200);
+    });
+
+    it('falls back to the IP-based key for a guest (no session userId)', async () => {
+      const isolated = express();
+      isolated.use((req, res, next) => { req.session = {}; next(); });
+      isolated.use(rateLimit({
+        windowMs: 60 * 60 * 1000,
+        limit: 1,
+        standardHeaders: true,
+        legacyHeaders: false,
+        keyGenerator: (req) => (req.session?.userId ? `user:${req.session.userId}` : req.ip),
+        message: { success: false, message: 'Too many assistant requests. Try again later.', errors: [] },
+      }));
+      isolated.post('/test', (req, res) => res.json({ success: true }));
+
+      expect((await request(isolated).post('/test')).status).toBe(200);
+      expect((await request(isolated).post('/test')).status).toBe(429);
+    });
   });
 });

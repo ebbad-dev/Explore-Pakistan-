@@ -1,4 +1,6 @@
 import { getAiProvider } from '../../services/ai/index.js';
+import { reserveProviderCallSlot } from '../../services/ai/providerBudget.js';
+import { ConciergeProviderError } from '../../services/ai/aiProvider.js';
 import { TOOL_DEFINITIONS, executeTool } from './tools/toolRegistry.js';
 import { buildConversationMessages } from './contextManager.js';
 
@@ -52,7 +54,38 @@ const FALLBACK_TEXT = "I wasn't able to finish gathering that information. Could
 // every tool result within this one request, are conversational context
 // only, never persisted and never treated as more authoritative than what
 // a tool actually just returned this turn.
-export async function generateConciergeReply({ message, history }) {
+// Phase 10G: reserves a slot against the global, in-process Groq
+// throughput budget (providerBudget.js) before every single provider
+// call — not just once per user turn, since one turn can make up to
+// MAX_PROVIDER_CALLS of these. Throws the same ConciergeProviderError the
+// controller already maps to one safe message; never makes the call if
+// the slot is refused.
+async function callProvider(provider, args) {
+  const budget = reserveProviderCallSlot();
+  if (!budget.allowed) {
+    const message = budget.category === 'quota'
+      ? 'The travel assistant has reached its usage limit for today.'
+      : 'The travel assistant is busy right now.';
+    throw new ConciergeProviderError(message, { status: 503, category: budget.category });
+  }
+  return provider.generateReply(args);
+}
+
+// Stateless from the backend's perspective (brief §10/§16 — unchanged from
+// Phase 10B) — `history` is request-scoped context the client supplied,
+// never read from or written to a database. Previous assistant turns, and
+// every tool result within this one request, are conversational context
+// only, never persisted and never treated as more authoritative than what
+// a tool actually just returned this turn.
+//
+// `signal` (Phase 10G) is optional and comes from the controller, which
+// ties it to the client's actual connection — when the client disconnects
+// mid-turn, it is passed straight through to the Groq SDK call in
+// progress (genuinely aborting that HTTP request, not just abandoning the
+// Promise — see groqProvider.js) and checked between loop iterations so a
+// disconnected client's turn never spends further provider calls or tool
+// executions whose result nothing will ever read.
+export async function generateConciergeReply({ message, history, signal }) {
   const provider = getAiProvider();
   // Bounded active-conversation context only (Phase 10D) — normalizes
   // order, drops a duplicated current message, and trims the oldest
@@ -87,17 +120,23 @@ export async function generateConciergeReply({ message, history }) {
     }
   };
 
-  let current = await provider.generateReply({ messages, instructions: SYSTEM_INSTRUCTIONS, tools: TOOL_DEFINITIONS });
+  let current = await callProvider(provider, { messages, instructions: SYSTEM_INSTRUCTIONS, tools: TOOL_DEFINITIONS, signal });
   providerCalls += 1;
   usage = current.usage;
 
   while (current.toolCalls?.length) {
-    if (providerCalls >= MAX_PROVIDER_CALLS || toolExecutions >= MAX_TOOL_EXECUTIONS) {
-      // Hard limit reached with tool calls still outstanding — stop
-      // spending requests/tool executions rather than looping further
-      // (brief §13's explicit "do not continue spending free-tier
-      // requests"). A clear, honest fallback, never a fabricated answer.
-      return { text: FALLBACK_TEXT, itinerary: lastItinerary, usage };
+    if (
+      providerCalls >= MAX_PROVIDER_CALLS || toolExecutions >= MAX_TOOL_EXECUTIONS
+      || signal?.aborted
+    ) {
+      // Hard limit reached with tool calls still outstanding, or the
+      // client has already disconnected — stop spending requests/tool
+      // executions rather than looping further (brief §13's explicit "do
+      // not continue spending free-tier requests"). A clear, honest
+      // fallback, never a fabricated answer; the caller discards this
+      // result entirely when the client has disconnected (see
+      // concierge.controller.js).
+      return { text: FALLBACK_TEXT, itinerary: lastItinerary, usage, providerCalls, toolExecutions };
     }
 
     // Tool calls within one turn are executed sequentially — simplest and
@@ -106,7 +145,7 @@ export async function generateConciergeReply({ message, history }) {
     // parallel execution to behave correctly.
     const toolResultMessages = [];
     for (const call of current.toolCalls) {
-      if (toolExecutions >= MAX_TOOL_EXECUTIONS) break;
+      if (toolExecutions >= MAX_TOOL_EXECUTIONS || signal?.aborted) break;
       toolExecutions += 1;
       const outcome = await executeTool(call.name, call.argumentsJson);
       captureItinerary(call, outcome);
@@ -115,17 +154,21 @@ export async function generateConciergeReply({ message, history }) {
 
     messages.push(current.assistantMessage, ...toolResultMessages);
 
-    if (toolExecutions >= MAX_TOOL_EXECUTIONS && toolResultMessages.length < current.toolCalls.length) {
+    if (
+      signal?.aborted
+      || (toolExecutions >= MAX_TOOL_EXECUTIONS && toolResultMessages.length < current.toolCalls.length)
+    ) {
       // Some requested tool calls had to be skipped this turn because the
-      // execution limit was hit mid-batch — the model still gets the ones
-      // that did run, but we don't call it again to ask for more.
-      return { text: FALLBACK_TEXT, itinerary: lastItinerary, usage };
+      // execution limit was hit mid-batch, or the client disconnected —
+      // the model still gets the ones that did run, but we don't call it
+      // again to ask for more.
+      return { text: FALLBACK_TEXT, itinerary: lastItinerary, usage, providerCalls, toolExecutions };
     }
 
-    current = await provider.generateReply({ messages, instructions: SYSTEM_INSTRUCTIONS, tools: TOOL_DEFINITIONS });
+    current = await callProvider(provider, { messages, instructions: SYSTEM_INSTRUCTIONS, tools: TOOL_DEFINITIONS, signal });
     providerCalls += 1;
     usage = current.usage;
   }
 
-  return { text: current.text, itinerary: lastItinerary, usage };
+  return { text: current.text, itinerary: lastItinerary, usage, providerCalls, toolExecutions };
 }

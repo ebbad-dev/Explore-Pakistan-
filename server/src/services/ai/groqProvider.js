@@ -27,8 +27,8 @@ export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }
     // the caller, so there is exactly one place that ever decides what the
     // model's system instructions are (brief §9/§14: never built from or
     // overridable by user/tool content).
-    async generateReply({ messages, instructions, tools }) {
-      const { AuthenticationError, PermissionDeniedError, RateLimitError, APIConnectionTimeoutError, APIConnectionError, InternalServerError } = await import('groq-sdk');
+    async generateReply({ messages, instructions, tools, signal }) {
+      const { AuthenticationError, PermissionDeniedError, RateLimitError, APIConnectionTimeoutError, APIConnectionError, InternalServerError, APIUserAbortError } = await import('groq-sdk');
       const groq = await getClient();
 
       const fullMessages = [{ role: 'system', content: instructions }, ...messages];
@@ -39,13 +39,17 @@ export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }
         // side — never a client-controlled value (brief §11's "bounded
         // output-token allowance"). `tools` is omitted entirely (not sent
         // as an empty array) when there are none, matching the SDK's own
-        // "no tools present -> none" default behavior.
+        // "no tools present -> none" default behavior. `signal` (Phase
+        // 10G), when the caller's client has disconnected, genuinely
+        // aborts this in-flight HTTP request to Groq via the SDK's own
+        // request-options support — this is real cancellation, not just
+        // abandoning the Promise, so it is honest to call it that.
         response = await groq.chat.completions.create({
           model,
           messages: fullMessages,
           max_completion_tokens: maxOutputTokens,
           ...(tools?.length ? { tools } : {}),
-        });
+        }, { signal });
       } catch (err) {
         // Checked by HTTP status first, not only by SDK class — Groq's
         // exported error hierarchy has no dedicated "insufficient quota"
@@ -53,6 +57,9 @@ export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }
         // same thing and must be categorized, not fall through to
         // 'unknown'.
         const status = err?.status;
+        if (err instanceof APIUserAbortError || signal?.aborted) {
+          throw new ConciergeProviderError('The request was cancelled.', { status: 499, category: 'aborted', cause: err });
+        }
         if (status === 402) {
           throw new ConciergeProviderError('The travel assistant is temporarily unavailable.', { status: 503, category: 'quota', cause: err });
         }
