@@ -125,7 +125,7 @@ describe('Concierge follow-up / multi-turn scenarios (Phase 10D)', () => {
     expect(second.status).toBe(200);
     const toolResult = provider2._calls[1].messages.find((m) => m.role === 'tool');
     const parsed = JSON.parse(toolResult.content);
-    expect(parsed.days).toHaveLength(4);
+    expect(parsed.itinerary.days).toHaveLength(4);
   });
 
   it('Scenario C — traveler count: a later message updates the count used in the budget tool', async () => {
@@ -196,7 +196,7 @@ describe('Concierge follow-up / multi-turn scenarios (Phase 10D)', () => {
 
     expect(second.status).toBe(200);
     const toolResult = JSON.parse(provider2._calls[1].messages.find((m) => m.role === 'tool').content);
-    const slugsUsed = toolResult.days.map((d) => d.destinationSlug);
+    const slugsUsed = toolResult.itinerary.days.flatMap((d) => d.stops.map((s) => s.destinationSlug));
     expect(new Set(slugsUsed)).toEqual(new Set(['hunza-valley', 'skardu']));
   });
 

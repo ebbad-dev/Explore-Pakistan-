@@ -5,13 +5,17 @@ import { z } from 'zod';
 // this is a migration, not a redesign, so the validation follows what the
 // UI already produces rather than inventing a new contract.
 
-const stopInputSchema = z.object({
+// Exported (only) so the concierge module's itinerary schema can be
+// tested for compatibility against the planner's own real input shape
+// (see tests/concierge.itinerarySchema.test.js) — not used anywhere
+// outside this file otherwise.
+export const stopInputSchema = z.object({
   id: z.string().min(1).max(100),
   destinationSlug: z.string().min(1).max(200),
   note: z.string().max(160).optional().default(''),
 }).strict();
 
-const dayInputSchema = z.object({
+export const dayInputSchema = z.object({
   id: z.string().min(1).max(100),
   notes: z.string().max(2000).optional().default(''),
   stops: z.array(stopInputSchema).max(20).optional().default([]),

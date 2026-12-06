@@ -65,6 +65,27 @@ export async function generateConciergeReply({ message, history }) {
   let providerCalls = 0;
   let toolExecutions = 0;
   let usage = null;
+  // The last successfully validated build_itinerary result across this
+  // whole turn — if the model calls build_itinerary more than once (e.g.
+  // refining after an earlier attempt), the later call always overwrites
+  // this, so the most-refined version wins (brief §10's "prefer the
+  // last/most-refined one"). This is a backend-validated tool result the
+  // model's own prose can never substitute for — it is attached to the
+  // response additively and is never parsed out of `text`.
+  let lastItinerary = null;
+
+  const captureItinerary = (call, outcome) => {
+    if (call.name !== 'build_itinerary' || !outcome.ok) return;
+    try {
+      const parsed = JSON.parse(outcome.resultJson);
+      if (parsed?.built && parsed.itinerary) {
+        lastItinerary = parsed.itinerary;
+      }
+    } catch {
+      // Malformed JSON from our own tool would be a bug elsewhere, not a
+      // reason to crash this request — simply don't capture an itinerary.
+    }
+  };
 
   let current = await provider.generateReply({ messages, instructions: SYSTEM_INSTRUCTIONS, tools: TOOL_DEFINITIONS });
   providerCalls += 1;
@@ -76,7 +97,7 @@ export async function generateConciergeReply({ message, history }) {
       // spending requests/tool executions rather than looping further
       // (brief §13's explicit "do not continue spending free-tier
       // requests"). A clear, honest fallback, never a fabricated answer.
-      return { text: FALLBACK_TEXT, usage };
+      return { text: FALLBACK_TEXT, itinerary: lastItinerary, usage };
     }
 
     // Tool calls within one turn are executed sequentially — simplest and
@@ -88,6 +109,7 @@ export async function generateConciergeReply({ message, history }) {
       if (toolExecutions >= MAX_TOOL_EXECUTIONS) break;
       toolExecutions += 1;
       const outcome = await executeTool(call.name, call.argumentsJson);
+      captureItinerary(call, outcome);
       toolResultMessages.push({ role: 'tool', tool_call_id: call.id, content: outcome.resultJson });
     }
 
@@ -97,7 +119,7 @@ export async function generateConciergeReply({ message, history }) {
       // Some requested tool calls had to be skipped this turn because the
       // execution limit was hit mid-batch — the model still gets the ones
       // that did run, but we don't call it again to ask for more.
-      return { text: FALLBACK_TEXT, usage };
+      return { text: FALLBACK_TEXT, itinerary: lastItinerary, usage };
     }
 
     current = await provider.generateReply({ messages, instructions: SYSTEM_INSTRUCTIONS, tools: TOOL_DEFINITIONS });
@@ -105,5 +127,5 @@ export async function generateConciergeReply({ message, history }) {
     usage = current.usage;
   }
 
-  return { text: current.text, usage };
+  return { text: current.text, itinerary: lastItinerary, usage };
 }

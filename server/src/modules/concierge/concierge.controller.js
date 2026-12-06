@@ -32,5 +32,14 @@ export const chat = asyncHandler(async (req, res) => {
     requestId: req.id, durationMs: Date.now() - startedAt, usage: result.usage,
   });
 
-  ok(res, { reply: result.text });
+  // Additive only (brief §9) — `reply` keeps its exact prior meaning and
+  // shape; `itinerary` is included only when a build_itinerary tool call
+  // this turn actually produced a backend-validated result, and is never
+  // derived from or substituted for the model's own prose.
+  const payload = { reply: result.text };
+  if (result.itinerary) {
+    payload.itinerary = result.itinerary;
+  }
+
+  ok(res, payload);
 });

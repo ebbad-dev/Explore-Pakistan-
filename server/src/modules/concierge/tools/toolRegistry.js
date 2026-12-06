@@ -50,6 +50,11 @@ const TOOL_SCHEMAS = {
   build_itinerary: z.object({
     destinationSlugs: z.array(slugSchema()).min(1).max(5),
     days: z.coerce.number().int().min(1).max(21),
+    origin: z.string().trim().max(100).optional(),
+    travelerCount: z.coerce.number().int().min(1).max(50).optional(),
+    budgetAmount: z.coerce.number().min(0).max(10_000_000).optional(),
+    interests: z.array(z.string().trim().max(50)).max(10).optional(),
+    excludeActivities: z.array(z.string().trim().max(50)).max(10).optional(),
   }).strict(),
 };
 
@@ -158,12 +163,17 @@ export const TOOL_DEFINITIONS = [
     type: 'function',
     function: {
       name: 'build_itinerary',
-      description: 'Build a proposed, unsaved day-by-day itinerary outline across 1-5 real, published destination slugs (use search_destinations/get_destination_details first to find valid slugs). This never saves a trip.',
+      description: 'Build a proposed, unsaved, structured day-by-day itinerary across 1-5 real, published destination slugs (use search_destinations/get_destination_details first to find valid slugs). Returns a validated itinerary object attached separately to the response — never save a trip, and never invent your own itinerary JSON in your reply.',
       parameters: {
         type: 'object',
         properties: {
           destinationSlugs: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5 },
           days: { type: 'integer', minimum: 1, maximum: 21 },
+          origin: { type: 'string', description: 'The traveler\'s stated starting city, if known, e.g. "Islamabad". Only a small set of major cities have verified coordinates; others are noted as unverified.' },
+          travelerCount: { type: 'integer', minimum: 1, maximum: 50, description: 'Number of travelers, if stated (default 2).' },
+          budgetAmount: { type: 'number', minimum: 0, description: 'The traveler\'s stated target budget in PKR, if mentioned. Carried through as an unverified figure, not a calculated total.' },
+          interests: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'Stated activity/interest preferences, used best-effort to prioritize matching highlights.' },
+          excludeActivities: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'Activities or highlight terms the traveler wants to avoid.' },
         },
         required: ['destinationSlugs', 'days'],
         additionalProperties: false,
