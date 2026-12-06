@@ -695,3 +695,49 @@ such everywhere it appears.
   survives, drives the retry button, and confirms the retry resends only the
   still-local trip (duplicate prevention intact). Full regression: 154/154 frontend
   tests (153 + 1 new), production build verified. No backend changes.
+- **Milestone J — Security, regression testing and documentation** (this entry): final
+  pass across the whole phase.
+  - **Security test coverage**, cross-checked against the brief's §14 list: anonymous
+    rejection (`401`) and traveler rejection (`403`) are tested on every admin route
+    across `admin.destinations.test.js`, `admin.packages.test.js`, `stories.api.test.js`,
+    `admin.users.test.js`, `admin.images.test.js`; a role/protected-field injection
+    attempt is rejected by `.strict()` Zod schemas on every create/update endpoint
+    (explicitly tested for destinations, packages, stories and — the one with real
+    stakes — `updateUserStatusSchema`, which has no `role` field to inject in the first
+    place); self-suspension and cross-admin-suspension are explicitly blocked and
+    tested; a suspended account's very next authenticated request is confirmed
+    rejected; no test or controller ever returns `passwordHash`/token fields;
+    CSRF-required tests exist for every mutating admin route; image upload rejects a
+    non-image file by content, not just extension, and image deletion is blocked while
+    referenced.
+  - **Full regression**: 242/242 server tests, 154/154 frontend tests, production
+    build (`npx vite build`) succeeds. The intermittent `vitest` worker-pool crash
+    noted throughout this phase's milestones (`threads` pool occasionally fails to
+    inject globals into a test file, or a forked worker exits with a Windows-specific
+    code on an unrelated file) was reproduced and confirmed, every time, to be an
+    environment/worker-pool issue rather than a code regression — clearing
+    `node_modules/.vite` and/or re-running resolves it, and the affected file always
+    passes cleanly on its own immediately afterward.
+  - **Documentation**: created `docs/PHASE_7_AUDIT.md` (milestone A), `docs/
+    ADMIN_DASHBOARD.md` (this entry — admin-area overview, access model, business
+    rules the UI preserves), `docs/DEPLOYMENT.md` (this entry — new, consolidates every
+    environment variable across all phases, intended hosting shape, migration/backup
+    guidance, explicitly states no deployment has occurred); updated `docs/
+    DATABASE_SCHEMA.md` (this entry — added `stories` and `auditlogs` collections),
+    `docs/API_DOCUMENTATION.md` (this entry — added `/stories` and the full `/admin`
+    endpoint table), `docs/SECURITY.md` (milestone H — added the "Admin dashboard and
+    content management" section), and this file throughout every milestone.
+  - Existing public site, existing tests, and the Phase 6 trip/favourite flows were not
+    touched by anything in this phase except the §17 maintenance fix recorded
+    separately above, in its own commit, per the brief's explicit instruction.
+
+### Phase 7 completion summary
+
+All ten Phase 7 commits (`94472c2` milestone A through `f2c25ee` milestone I, plus this
+entry's documentation-only commit for milestone J) plus the separately-committed Phase
+6.1 maintenance fix (`d36fb86`) are local, independently reviewable commits — no commit
+in this phase was squashed or amended. No deployment or push to a remote has been
+performed at any point in this phase. No production or development data was deleted;
+every destructive-looking operation (destination/package hard delete, image delete) is
+reference-counted and refused when anything still depends on the record. Phase 8 has
+not been started, per the brief's explicit instruction.

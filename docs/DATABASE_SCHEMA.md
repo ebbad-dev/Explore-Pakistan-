@@ -111,3 +111,52 @@ so the uniqueness constraint only applies to imported trips — an ordinary trip
 **Indexes**: `{userId: 1, destinationId: 1}` unique (the core duplicate-prevention
 constraint — a user can only favourite a given destination once, enforced at the database
 level, not just in application code); `{userId: 1, createdAt: -1}` (list ordering).
+
+## `stories` (`server/src/modules/stories/story.model.js`) — Phase 7
+
+Migrated from `src/data/stories.js` (nine existing editorial stories) via the idempotent
+`server/src/scripts/migrateStories.js`. Confirmed by the Phase 7 audit to be purely
+editorial content — no author/journal concept exists in the source data, so `authorName`
+is a fixed publication byline, not a `User` reference.
+
+| Field | Type | Notes |
+|---|---|---|
+| `slug` | String, unique, required | |
+| `title` | String, required, max 160 | |
+| `category` | String enum (`STORY_CATEGORY_IDS`, 8 values), required | Mirrors `src/data/stories.js`'s `STORY_CATEGORIES`. |
+| `destinationSlugs` | [String], default `[]` | |
+| `dek` | String, max 400, default `''` | Standfirst/summary. |
+| `sections` | [{ `heading`: String required max 160, `body`: String required max 4000 }], max 40 | The story's body has always been a sequence of labelled sections, not one free-text blob — the migrated shape mirrors that exactly. |
+| `pullQuote` | String, max 400, default `''` | |
+| `coverImage` | `{ url: String or null, alt: String }` | The source data never had a stored cover image — one was always derived at render time from a related destination's photos (`storyImage()` in `src/main.jsx`). The migration script resolves and persists a real one once, here. |
+| `authorName` | String, default `'Explore Pakistan Editorial'`, max 120 | |
+| `featured` | Boolean, default `false` | |
+| `isPublished` | Boolean, default `true` | |
+| `publishedAt` | Date, default `null` | Set the first time a story becomes published, not re-set on every edit. |
+
+**Indexes**: `category`; `{isPublished, featured}`; a text index on `title`/`dek`.
+
+## `auditlogs` (`server/src/modules/admin/auditLog.model.js`) — Phase 7
+
+Records administrative mutations only when they succeed (`recordAuditLog()`, called
+from every admin create/update/delete/publish/status-change controller). Writing an
+entry never fails the real request it's logging — a logging failure is caught and only
+`console.error`'d. Not editable through any admin CRUD endpoint; there is no update or
+delete route for this collection.
+
+| Field | Type | Notes |
+|---|---|---|
+| `actorUserId` | ObjectId ref `User`, required | The administrator who performed the action. |
+| `action` | String, required | e.g. `destination.publish`, `package.price-change`, `user.suspend`, `image.upload` — distinct values for semantically different mutations, not just the resource's generic CRUD verb. |
+| `resourceType` | String, required | `Destination`, `Package`, `Story`, `User`, `Image`. |
+| `resourceId` | ObjectId, optional | `null` for resources without a persisted id of their own (e.g. an uploaded image, which is identified by its Cloudinary `providerPublicId` instead). |
+| `summary` | String, required | Human-readable, e.g. `Suspended account "traveler@example.com".` |
+| `metadata` | Mixed, default `{}` | Sanitized via a `FORBIDDEN_METADATA_KEYS` denylist before being written — strips anything that looks like a password/token/session field, as defense-in-depth on top of the fact that no caller passes those in to begin with. |
+| `createdAt` | Date | `timestamps: { createdAt: true, updatedAt: false }` — an audit entry is never updated. |
+
+**Indexes**: `createdAt` (recent-first listing); `{resourceType, createdAt}`;
+`{actorUserId, createdAt}`.
+
+This is ordinary database-level logging, not a tamper-proof or append-only store — no
+claim of cryptographic immutability is made, since the database and infrastructure do
+not actually enforce one.

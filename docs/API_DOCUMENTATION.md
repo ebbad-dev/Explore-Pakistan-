@@ -193,6 +193,37 @@ exactly one account.
 | POST | `/favorites/:destinationSlug` | required | `404` if the slug doesn't resolve to a published destination. Idempotent — favouriting an already-favourited destination (including a race between two concurrent requests) returns the existing favourite instead of erroring. |
 | DELETE | `/favorites/:destinationSlug` | required | Idempotent — removing a favourite that doesn't exist is a no-op, always `200`. |
 
+## Stories (`/stories`)
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/stories` | none | Query: `category` (enum), `q` (text search), `featured` (`true`/`false`), `page` (default 1), `limit` (default 20, max 50). Only `isPublished: true` stories. |
+| GET | `/stories/:slug` | none | `404` if not found or not published. |
+
+## Admin (`/admin`) — Phase 7
+
+Every route below requires `authenticate` **and** `authorize('admin')`: an
+unauthenticated request gets `401`, an authenticated non-admin gets `403`. Every
+mutating route additionally requires CSRF. Frontend route protection is UX only —
+these checks are the real, independent security boundary.
+
+| Method | Path | CSRF | Notes |
+|---|---|---|---|
+| GET | `/admin/dashboard` | — | Real aggregate counts: `users` (`total`/`active`/`suspended`), `destinations`/`packages`/`stories` (`total`/`published`/`unpublished`), `recentActivity` (last 10 audit-log entries). Nothing hardcoded; no booking statistics (no booking collection exists yet). |
+| GET | `/admin/destinations` | — | Query: `region`, `q`, `featured`, `isPublished`, `sort` (`name`\|`featured`\|`updatedAt`), `page`, `limit`. Every destination regardless of publication status. |
+| GET | `/admin/destinations/:id` | — | By ObjectId, not slug. `400` malformed id, `404` not found. |
+| POST | `/admin/destinations` | required | Full destination schema (see `docs/DATABASE_SCHEMA.md`). Duplicate slug → `400`, not `500`. |
+| PATCH | `/admin/destinations/:id` | required | Partial update, explicit allowlist. Changing `isPublished` logs a distinct `destination.publish`/`destination.unpublish` audit action instead of the generic `destination.update`. |
+| DELETE | `/admin/destinations/:id` | required | Hard delete. Refused with `409` if any `Trip` stop or `Favorite` still references it — unpublish instead. |
+| GET/POST/PATCH/DELETE | `/admin/packages[/:id]` | required for mutations | Same shape as destinations. Operator `sourceUrl` must be `https://`. `bookingMode` cannot be set through this endpoint at all — the field isn't in the admin allowlist or Zod schema, so it stays permanently `'inquiry-only'`. A `priceAmount` change logs `package.price-change` instead of `package.update`. Delete refused `409` if any `Trip` still references the package's slug. |
+| GET/POST/PATCH/DELETE | `/admin/stories[/:id]` | required for mutations | Full story schema (see `docs/DATABASE_SCHEMA.md`). `publishedAt` is set the first time a story becomes published, not re-set on every edit. |
+| GET | `/admin/users` | — | Query: `q` (name/email search), `role`, `accountStatus`, `page`, `limit`. Same sanitized user shape as `GET /users`. |
+| GET | `/admin/users/:id` | — | `404` if not found. |
+| PATCH | `/admin/users/:id/status` | required | Body: `{ accountStatus: 'active'\|'suspended' }` only — `.strict()`, no other field (including `role`) is accepted. `400` if the target is the acting administrator's own account. `403` if the target is another administrator. Logs `user.suspend`/`user.reactivate`. A suspended account is rejected by `authenticate` on its very next request. |
+| POST | `/admin/images` | required | Multipart, field name `image`. 5MB limit. The uploaded bytes are sniffed (magic bytes, not just the declared extension/`Content-Type`) and rejected with `400` unless genuinely JPEG/PNG/WebP. `503` if Cloudinary isn't configured — never a faked success. `201` with `{ url, provider, providerPublicId, width, height, format }`. |
+| DELETE | `/admin/images` | required | Query: `publicId`. Refused `409` if any `Destination.images[]` still references it. `503` if Cloudinary isn't configured. |
+| GET | `/admin/audit-logs` | — | Query: `resourceType`, `action`, `page`, `limit`. Returns `{ items, pagination }`; each item has `summary`, `action`, `resourceType`, `resourceId`, `actor: { id, name, email } \| null`, `createdAt`, `metadata`. |
+
 ## Error shapes
 
 A validation failure (`400`) includes `errors: [{ path, message }, ...]` per
