@@ -2,6 +2,7 @@ import { Review } from './review.model.js';
 import { Destination } from '../destinations/destination.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
+import { recordAuditLog } from '../admin/auditLog.service.js';
 
 function sortSpecFor(sort) {
   if (sort === 'highest') return { rating: -1, createdAt: -1 };
@@ -170,5 +171,147 @@ export const updateReview = asyncHandler(async (req, res) => {
 export const deleteReview = asyncHandler(async (req, res) => {
   const result = await Review.deleteOne({ _id: req.params.id, userId: req.user._id });
   if (result.deletedCount === 0) throw new ApiError(404, 'Review not found.');
+  ok(res, {}, 'Review deleted.');
+});
+
+// --- Admin (Phase 9D) — authenticate + authorize('admin'), applied by the router ---
+
+// Only explicitly selected author/destination fields ever leave these
+// handlers — never a populated User/Destination document, never a
+// password hash or other private profile field. Shared by the list and
+// detail views so both expose exactly the same shape.
+function toAdminReviewView(r) {
+  return {
+    id: r._id,
+    rating: r.rating,
+    title: r.title,
+    body: r.body,
+    status: r.status,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    author: r.userId ? { id: r.userId._id, name: r.userId.name } : null,
+    destination: r.destinationId ? { id: r.destinationId._id, name: r.destinationId.name, slug: r.destinationId.slug } : null,
+    moderation: r.moderation
+      ? { moderatedByAdminId: r.moderation.moderatedByAdminId, moderatedAt: r.moderation.moderatedAt, reason: r.moderation.reason }
+      : null,
+  };
+}
+
+// A review can only move pending->published, pending->rejected,
+// published->rejected, or rejected->published — the explicit matrix the
+// brief asks for. Moving to a review's own current status is handled
+// separately (409), not encoded as a "no-op allowed" transition here.
+const REVIEW_MODERATION_TRANSITIONS = {
+  pending: ['published', 'rejected'],
+  published: ['rejected'],
+  rejected: ['published'],
+};
+
+export const listAdminReviews = asyncHandler(async (req, res) => {
+  const { status, destinationSlug, page, limit } = req.query;
+  const filter = {};
+  if (status !== 'all') filter.status = status;
+
+  if (destinationSlug) {
+    const destination = await Destination.findOne({ slug: destinationSlug }).select('_id').lean();
+    // An unknown slug is just a filter that matches nothing — an explicit
+    // empty result, not a 404; this is a list filter, not a resource
+    // lookup, so there is nothing to 404 on.
+    if (!destination) {
+      ok(res, { items: [], pagination: { page, limit, total: 0, totalPages: 1 } });
+      return;
+    }
+    filter.destinationId = destination._id;
+  }
+
+  const [reviews, total] = await Promise.all([
+    Review.find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate({ path: 'userId', select: 'name' })
+      .populate({ path: 'destinationId', select: 'name slug' })
+      .lean(),
+    Review.countDocuments(filter),
+  ]);
+
+  ok(res, {
+    items: reviews.map(toAdminReviewView),
+    pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+  });
+});
+
+export const getAdminReview = asyncHandler(async (req, res) => {
+  const review = await Review.findById(req.params.id)
+    .populate({ path: 'userId', select: 'name' })
+    .populate({ path: 'destinationId', select: 'name slug' })
+    .lean();
+  if (!review) throw new ApiError(404, 'Review not found.');
+  ok(res, toAdminReviewView(review));
+});
+
+// The only way a review ever reaches `published` or `rejected` through
+// this API — moderator identity and timestamp always come from the
+// authenticated session and server clock, never the request body (brief
+// §5, mandatory). Repeating the review's current status is a 409, not a
+// silent no-op, so a client can't mistake it for a fresh moderation
+// action.
+export const updateReviewModerationStatus = asyncHandler(async (req, res) => {
+  const review = await Review.findById(req.params.id);
+  if (!review) throw new ApiError(404, 'Review not found.');
+
+  const { status: toStatus, reason } = req.body;
+  const fromStatus = review.status;
+
+  if (fromStatus === toStatus) {
+    throw new ApiError(409, `This review is already "${toStatus}".`);
+  }
+  const allowedNext = REVIEW_MODERATION_TRANSITIONS[fromStatus] || [];
+  if (!allowedNext.includes(toStatus)) {
+    throw new ApiError(409, `Cannot move a review from "${fromStatus}" to "${toStatus}".`);
+  }
+
+  review.status = toStatus;
+  // Publishing always clears any previous rejection reason (brief §5) —
+  // there is nothing left for a published review to be "rejected for".
+  review.moderation = {
+    moderatedByAdminId: req.user._id,
+    moderatedAt: new Date(),
+    reason: toStatus === 'rejected' ? reason : '',
+  };
+  await review.save();
+
+  await recordAuditLog(req, {
+    action: toStatus === 'published' ? 'review.publish' : 'review.reject',
+    resourceType: 'Review',
+    resourceId: review._id,
+    summary: `${toStatus === 'published' ? 'Published' : 'Rejected'} review ${review._id} (${fromStatus} → ${toStatus}).`,
+    metadata: { fromStatus, toStatus, destinationId: review.destinationId, rating: review.rating },
+  });
+
+  ok(res, review.toObject(), `Review ${toStatus}.`);
+});
+
+// Permanent, admin-only deletion — for content that should not remain in
+// the system at all, distinct from `rejected` (which keeps the record,
+// visible only to its author, with a stated reason). Deletes only the
+// specified review; the destination, the author's account, and every
+// other review are untouched. Because the public aggregate (Phase 9C) is
+// computed dynamically from live Review documents, removing this one
+// document immediately removes its contribution — no counter to update.
+export const deleteAdminReview = asyncHandler(async (req, res) => {
+  const review = await Review.findById(req.params.id);
+  if (!review) throw new ApiError(404, 'Review not found.');
+
+  await Review.deleteOne({ _id: review._id });
+
+  await recordAuditLog(req, {
+    action: 'review.delete',
+    resourceType: 'Review',
+    resourceId: review._id,
+    summary: `Deleted review ${review._id} (was "${review.status}").`,
+    metadata: { status: review.status, destinationId: review.destinationId, rating: review.rating },
+  });
+
   ok(res, {}, 'Review deleted.');
 });

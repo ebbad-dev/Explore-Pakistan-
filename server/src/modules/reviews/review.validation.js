@@ -44,3 +44,30 @@ export const listMyReviewsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(50).optional().default(20),
 });
+
+// --- Admin (Phase 9D) ---
+
+export const listAdminReviewsQuerySchema = z.object({
+  status: z.enum(['pending', 'published', 'rejected', 'all']).optional().default('pending'),
+  destinationSlug: z.string().trim().min(1).max(200).optional(),
+  page: z.coerce.number().int().min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(50).optional().default(20),
+});
+
+// Only the two statuses an administrator can actually move a review to —
+// 'pending' is never a valid target here, matching the brief's transition
+// table. `.strict()` so moderatedByAdminId/moderatedAt/userId/destinationId/
+// moderation/createdAt/updatedAt are rejected outright, never silently
+// dropped. A rejection reason is mandatory, non-whitespace, and capped at
+// 500 chars — `.trim()` runs before `.min(1)`, so a whitespace-only reason
+// becomes an empty string and is caught by the same check as an absent one.
+export const updateReviewModerationStatusSchema = z
+  .object({
+    status: z.enum(['published', 'rejected']),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict()
+  .refine((v) => v.status !== 'rejected' || (v.reason !== undefined && v.reason.length > 0), {
+    message: 'A non-empty rejection reason is required when rejecting a review.',
+    path: ['reason'],
+  });

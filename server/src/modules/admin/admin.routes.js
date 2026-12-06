@@ -32,6 +32,12 @@ import {
 import {
   listAdminBookingRequestsQuerySchema, bookingRequestIdParamSchema, updateBookingRequestStatusSchema, addBookingRequestNoteSchema,
 } from '../booking-requests/bookingRequest.validation.js';
+import {
+  listAdminReviews, getAdminReview, updateReviewModerationStatus, deleteAdminReview,
+} from '../reviews/review.controller.js';
+import {
+  listAdminReviewsQuerySchema, reviewIdParamSchema, updateReviewModerationStatusSchema,
+} from '../reviews/review.validation.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -84,5 +90,16 @@ adminRouter.post(
   validate(addBookingRequestNoteSchema, 'body'),
   addBookingRequestNote,
 );
+
+adminRouter.get('/reviews', validate(listAdminReviewsQuerySchema, 'query'), listAdminReviews);
+adminRouter.get('/reviews/:id', validate(reviewIdParamSchema, 'params'), getAdminReview);
+adminRouter.patch(
+  '/reviews/:id/status',
+  doubleCsrfProtection,
+  validate(reviewIdParamSchema, 'params'),
+  validate(updateReviewModerationStatusSchema, 'body'),
+  updateReviewModerationStatus,
+);
+adminRouter.delete('/reviews/:id', doubleCsrfProtection, validate(reviewIdParamSchema, 'params'), deleteAdminReview);
 
 adminRouter.get('/audit-logs', validate(listAuditLogsQuerySchema, 'query'), listAuditLogs);
