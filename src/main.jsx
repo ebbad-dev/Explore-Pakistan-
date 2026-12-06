@@ -54,6 +54,8 @@ import { STORAGE_PREFIX, storage, isStringArray, isObject, validTrips, validColl
 import { usePersistentState } from './hooks/usePersistentState.js';
 import { MEDIA_DESTINATIONS, destinationMedia, extraMedia, allCreditedMedia, hasLicenceUrl } from './utils/media.js';
 import { hydrateAppData } from './services/api/hydrateAppData.js';
+import * as authApi from './services/api/auth.js';
+import { ApiError } from './services/api/client.js';
 
 // Motion tokens
 const MOTION = {
@@ -356,8 +358,65 @@ function AppProvider({ children }) {
   const [comparisonRaw, setComparison] = usePersistentState('comparison', [], (v) => isStringArray(v) && v.length <= 3);
   const [visitedRaw, setVisited] = usePersistentState('visited', [], isStringArray);
   const [recentRaw, setRecent] = usePersistentState('recent', [], isStringArray);
-  const [profile, setProfile] = usePersistentState('profile', DEFAULT_PROFILE, (v) => isObject(v) && typeof v.membership === 'string');
+  // Membership (Explorer/paid tiers) is a local-only simulated feature, kept
+  // on this device same as before — Phase 5 did not add any real billing or
+  // server-side membership. It's separate from `authUser` below, which is
+  // the one piece of real, server-verified account state.
+  const [membership, setMembership] = usePersistentState('membership', 'explorer', (v) => typeof v === 'string');
   const [preferences, setPreferences] = usePersistentState('preferences', DEFAULT_PREFERENCES, isObject);
+
+  // Real authentication state (Phase 5). authUser is the server's own
+  // record of who's signed in — never anything read from localStorage —
+  // restored on load via the session cookie (httpOnly, never touched by
+  // this code directly). authStatus lets callers avoid treating "still
+  // checking" as "definitely signed out".
+  const [authUser, setAuthUser] = useState(null);
+  const [authStatus, setAuthStatus] = useState('loading'); // 'loading' | 'ready'
+
+  useEffect(() => {
+    const controller = new AbortController();
+    authApi.getCurrentUser({ signal: controller.signal })
+      .then((user) => setAuthUser(user))
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        console.error('[Explore Pakistan] failed to restore session', err);
+      })
+      .finally(() => setAuthStatus('ready'));
+    return () => controller.abort();
+  }, []);
+
+  // Derived, read-only view the rest of the app renders from — keeps the
+  // existing `profile.signedIn / profile.name / profile.email` shape most
+  // of the UI already expects, but every field now traces back to the
+  // server session instead of anything stored in this browser.
+  const profile = useMemo(() => (
+    authUser
+      ? { signedIn: true, name: authUser.name, email: authUser.email, membership, joinedAt: authUser.createdAt, emailVerified: authUser.emailVerified, role: authUser.role }
+      : { ...DEFAULT_PROFILE, membership }
+  ), [authUser, membership]);
+
+  const signIn = useCallback(async (credentials) => {
+    const user = await authApi.login(credentials);
+    setAuthUser(user);
+    return user;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await authApi.logout();
+    } finally {
+      // Always clear locally, even if the request itself failed (e.g.
+      // offline) — the user asked to sign out and the UI should reflect
+      // that; worst case the stale cookie expires on its own.
+      setAuthUser(null);
+    }
+  }, []);
+
+  const updateAuthProfile = useCallback(async (patch) => {
+    const user = await authApi.updateMe(patch);
+    setAuthUser(user);
+    return user;
+  }, []);
   const [packing, setPacking] = usePersistentState('packing', null, (v) => v === null || (isObject(v) && Array.isArray(v.items)));
   const [storyBookmarks, setStoryBookmarks] = usePersistentState('stories', [], isStringArray);
   const [toasts, setToasts] = useState([]);
@@ -497,7 +556,8 @@ function AppProvider({ children }) {
     favorites, toggleFavorite, comparison, toggleCompare, setComparison, visited, toggleVisited, recent, recordView,
     trips, canCreateTrip, createTrip, updateTrip, deleteTrip, duplicateTrip, addStops, requestAddToTrip,
     collections, createCollection, renameCollection, deleteCollection, toggleInCollection, setCollectionPicker,
-    profile, setProfile, preferences, setPreferences, plan, packing, setPacking, storyBookmarks, toggleStoryBookmark,
+    profile, authStatus, signIn, signOut, updateAuthProfile, setMembership,
+    preferences, setPreferences, plan, packing, setPacking, storyBookmarks, toggleStoryBookmark,
     conversation, setConversation, conciergeOpen, setConciergeOpen, ambientPlaying, toggleAmbient, notify, storageAvailable: storage.available,
   };
   return (
@@ -3370,72 +3430,135 @@ function PasswordInput({ value, onChange, autoComplete, ...rest }) {
 }
 
 function AuthForms() {
-  const { profile, setProfile, notify } = useApp();
+  const { signIn, notify } = useApp();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [mode, setMode] = useState(params.get('mode') || 'signin');
-  const [form, setForm] = useState({ name: '', email: profile.email || '', password: '', confirm: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [errors, setErrors] = useState({});
-  const [resetSent, setResetSent] = useState(false);
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const [serverError, setServerError] = useState('');
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [registered, setRegistered] = useState(false); // "check your email" screen after a successful register
+  const [resetRequested, setResetRequested] = useState(false); // generic confirmation after a forgot-password submit
+  const [resendState, setResendState] = useState('idle'); // 'idle' | 'sending' | 'sent'
+  const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setServerError(''); setNeedsVerification(false); };
   const next = params.get('next');
 
-  const finish = (p) => {
-    setProfile(p);
-    setForm((f) => ({ ...f, password: '', confirm: '' })); // never keep the password around
-    if (next) navigate(`/${next}`);
+  const switchMode = (id) => { setMode(id); setErrors({}); setServerError(''); setNeedsVerification(false); setRegistered(false); setResetRequested(false); };
+
+  const resendVerification = async () => {
+    setResendState('sending');
+    try {
+      await authApi.resendVerification({ email: form.email.trim() });
+    } catch {
+      // The endpoint itself never reveals whether the account exists or is
+      // already verified — any failure here is a network/server problem,
+      // not something to show differently from success.
+    } finally {
+      setResendState('sent');
+    }
   };
-  const submit = (e) => {
+
+  const submit = async (e) => {
     e.preventDefault();
     const err = {};
-    if (mode !== 'signin' && mode !== 'reset' && form.name.trim().length < 2) err.name = 'Enter your name (at least 2 characters).';
+    if (mode === 'register' && form.name.trim().length < 2) err.name = 'Enter your name (at least 2 characters).';
     if (!EMAIL_RE.test(form.email.trim())) err.email = 'Enter a valid email address, like name@example.com.';
     if (mode === 'register') {
-      if (form.password.length < 8) err.password = 'Use at least 8 characters.';
+      if (form.password.length < 8) err.password = 'Use at least 8 characters, with a letter and a number.';
       if (form.confirm !== form.password) err.confirm = 'Passwords don’t match.';
     }
     if (mode === 'signin' && !form.password) err.password = 'Enter your password.';
-    if (mode === 'signin' && !err.email && form.email.trim().toLowerCase() !== (profile.email || '').toLowerCase()) err.email = 'No profile with that email exists in this browser. Create one instead.';
     setErrors(err);
+    setServerError('');
+    setNeedsVerification(false);
     if (Object.keys(err).length) return;
-    if (mode === 'reset') { setResetSent(true); return; }
-    if (mode === 'register') {
-      finish({ signedIn: true, name: form.name.trim(), email: form.email.trim(), membership: 'explorer', joinedAt: new Date().toISOString() });
-      notify(`Welcome, ${form.name.trim()} — your profile is ready`);
-    } else {
-      finish({ ...profile, signedIn: true });
-      notify(`Welcome back, ${profile.name}`);
+
+    setSubmitting(true);
+    try {
+      if (mode === 'reset') {
+        await authApi.forgotPassword({ email: form.email.trim() });
+        setResetRequested(true);
+      } else if (mode === 'register') {
+        await authApi.register({ name: form.name.trim(), email: form.email.trim(), password: form.password, confirmPassword: form.confirm });
+        setRegistered(true);
+      } else {
+        await signIn({ email: form.email.trim(), password: form.password });
+        notify(`Welcome back, ${form.email.trim()}`);
+        if (next) navigate(`/${next}`); else navigate('/account');
+      }
+      setForm((f) => ({ ...f, password: '', confirm: '' })); // never keep the password around
+    } catch (err) {
+      if (err instanceof ApiError && err.errors?.some((e) => e.code === 'email_not_verified')) {
+        setNeedsVerification(true);
+        setServerError(err.message);
+      } else if (err instanceof ApiError) {
+        setServerError(err.message);
+      } else {
+        setServerError('Something went wrong. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
-  const tabs = [{ id: 'signin', label: 'Sign in' }, { id: 'register', label: 'Create profile' }, { id: 'reset', label: 'Forgot password' }];
+
+  const tabs = [{ id: 'signin', label: 'Sign in' }, { id: 'register', label: 'Create account' }, { id: 'reset', label: 'Forgot password' }];
   return (
     <div className="auth-card">
       <div className="segmented segmented--wide" role="tablist" aria-label="Account options">
-        {tabs.map((t) => <button key={t.id} type="button" role="tab" aria-selected={mode === t.id} className={cx(mode === t.id && 'is-on')} onClick={() => { setMode(t.id); setErrors({}); setResetSent(false); }}>{t.label}</button>)}
+        {tabs.map((t) => <button key={t.id} type="button" role="tab" aria-selected={mode === t.id} className={cx(mode === t.id && 'is-on')} onClick={() => switchMode(t.id)}>{t.label}</button>)}
       </div>
       <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={`${mode}-${resetSent}`} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: MOTION.fast + 0.06, ease: MOTION.ease }}>
-      {mode === 'reset' && resetSent ? (
+      <motion.div key={`${mode}-${registered}-${resetRequested}`} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: MOTION.fast + 0.06, ease: MOTION.ease }}>
+      {mode === 'register' && registered ? (
+        <div className="callout callout--plain mt-4" role="status">
+          <Mail size={18} aria-hidden="true" />
+          <div>
+            <strong>Check your email</strong>
+            <p>We’ve sent a verification link to {form.email.trim()}. Open it to activate your account, then sign in.</p>
+            <div className="d-flex flex-wrap gap-2">
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => switchMode('signin')}>Back to sign in</button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={resendState !== 'idle'} onClick={resendVerification}>{resendState === 'sent' ? 'Email sent' : resendState === 'sending' ? 'Sending…' : 'Resend email'}</button>
+            </div>
+          </div>
+        </div>
+      ) : mode === 'reset' && resetRequested ? (
         <div className="callout callout--plain mt-4" role="status">
           <Info size={18} aria-hidden="true" />
           <div>
-            <strong>There’s nothing to reset</strong>
-            <p>Passwords aren’t stored on this device. Sign in with your email to reopen your profile, or create a new one.</p>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => { setMode('signin'); setResetSent(false); }}>Back to sign in</button>
+            <strong>Check your email</strong>
+            <p>If an account exists for {form.email.trim()}, we’ve sent a link to reset the password. It expires in an hour.</p>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => switchMode('signin')}>Back to sign in</button>
           </div>
         </div>
       ) : (
         <form onSubmit={submit} noValidate className="mt-4">
+          {serverError && (
+            <div className="callout callout--plain callout--warn mb-3" role="alert">
+              <AlertCircle size={18} aria-hidden="true" />
+              <div>
+                <p className="mb-0">{serverError}</p>
+                {needsVerification && (
+                  <button type="button" className="btn btn-ghost btn-sm mt-2" disabled={resendState !== 'idle'} onClick={resendVerification}>
+                    {resendState === 'sent' ? 'Verification email sent' : resendState === 'sending' ? 'Sending…' : 'Resend verification email'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {mode === 'register' && <Field label="Name" error={errors.name}><input className="form-control" value={form.name} onChange={set('name')} autoComplete="name" /></Field>}
           <Field label="Email" error={errors.email}><input type="email" className="form-control" value={form.email} onChange={set('email')} autoComplete="email" /></Field>
           {mode !== 'reset' && (
-            <Field label="Password" error={errors.password} hint={mode === 'register' ? 'At least 8 characters.' : undefined}>
+            <Field label="Password" error={errors.password} hint={mode === 'register' ? 'At least 8 characters, with a letter and a number.' : undefined}>
               <PasswordInput value={form.password} onChange={set('password')} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} />
             </Field>
           )}
           {mode === 'register' && <Field label="Confirm password" error={errors.confirm}><PasswordInput value={form.confirm} onChange={set('confirm')} autoComplete="new-password" /></Field>}
-          <button type="submit" className="btn btn-primary w-100">{mode === 'signin' ? 'Sign in' : mode === 'register' ? 'Create profile' : 'Reset password'}</button>
-          <p className="muted small mt-3 mb-0"><Lock size={13} aria-hidden="true" /> Your profile is kept in this browser only. Passwords are never saved, and anyone using this browser can open the profile.</p>
+          <button type="submit" className="btn btn-primary w-100" disabled={submitting}>
+            {submitting ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'register' ? 'Create account' : 'Send reset link'}
+          </button>
+          <p className="muted small mt-3 mb-0"><Lock size={13} aria-hidden="true" /> Your password is never stored in this browser — only a secure session with our server.</p>
         </form>
       )}
       </motion.div>
@@ -3445,12 +3568,55 @@ function AuthForms() {
   );
 }
 
+function ChangePasswordPanel() {
+  const { notify } = useApp();
+  const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
+  const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setServerError(''); };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const err = {};
+    if (!form.currentPassword) err.currentPassword = 'Enter your current password.';
+    if (form.newPassword.length < 8) err.newPassword = 'Use at least 8 characters, with a letter and a number.';
+    if (form.confirmNewPassword !== form.newPassword) err.confirmNewPassword = 'Passwords don’t match.';
+    setErrors(err);
+    setServerError('');
+    if (Object.keys(err).length) return;
+
+    setSubmitting(true);
+    try {
+      await authApi.changePassword(form);
+      setForm({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
+      notify('Password changed');
+    } catch (err) {
+      setServerError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form className="panel" onSubmit={submit} noValidate>
+      <h2 className="h-sub"><Shield size={18} aria-hidden="true" /> Change password</h2>
+      {serverError && <p className="field__error"><AlertCircle size={14} aria-hidden="true" /> {serverError}</p>}
+      <Field label="Current password" error={errors.currentPassword}><PasswordInput value={form.currentPassword} onChange={set('currentPassword')} autoComplete="current-password" /></Field>
+      <Field label="New password" error={errors.newPassword} hint="At least 8 characters, with a letter and a number."><PasswordInput value={form.newPassword} onChange={set('newPassword')} autoComplete="new-password" /></Field>
+      <Field label="Confirm new password" error={errors.confirmNewPassword}><PasswordInput value={form.confirmNewPassword} onChange={set('confirmNewPassword')} autoComplete="new-password" /></Field>
+      <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Changing…' : 'Change password'}</button>
+    </form>
+  );
+}
+
 function AccountPage() {
   const app = useApp();
-  const { profile, setProfile, preferences, setPreferences, plan, notify } = app;
+  const { profile, signOut, updateAuthProfile, setMembership, preferences, setPreferences, plan, notify } = app;
   useDocumentTitle(profile.signedIn ? 'Your account' : 'Sign in');
   const [draft, setDraft] = useState({ name: profile.name, homeCity: preferences.homeCity, interests: preferences.interests || [], pace: preferences.pace });
   const [nameError, setNameError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   useEffect(() => { setDraft({ name: profile.name, homeCity: preferences.homeCity, interests: preferences.interests || [], pace: preferences.pace }); }, [profile.name, preferences]);
 
@@ -3473,21 +3639,28 @@ function AccountPage() {
         </motion.aside>
         <motion.section className="account-form" aria-labelledby="account-form-title" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: MOTION.slow, delay: 0.08, ease: MOTION.ease }}>
           <div className="account-form__inner">
-            <h2 id="account-form-title">Sign in or create a profile</h2>
-            <p className="muted">Explore, save and plan as a guest anytime. A profile adds your name, preferences and membership on this browser.</p>
+            <h2 id="account-form-title">Sign in or create an account</h2>
+            <p className="muted">Explore, save and plan as a guest anytime. An account adds your name and lets you sign in from this device.</p>
             <AuthForms />
           </div>
         </motion.section>
       </div>
     );
   }
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault();
     if (draft.name.trim().length < 2) { setNameError('Enter your name (at least 2 characters).'); return; }
     setNameError('');
-    setProfile({ ...profile, name: draft.name.trim() });
-    setPreferences({ homeCity: draft.homeCity, interests: draft.interests, pace: draft.pace });
-    notify('Profile saved');
+    setSaving(true);
+    try {
+      await updateAuthProfile({ name: draft.name.trim() });
+      setPreferences({ homeCity: draft.homeCity, interests: draft.interests, pace: draft.pace });
+      notify('Profile saved');
+    } catch (err) {
+      setNameError(err instanceof ApiError ? err.message : 'Could not save your profile. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <div className="page container-wide">
@@ -3512,8 +3685,9 @@ function AccountPage() {
               {CATEGORIES.map((c) => <ToggleChip key={c.id} pressed={draft.interests.includes(c.id)} onClick={() => setDraft((d) => ({ ...d, interests: d.interests.includes(c.id) ? d.interests.filter((x) => x !== c.id) : [...d.interests, c.id] }))}>{c.label}</ToggleChip>)}
             </div></fieldset>
             <Field label="Preferred pace"><select className="form-select" value={draft.pace} onChange={(e) => setDraft((d) => ({ ...d, pace: e.target.value }))}>{DIFFICULTIES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></Field>
-            <button type="submit" className="btn btn-primary">Save profile</button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
           </form>
+          <div className="mt-4"><ChangePasswordPanel /></div>
         </div>
         <div className="col-lg-5">
           <div className="panel">
@@ -3527,28 +3701,145 @@ function AccountPage() {
             <h2 className="h-sub">This device</h2>
             <p className="small">Signing out keeps your trips and saved places in this browser but switches you back to Explorer limits.</p>
             <div className="d-flex flex-wrap gap-2">
-              <button type="button" className="btn btn-ghost" onClick={() => { setProfile({ ...profile, signedIn: false }); notify('Signed out'); }}><LogOut size={16} aria-hidden="true" /> Sign out</button>
-              <button type="button" className="btn btn-ghost text-danger-soft" onClick={() => setConfirmRemove(true)}><Trash2 size={16} aria-hidden="true" /> Remove profile</button>
+              <button type="button" className="btn btn-ghost" onClick={async () => { await signOut(); notify('Signed out'); }}><LogOut size={16} aria-hidden="true" /> Sign out</button>
+              <button type="button" className="btn btn-ghost text-danger-soft" onClick={() => setConfirmRemove(true)}><Trash2 size={16} aria-hidden="true" /> Reset this device</button>
             </div>
           </div>
         </div>
       </div>
-      <ConfirmDialog open={confirmRemove} onClose={() => setConfirmRemove(false)} title="Remove your profile?" confirmLabel="Remove profile" danger onConfirm={() => { setProfile(DEFAULT_PROFILE); setPreferences(DEFAULT_PREFERENCES); notify('Profile removed from this device'); }}>
-        Your name, email, preferences and membership choice will be removed from this browser. Trips and saved places are kept.
+      <ConfirmDialog open={confirmRemove} onClose={() => setConfirmRemove(false)} title="Reset this device?" confirmLabel="Sign out and reset" danger onConfirm={async () => { await signOut(); setMembership('explorer'); setPreferences(DEFAULT_PREFERENCES); notify('Signed out and reset on this device'); }}>
+        This signs you out and clears your membership choice and preferences on this device. Your account itself isn’t deleted — trips and saved places are kept.
       </ConfirmDialog>
+    </div>
+  );
+}
+
+// Landing page for the link emailed by POST /auth/register and
+// POST /auth/resend-verification. Reads ?token= and verifies it on mount;
+// a missing or already-used/expired token offers a resend form.
+function VerifyEmailPage() {
+  useDocumentTitle('Verify your email');
+  const [params] = useSearchParams();
+  const token = params.get('token') || '';
+  const [status, setStatus] = useState(token ? 'verifying' : 'missing'); // missing | verifying | success | error
+  const [message, setMessage] = useState('');
+  const [resendEmail, setResendEmail] = useState('');
+  const [resendState, setResendState] = useState('idle');
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    authApi.verifyEmail({ token })
+      .then(() => { if (active) setStatus('success'); })
+      .catch((err) => {
+        if (!active) return;
+        setStatus('error');
+        setMessage(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      });
+    return () => { active = false; };
+  }, [token]);
+
+  const resend = async (e) => {
+    e.preventDefault();
+    setResendState('sending');
+    try { await authApi.resendVerification({ email: resendEmail.trim() }); } catch { /* generic response either way */ } finally { setResendState('sent'); }
+  };
+
+  return (
+    <div className="page container-narrow">
+      {status === 'missing' && (
+        <EmptyState level={1} icon={AlertCircle} title="Missing verification link">
+          Open the link from your verification email, or request a new one below.
+        </EmptyState>
+      )}
+      {status === 'verifying' && <EmptyState level={1} icon={Loader2} title="Verifying your email…">This only takes a moment.</EmptyState>}
+      {status === 'success' && (
+        <EmptyState level={1} icon={CheckCircle2} title="Email verified" actions={<Link to="/account" className="btn btn-primary">Sign in</Link>}>
+          Your email is verified — you can sign in now.
+        </EmptyState>
+      )}
+      {status === 'error' && <EmptyState level={1} icon={AlertCircle} title="This link is invalid or has expired">{message}</EmptyState>}
+      {(status === 'error' || status === 'missing') && (
+        <form className="panel mt-4" onSubmit={resend} noValidate>
+          <Field label="Email"><input type="email" className="form-control" value={resendEmail} onChange={(e) => setResendEmail(e.target.value)} autoComplete="email" /></Field>
+          <button type="submit" className="btn btn-primary" disabled={resendState !== 'idle'}>{resendState === 'sent' ? 'Email sent' : resendState === 'sending' ? 'Sending…' : 'Resend verification email'}</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+// Landing page for the link emailed by POST /auth/forgot-password.
+function ResetPasswordPage() {
+  useDocumentTitle('Reset your password');
+  const [params] = useSearchParams();
+  const token = params.get('token') || '';
+  const [form, setForm] = useState({ password: '', confirm: '' });
+  const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [done, setDone] = useState(false);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const err = {};
+    if (form.password.length < 8) err.password = 'Use at least 8 characters, with a letter and a number.';
+    if (form.confirm !== form.password) err.confirm = 'Passwords don’t match.';
+    setErrors(err);
+    setServerError('');
+    if (Object.keys(err).length) return;
+    setSubmitting(true);
+    try {
+      await authApi.resetPassword({ token, password: form.password, confirmPassword: form.confirm });
+      setDone(true);
+    } catch (err) {
+      setServerError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!token) {
+    return (
+      <div className="page container-narrow">
+        <EmptyState level={1} icon={AlertCircle} title="Missing reset link" actions={<Link to="/account?mode=reset" className="btn btn-primary">Request a new link</Link>}>
+          Open the link from your password reset email.
+        </EmptyState>
+      </div>
+    );
+  }
+  if (done) {
+    return (
+      <div className="page container-narrow">
+        <EmptyState level={1} icon={CheckCircle2} title="Password reset" actions={<Link to="/account" className="btn btn-primary">Sign in</Link>}>
+          Your password has been changed. Sign in with your new password.
+        </EmptyState>
+      </div>
+    );
+  }
+  return (
+    <div className="page container-narrow">
+      <header className="page-head page-head--plain"><Eyebrow>Account</Eyebrow><h1>Choose a new password</h1></header>
+      <form className="panel" onSubmit={submit} noValidate>
+        {serverError && <p className="field__error"><AlertCircle size={14} aria-hidden="true" /> {serverError}</p>}
+        <Field label="New password" error={errors.password} hint="At least 8 characters, with a letter and a number."><PasswordInput value={form.password} onChange={set('password')} autoComplete="new-password" /></Field>
+        <Field label="Confirm new password" error={errors.confirm}><PasswordInput value={form.confirm} onChange={set('confirm')} autoComplete="new-password" /></Field>
+        <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Please wait…' : 'Reset password'}</button>
+      </form>
     </div>
   );
 }
 
 function MembershipPage() {
   useDocumentTitle('Membership');
-  const { profile, setProfile, plan: current, notify } = useApp();
+  const { profile, setMembership, plan: current, notify } = useApp();
   const [choosing, setChoosing] = useState(null);
   const [confirmed, setConfirmed] = useState(null);
   const eligible = TOUR_PACKAGES.filter((p) => p.membershipEligibility.length);
   const select = (p) => { setConfirmed(null); setChoosing(p); };
   const confirm = () => {
-    setProfile({ ...profile, membership: choosing.id });
+    setMembership(choosing.id);
     setConfirmed(choosing);
     notify(`You’re now on ${choosing.name}`);
   };
@@ -3901,6 +4192,7 @@ function RoutedErrorBoundary({ children }) {
 // with a working retry, never a half-loaded page.
 function AppDataGate({ children }) {
   const [status, setStatus] = useState('loading');
+  const { authStatus } = useApp();
 
   const load = useCallback(() => {
     setStatus('loading');
@@ -3917,7 +4209,10 @@ function AppDataGate({ children }) {
 
   useEffect(() => load(), [load]);
 
-  if (status === 'loading') {
+  // Also wait for the session-restore check (AppProvider) so routes never
+  // render against a still-unresolved "signed in?" — avoids a guest/signed-in
+  // flash on first load.
+  if (status === 'loading' || authStatus === 'loading') {
     return (
       <div className="page container-narrow" aria-busy="true">
         <EmptyState level={1} icon={Loader2} title="Loading destinations and tours…">
@@ -3963,6 +4258,8 @@ export function App() {
                 <Route path="/toolkit" element={<ToolkitPage />} />
                 <Route path="/membership" element={<MembershipPage />} />
                 <Route path="/account" element={<AccountPage />} />
+                <Route path="/verify-email" element={<VerifyEmailPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/faq" element={<FaqPage />} />
                 <Route path="/contact" element={<ContactPage />} />

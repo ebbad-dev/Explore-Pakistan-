@@ -10,6 +10,13 @@ vi.mock('./services/api/hydrateAppData.js', () => ({
   hydrateAppData: () => Promise.resolve({ destinationCount: 0, packageCount: 0 }),
 }));
 
+// Same reasoning as the hydrateAppData mock above — these tests check
+// routing, not auth; short-circuit the session-restore check to "no
+// session" (a guest) instead of making a real fetch() call in jsdom.
+vi.mock('./services/api/auth.js', () => ({
+  getCurrentUser: () => Promise.resolve(null),
+}));
+
 // Regression suite for the react-router-dom v6 → v7 upgrade. Confirms every
 // existing route still mounts under the real BrowserRouter (which reads the
 // real jsdom window.location/history), that direct-URL navigation works,
@@ -25,7 +32,7 @@ const ROUTES = [
   '/', '/explore', '/destinations/hunza', '/packages', '/map',
   '/plan', '/plan/some-trip-id', '/concierge', '/quiz', '/compare',
   '/saved', '/stories', '/stories/some-story-id', '/toolkit', '/membership',
-  '/account', '/about', '/faq', '/contact', '/credits',
+  '/account', '/verify-email', '/reset-password', '/about', '/faq', '/contact', '/credits',
   '/this-route-does-not-exist',
 ];
 

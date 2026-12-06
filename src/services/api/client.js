@@ -12,26 +12,36 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch(path, { signal } = {}) {
+export async function apiFetch(path, { signal, method = 'GET', body: requestBody, headers } = {}) {
   let res;
   try {
-    res = await fetch(`${API_BASE_URL}${path}`, { signal });
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      signal,
+      method,
+      // Auth (Phase 5) is a server-managed session cookie, never a token in
+      // localStorage — every request must carry it, including same-origin
+      // destinations/packages reads, so a signed-in user's requests are
+      // identifiable where relevant (e.g. future per-user features).
+      credentials: 'include',
+      headers: requestBody !== undefined ? { 'Content-Type': 'application/json', ...headers } : headers,
+      body: requestBody !== undefined ? JSON.stringify(requestBody) : undefined,
+    });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     throw new ApiError('Could not reach the server. Check your connection and try again.', 0);
   }
 
-  let body;
+  let responseBody;
   try {
-    body = await res.json();
+    responseBody = await res.json();
   } catch {
     throw new ApiError('The server returned an unexpected response.', res.status);
   }
 
-  if (!res.ok || !body?.success) {
-    throw new ApiError(body?.message || 'Something went wrong.', res.status, body?.errors || []);
+  if (!res.ok || !responseBody?.success) {
+    throw new ApiError(responseBody?.message || 'Something went wrong.', res.status, responseBody?.errors || []);
   }
-  return body.data;
+  return responseBody.data;
 }
 
 // Walks every page of a paginated list endpoint and returns the combined

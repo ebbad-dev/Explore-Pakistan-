@@ -194,6 +194,8 @@ main { min-height: 60vh; outline: none; }
 .callout p:last-child { margin-bottom: 0; }
 .callout--plain { background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--teal-700); }
 .callout--plain > svg { color: var(--teal-700); }
+.callout--plain.callout--warn { border-left-color: var(--danger); }
+.callout--plain.callout--warn > svg { color: var(--danger); }
 .status-pill { display: inline-block; font-size: .75rem; font-weight: 700; padding: .1rem .55rem; border-radius: 999px; margin-left: .3rem; }
 .status-pill--ok { background: rgba(38, 119, 90, .14); color: var(--success); }
 .status-pill--over { background: rgba(180, 58, 53, .12); color: var(--danger); }
