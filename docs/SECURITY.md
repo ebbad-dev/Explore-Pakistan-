@@ -258,6 +258,80 @@ everywhere one is looked up, changed, or removed:
 - **No destructive deletion of a `BookingRequest`** — only status transitions
   (including cancellation) exist; there is no delete endpoint for this collection.
 
+## Destination reviews and moderation (Phase 9)
+
+- **Ownership is server-resolved, never client-supplied.** `userId` on a new review is
+  always `req.user._id`; `destinationId` is resolved server-side from a `destinationSlug`
+  the client sends — `POST /reviews` and the edit/status schemas are all `.strict()`, so
+  an attempt to also send `userId`, `destinationId`, `status`, or `moderation` is
+  rejected outright (`400`), not silently dropped.
+- **Cross-user mutation is prevented by database query scoping, not an application
+  check after the fact.** `PATCH`/`DELETE /reviews/:id` are scoped to
+  `{_id: req.params.id, userId: req.user._id}` at the query level — a missing review
+  and a foreign-owned one return the identical `404`, never `403` (which would confirm
+  the id exists but belongs to someone else).
+- **The duplicate-review guard is a real database constraint.** The unique
+  `{userId, destinationId}` index on `Review`, not just an application-level existence
+  check, is what makes two concurrent submissions for the same user+destination
+  impossible — `POST /reviews` catches the resulting `E11000` and returns a clean
+  `409`. Verified under genuine concurrency (`Promise.all`) in
+  `server/tests/reviews.api.test.js`.
+- **Public responses expose only explicitly selected fields.** The public
+  destination-review listing never returns a user id, email, or moderation data — only
+  `authorName` (resolved via a scoped `.populate({path: 'userId', select: 'name'})`),
+  never the full `User` document. The admin review list/detail follow the same
+  explicit-selection pattern for both author and destination.
+- **The rejection reason is private by construction.** It exists only in
+  `Review.moderation.reason` and is returned by exactly two endpoints:
+  `GET /reviews/my` (scoped to the caller, their own review only) and the admin review
+  endpoints. It is never present in the public destination-review response, and never
+  duplicated into a `review.rejected` notification's text.
+- **Every admin review-moderation route requires `authenticate` *and*
+  `authorize('admin')`**, applied once at the `adminRouter` level — the same boundary
+  every other admin resource uses. A traveler calling any `/admin/reviews*` route gets
+  `403`. Frontend route hiding (`RequireAdmin`) is UX only.
+- **Moderator identity and timestamp always come from the server, never the request
+  body.** `PATCH /admin/reviews/:id/status`'s schema rejects `moderatedByAdminId`/
+  `moderatedAt` outright if sent; the controller sets them from `req.user._id` and
+  `new Date()`.
+- **Only an explicit, server-side transition matrix is honored.**
+  `REVIEW_MODERATION_TRANSITIONS` permits `pending→published`, `pending→rejected`,
+  `published→rejected`, and `rejected→published` only; any other target — including
+  the review's own current status — is `409`, never a silent no-op the client could
+  mistake for a fresh action.
+- **A rejection reason is mandatory and validated**, not merely encouraged: non-empty
+  after trimming (so whitespace-only is rejected), ≤500 characters, required whenever
+  `status: 'rejected'` is submitted.
+- **Unauthorized or invalid requests never create a side effect.** No audit-log entry
+  and no notification is ever created for a failed validation, a missing review, an
+  invalid transition, a repeat of the current status, an unauthorized caller, or a
+  review deletion — verified explicitly by tests asserting a `0` count in each case.
+- **User-generated review text is rendered as ordinary React text.** No
+  `dangerouslySetInnerHTML`, no Markdown/HTML interpretation, and no automatic
+  URL-linkification exist anywhere a review's `title`/`body` is displayed.
+- **Review submission is rate-limited** beyond the general per-route pattern: 5 per
+  account per hour (keyed on the authenticated user, not IP) plus a broader 20/hour
+  per-IP limiter, both skipped only under `NODE_ENV=test` and proven in isolation so
+  the throttling itself is real, not merely configured.
+- **Notification recipient isolation mirrors `Trip`/`Favorite`/`BookingRequest`.** The
+  recipient is always `review.userId`, read from the saved document — tests confirm an
+  acting administrator and an unrelated bystander both receive zero notifications for
+  someone else's review, and that two different authors each receive a notification
+  only for their own.
+- **A notification failure can never fail, partially apply, or roll back a moderation
+  action.** `createNotification()` (the existing Phase 8 fail-safe service, reused
+  unchanged) catches and logs its own errors; the moderation `PATCH` response, the
+  `Review` document's new status, and the `review.publish`/`review.reject` audit entry
+  are all already committed before the notification attempt and remain unaffected by
+  its outcome (verified by a test that mocks `Notification.create` to reject).
+- **No review email delivery exists.** Phase 8's booking confirmation/status emails
+  and provider abstraction are untouched; review moderation outcomes are in-app
+  notifications only.
+- **Destination deletion is refused while a review references it** (`409`, the same
+  reference-counting "unpublish instead" pattern as `Trip`/`Favorite`/`BookingRequest`
+  references) — reviews are never cascade-deleted to make room for a destination
+  delete.
+
 ## Known limitations (not addressed in this phase)
 
 - No account lockout beyond per-IP rate limiting.
@@ -274,3 +348,9 @@ everywhere one is looked up, changed, or removed:
   on how many trips an authenticated account can create. This is a deliberate scope
   decision (the brief did not ask to make membership/billing itself real), not an
   oversight, but it means the limit is purely a UX nudge, not a real quota.
+- (Phase 9) There is no site-wide notification entry point (e.g. a header bell) — the
+  only place a signed-in customer sees their notifications, including
+  `review.published`/`review.rejected`, is the Account page's own "Notifications"
+  panel. This was Phase 9H's deliberate scope choice. The panel's "View in My Reviews"
+  link is a real `/account#my-reviews` route+hash navigation (not a bare in-page
+  anchor), so it is already correct wherever it might be surfaced from in the future.

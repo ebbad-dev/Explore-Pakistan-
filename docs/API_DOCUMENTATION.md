@@ -200,6 +200,19 @@ exactly one account.
 | GET | `/stories` | none | Query: `category` (enum), `q` (text search), `featured` (`true`/`false`), `page` (default 1), `limit` (default 20, max 50). Only `isPublished: true` stories. |
 | GET | `/stories/:slug` | none | `404` if not found or not published. |
 
+## Reviews (`/reviews`) — Phase 9
+
+Destination ratings/reviews. Full lifecycle, aggregation, and privacy rules in
+`docs/REVIEWS.md`.
+
+| Method | Path | Auth | CSRF | Notes |
+|---|---|---|---|---|
+| GET | `/reviews/destination/:slug` | none | — | Query: `page` (default 1), `limit` (default 10, max 50), `sort` (`newest`\|`highest`\|`lowest`). Published reviews only, plus a real `summary` (`average`/`count`/`distribution`) over every published review, independent of the page shown. `404` if the destination doesn't exist or isn't published. |
+| POST | `/reviews` | session | required | Body (`.strict()`): `destinationSlug`, `rating` (integer 1–5), `title` (optional, ≤120), `body` (optional, ≤2000) — a rating alone is valid. No `userId`/`destinationId`/`status`/`moderation` accepted. `404` if the destination doesn't resolve to a published one; `409` on a duplicate review (backed by a real unique index, not just an app-level check). Rate-limited: 5/hour per account, 20/hour per IP. |
+| GET | `/reviews/my` | session | — | Query: `page`, `limit` (max 50). The caller's own reviews, every status, with `rejectionReason` populated only when `status: 'rejected'` — the only place this endpoint ever appears for a customer. |
+| PATCH | `/reviews/:id` | session, owner-only | required | Body (`.strict()`): at least one of `rating`/`title`/`body`. Always resets `status` to `'pending'` and clears `moderation`. `404` for a missing or foreign-owned review (never `403`). |
+| DELETE | `/reviews/:id` | session, owner-only | required | Hard delete. `404` for a missing or foreign-owned review. |
+
 ## Booking requests (`/booking-requests`) — Phase 8
 
 Every route requires a session; same `401` pattern as `/trips`/`/favorites`. A
@@ -218,7 +231,7 @@ Every route requires a session. Every query/mutation is scoped to the current us
 
 | Method | Path | CSRF | Notes |
 |---|---|---|---|
-| GET | `/notifications` | — | Query: `unreadOnly` (`true`/`false`), `page`, `limit`. Returns `{ items, unreadCount, pagination }`. |
+| GET | `/notifications` | — | Query: `unreadOnly` (`true`/`false`), `page`, `limit`. Returns `{ items, unreadCount, pagination }`. `type` is one of `NOTIFICATION_TYPE_IDS` — `booking.*` (Phase 8) or, since Phase 9, `review.published`/`review.rejected`. |
 | PATCH | `/notifications/:id/read` | required | Idempotent. `404` for another user's notification. |
 | POST | `/notifications/read-all` | required | Marks every currently-unread notification for the caller read. |
 
@@ -231,12 +244,12 @@ these checks are the real, independent security boundary.
 
 | Method | Path | CSRF | Notes |
 |---|---|---|---|
-| GET | `/admin/dashboard` | — | Real aggregate counts: `users` (`total`/`active`/`suspended`), `destinations`/`packages`/`stories` (`total`/`published`/`unpublished`), `bookingRequests` (`total` plus a count per status, and the 5 most recent — Phase 8, a real aggregation over `BookingRequest`), `recentActivity` (last 10 audit-log entries). Nothing hardcoded. |
+| GET | `/admin/dashboard` | — | Real aggregate counts: `users` (`total`/`active`/`suspended`), `destinations`/`packages`/`stories` (`total`/`published`/`unpublished`), `bookingRequests` (`total` plus a count per status, and the 5 most recent — Phase 8, a real aggregation over `BookingRequest`), `reviews` (`total`/`pending`/`published`/`rejected` — Phase 9, one aggregation over `Review`), `recentActivity` (last 10 audit-log entries). Nothing hardcoded. |
 | GET | `/admin/destinations` | — | Query: `region`, `q`, `featured`, `isPublished`, `sort` (`name`\|`featured`\|`updatedAt`), `page`, `limit`. Every destination regardless of publication status. |
 | GET | `/admin/destinations/:id` | — | By ObjectId, not slug. `400` malformed id, `404` not found. |
 | POST | `/admin/destinations` | required | Full destination schema (see `docs/DATABASE_SCHEMA.md`). Duplicate slug → `400`, not `500`. |
 | PATCH | `/admin/destinations/:id` | required | Partial update, explicit allowlist. Changing `isPublished` logs a distinct `destination.publish`/`destination.unpublish` audit action instead of the generic `destination.update`. |
-| DELETE | `/admin/destinations/:id` | required | Hard delete. Refused with `409` if any `Trip` stop or `Favorite` still references it — unpublish instead. |
+| DELETE | `/admin/destinations/:id` | required | Hard delete. Refused with `409` if any `Trip` stop, `Favorite`, or (Phase 9) `Review` still references it — unpublish instead. |
 | GET/POST/PATCH/DELETE | `/admin/packages[/:id]` | required for mutations | Same shape as destinations. Operator `sourceUrl` must be `https://`. `bookingMode` cannot be set through this endpoint at all — the field isn't in the admin allowlist or Zod schema, so it stays permanently `'inquiry-only'`. A `priceAmount` change logs `package.price-change` instead of `package.update`. Delete refused `409` if any `Trip` still references the package's slug, or (Phase 8) any `BookingRequest` still references its `_id`. |
 | GET/POST/PATCH/DELETE | `/admin/stories[/:id]` | required for mutations | Full story schema (see `docs/DATABASE_SCHEMA.md`). `publishedAt` is set the first time a story becomes published, not re-set on every edit. |
 | GET | `/admin/users` | — | Query: `q` (name/email search), `role`, `accountStatus`, `page`, `limit`. Same sanitized user shape as `GET /users`. |
@@ -249,6 +262,10 @@ these checks are the real, independent security boundary.
 | GET | `/admin/booking-requests/:id` | — | Full detail, including `adminNotes` — the only endpoint that ever returns this field. |
 | PATCH | `/admin/booking-requests/:id/status` | required | Body: `status`, `message` (required, customer-visible), `confirmation` (required when `status: 'confirmed'`: `method`, `reference`, `confirmedAt`, `internalExplanation`), `operatorCancellationConfirmed` (required `true` when moving an already-`confirmed` request to `cancelled`). `409` if the transition isn't allowed by `BOOKING_STATUS_TRANSITIONS`; `400` if a required confirmation/acknowledgement is missing. Creates a `Notification` and sends a status-update email to the customer. |
 | POST | `/admin/booking-requests/:id/notes` | required | Body: `{ note }`. Appends to `adminNotes` — never visible to the customer. |
+| GET | `/admin/reviews` | — | Query: `status` (`pending`\|`published`\|`rejected`\|`all`, default `pending`), `destinationSlug` (exact match — an unknown slug returns an explicit empty page, not `404`), `page`, `limit` (max 50). Items carry only `{id, rating, title, body, status, createdAt, updatedAt, author: {id, name}, destination: {id, name, slug}, moderation}` — never a populated document. |
+| GET | `/admin/reviews/:id` | — | Same item shape as the list. `400` malformed id, `404` not found. |
+| PATCH | `/admin/reviews/:id/status` | required | Body (`.strict()`): `{status: 'published'}` or `{status: 'rejected', reason}` (reason mandatory, trimmed, non-empty, ≤500 chars). No `moderatedByAdminId`/`moderatedAt`/`userId`/`destinationId`/`moderation` accepted — moderator identity/timestamp always come from the session/server clock. `409` for an invalid transition or resubmitting the current status. **Response is `review.toObject()`** (`_id`, raw `userId`/`destinationId`) — a different shape than the list/detail view above; see `docs/REVIEWS.md` §7. Creates a `review.publish`/`review.reject` audit entry and a `review.published`/`review.rejected` notification for the author (fail-safe — a notification failure never fails this request). |
+| DELETE | `/admin/reviews/:id` | required | Permanent. Destination and author account untouched. Creates a `review.delete` audit entry; no notification. |
 
 ## Error shapes
 

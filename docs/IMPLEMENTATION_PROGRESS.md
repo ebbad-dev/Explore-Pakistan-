@@ -1003,3 +1003,196 @@ fake instant booking, or fake supplier reservation was implemented anywhere in t
 phase — `bookingMode` stays permanently `'inquiry-only'`, and a request only reaches
 `confirmed` when an administrator explicitly records genuine operator confirmation
 details. Phase 9 has not been started, per the brief's explicit instruction.
+
+## Phase 9 — Destination reviews (9A–9I)
+
+A customer rating/review system for destinations — submission, moderation, public
+display, dashboard statistics, and moderation-outcome notifications — delivered as
+nine milestones, each independently committed except 9A (an audit document only) and
+9I (this entry, documentation plus one navigation fix). See `docs/REVIEWS.md` for the
+full, consolidated technical reference; this entry is the phase-by-phase history.
+
+- **9A — Repository audit** (`docs/PHASE_9_AUDIT.md`, intentionally uncommitted and
+  untracked throughout 9A–9I per the brief's explicit instruction): confirmed, by
+  exhaustive search, that zero review/rating/comment/community functionality existed
+  anywhere in the codebase; proposed the destination-only (never package/story) scope,
+  no "verified visit" badge (a confirmed booking is never proof of travel), dynamic
+  aggregate computation (no denormalized counter), and reuse of every existing
+  admin/audit/notification primitive that the following milestones then followed.
+  No source, config, dependency, or database change — only this one file was written,
+  and it was never staged or committed in any later milestone.
+- **9B — Review model and destination deletion protection** (`d194ed0`): the `Review`
+  model (`userId`, `destinationId` — no denormalized `destinationSlug`, since a
+  destination's `slug` is admin-editable — `rating`, `title`, `body`, `status`,
+  `moderation`), its three real indexes (the unique `{userId, destinationId}` duplicate
+  guard verified against an actual initialized database index, not assumed from the
+  schema declaration), and `deleteDestination` extended to also refuse (409) a
+  destination referenced by a review, alongside the existing trip/favourite checks.
+  19 new model tests, 3 new destination-deletion tests. Full regression: 319/319
+  server tests (via `--maxWorkers=1`, documenting the same intermittent fork-worker
+  flake seen in earlier phases).
+- **9C — Customer review APIs** (`bec1a80`): `GET /reviews/destination/:slug` (public,
+  paginated, sortable, with a real dynamic average/count/distribution — `null`/zero
+  when empty, never fabricated), `POST /reviews`, `GET /reviews/my`, `PATCH`/
+  `DELETE /reviews/:id` (owner-scoped, identical 404 for missing/foreign-owned).
+  Deliberately no `isOwner` field on public items and no optional-auth refactor
+  — documented, not silently assumed — since the catalogue's small size makes a
+  later `GET /reviews/my` page-walk on the frontend both correct and cheap. Rate
+  limiting (5/account/hour, 20/IP/hour) proven in isolation. 52 new tests. Full
+  regression: 371/371 server tests (`--pool=threads --no-file-parallelism`, the stable
+  command used from this milestone forward).
+- **9D — Admin moderation APIs** (`de5fca8`): `GET /admin/reviews` (status/
+  destinationSlug filters, default `pending`), `GET /admin/reviews/:id`,
+  `PATCH /admin/reviews/:id/status` (publish/reject, mandatory validated reason,
+  server-resolved moderator identity/timestamp, explicit transition matrix, `409` for
+  an invalid transition or a repeat of the current status), `DELETE /admin/reviews/:id`
+  (permanent). Every successful action audit-logged (`review.publish`/`review.reject`/
+  `review.delete`); no audit entry for any failed/unauthorized/invalid attempt. 60 new
+  tests. Full regression: 431/431 server tests.
+- **9E — Customer review frontend** (`417c0f5`): the destination-page review section
+  (rating summary with an accessible, text-based distribution; published review cards;
+  sort; load-more pagination), an accessible keyboard star-rating input, the
+  submission/edit form (shared), sign-in redirect reusing the existing `?next=`
+  mechanism, and the Account page's "My Reviews" panel — all added to `src/main.jsx`
+  following this project's existing single-file convention. No backend change was
+  needed. 24 new frontend tests. Full regression: 189/189 frontend tests; production
+  build verified. Browser visual verification was not performed — no interactive
+  browser tool was available in that session, stated plainly rather than claimed.
+- **9F — Admin moderation frontend** (`6a8919a`): `ReviewsPage`/`ReviewDetailPage`
+  (`/admin/reviews[/:id]`), reusing the existing `DataTable`/`Pagination`/`AdminState`/
+  `ConfirmDialog` exactly as the booking-inquiry admin pages already do; a new
+  "Reviews" nav entry. Documented and worked around a real backend-contract finding
+  (not a backend change): `PATCH .../status`'s response is `review.toObject()`, a
+  different shape than the list/detail view, so the frontend re-fetches the detail
+  view after every successful mutation instead of trusting that response body. 32 new
+  tests. Full regression: 221/221 frontend tests; production build verified. Browser
+  verification again not performed/available.
+- **9G — Admin dashboard review statistics** (`6f6a1ed`): one additive
+  `reviews: {total, pending, published, rejected}` block on `GET /admin/dashboard`
+  (one `$group` aggregation over `Review`, alongside the existing booking-request
+  aggregation — not four separate queries), a new "Reviews" stat card, and the
+  smallest compatible frontend change needed to make its pending-filtered link work:
+  `ReviewsPage` previously ignored the URL entirely and now reads an initial
+  `?status=`. 16 new backend tests, 9 new frontend tests. Full regression: 440/440
+  server tests, 230/230 frontend tests (`--pool=threads --no-file-parallelism`,
+  noting the default parallel pool's transient timing flakiness under machine load,
+  not a regression); production build verified.
+- **9H — Moderation outcome notifications** (`c3ab918`): `review.published`/
+  `review.rejected` added to the existing `Notification` model's type enum (no new
+  model/collection); `createNotification()` called from
+  `updateReviewModerationStatus` after the status change and audit entry are already
+  committed, with the recipient always `review.userId` and the destination name
+  resolved server-side — reusing the existing fail-safe service unchanged, proven by
+  a test that mocks `Notification.create` to reject and confirms the moderation
+  response, review status, and audit entry are all unaffected. On the frontend: no
+  notification UI had existed anywhere before this milestone (the Phase 8 API had
+  never been consumed), so a new adapter and a new "Notifications" panel on the
+  Account page were added — the smallest coherent integration, not a new
+  notification system. 13 new backend tests, 17 new frontend tests. Full regression:
+  453/453 server tests, 242/242 frontend tests; production build verified. No review
+  email was added; Phase 8's booking email behavior was left untouched.
+- **9I — Final audit, end-to-end verification, and documentation** (this entry):
+  - **Source audit**: re-inspected the complete review-related backend and frontend
+    surface against the 9A–9H briefs. One genuine defect found and fixed: the
+    Phase 9H notification's "View in My Reviews" control was a bare
+    `<a href="#my-reviews">`, which only ever worked because the Notifications panel
+    happens to render exclusively on the Account page itself — it was not a real
+    `/account#my-reviews` navigation as the 9I brief's mandatory acceptance scenario
+    requires, and would not have worked from anywhere else. Fixed by changing it to a
+    React Router `<Link to="/account#my-reviews">` and adding a small
+    `useLocation().hash`-driven scroll-to-anchor effect on `AccountPage` (since a
+    router `Link` navigation, unlike a bare anchor click, does not trigger the
+    browser's native scroll-to-anchor behavior). 1 new test added
+    (`src/notifications.test.jsx`) asserting the real resulting pathname and hash
+    after a click; the existing href-assertion test was updated to expect
+    `/account#my-reviews` instead of the old bare `#my-reviews`. No other defect was
+    found in the backend or frontend review/notification/dashboard code across this
+    audit — every other invariant the brief asked to re-verify (ownership, CSRF,
+    cross-user isolation, moderation transitions, aggregation correctness, privacy of
+    the rejection reason, fail-safe notification behavior, destination-deletion
+    protection) was already covered by the existing automated suites from 9B–9H and
+    re-confirmed passing, and separately re-confirmed live against real MongoDB below.
+  - **Real-database end-to-end verification**, run against the actual Docker-backed
+    dev MongoDB (`explore-pakistan-mongo-dev`, database `explore_pakistan_dev`,
+    positively confirmed as the configured target before connecting) via a real,
+    independently-started Express process on an alternate port and `curl` as the
+    client — not Supertest/mongodb-memory-server: registered and verified two real
+    traveler accounts and one real administrator account (promoted via the same
+    direct-database bootstrap `createAdmin.js`-equivalent step used in every earlier
+    phase's live verification, never by fabricating a session); used one of the 16
+    pre-existing published destinations (`deosai`), never creating or modifying a
+    destination record. Verified the complete lifecycle end to end: Customer A
+    submitted a review (confirmed `pending` in MongoDB directly, visible only via
+    their own `/reviews/my`, invisible to Customer B and to the public API, excluded
+    from the aggregate); Customer B's attempts to edit/delete it and to call any
+    `/admin/reviews` route were rejected (`404`/`403`); an attempt to hard-delete the
+    referenced destination was refused (`409`, `reviewRefCount: 1`); the administrator
+    published it (audit entry recorded with the correct actor, exactly one
+    `review.published` notification created for Customer A only — zero for the admin
+    or Customer B — public API and dashboard stats updated correctly); Customer A
+    edited it (status real-returned to `pending`, moderation cleared, vanished from
+    the public list and aggregate again, no edit notification created); the
+    administrator rejected it with a real reason (reason visible only via Customer
+    A's own `/reviews/my`, confirmed absent from the public API response text, a
+    `review.rejected` notification created whose message was confirmed not to contain
+    the reason text); the administrator republished it (reason cleared, a fresh
+    `review.published` notification created — 3 notifications total by this point,
+    confirming reversals are new events, not reused ones); Customer A deleted it
+    (public list/aggregate returned to empty/zero; the 3 notifications and 3 audit log
+    entries from this run were confirmed still present, i.e. deletion never retroactively
+    erases history); dashboard `reviews` stats were checked at every status
+    transition and matched exactly (`1/1/0/0` → `1/0/1/0` → `0/0/0/0` after deletion).
+    A live (non-mocked) notification-outage simulation was deliberately not attempted
+    against the shared running process, to avoid any risk to it; the existing mocked
+    automated test (9H, re-confirmed passing in this milestone's regression) is the
+    evidence for that specific requirement. **Cleanup**: all 3 test user accounts and
+    their 3 notification/3 audit-log records were removed via a script scoped by
+    exact email match; the database was re-queried afterward and found to exactly
+    match its pre-verification baseline (`users: 0, reviews: 0, notifications: 0,
+    auditlogs: 0, destinations: 16` — unchanged) — no pre-existing data was touched,
+    no collection was dropped or reset.
+  - **Browser visual verification**: not performed. No Playwright/Cypress/other
+    browser-automation framework exists in this repository, and no interactive
+    browser tool was available in this session, consistent with every prior Phase 9
+    frontend milestone (9E, 9F, 9H). This limitation is stated here plainly rather
+    than substituted with unit-test results presented as visual confirmation.
+  - **Final regression**, re-run after the navigation fix above: 453/453 server tests
+    (`npx vitest run --pool=threads --no-file-parallelism`, server/), 243/243 frontend
+    tests (same command, root), production build (`npx vite build`) succeeds with no
+    new warnings.
+  - **New documentation**: `docs/REVIEWS.md` (the canonical, consolidated reference —
+    overview, scope, lifecycle, schema, indexes, every customer/admin endpoint with
+    real request/response examples, auth/CSRF/validation/rate-limiting, privacy and
+    moderation rules, aggregation, pagination, frontend/admin integration, dashboard
+    statistics, notification types/delivery/read-unread/fail-safe behavior, testing
+    strategy, known limitations, and explicitly deferred features).
+  - **Updated documentation**: `docs/DATABASE_SCHEMA.md` (`reviews` collection, the
+    extended `notifications` type enum, a destination-deletion-guard note),
+    `docs/API_DOCUMENTATION.md` (`/reviews` and `/admin/reviews*` endpoint tables, the
+    dashboard's `reviews` block, the extended notification-type note),
+    `docs/SECURITY.md` (a full "Destination reviews and moderation" section plus a new
+    "Known limitations" entry on the lack of a site-wide notification entry point),
+    `docs/ADMIN_DASHBOARD.md` (the review-moderation area, the dashboard's review
+    stat card), `docs/NOTIFICATIONS.md` (the two new types, recipient/content/
+    fail-safe behavior, the Account-page panel, the `/account#my-reviews`
+    navigation, and two new "Known limitations" entries). `docs/PHASE_9_AUDIT.md` was
+    read but never modified.
+
+### Phase 9 completion summary
+
+All eight review-feature commits (`d194ed0` 9B through `c3ab918` 9H) plus this entry's
+one navigation-fix-and-documentation commit are local, independently reviewable
+commits — none squashed or amended. No deployment or push to a remote has been
+performed at any point in this phase. The one real-database verification run (9I)
+created only clearly-scoped test accounts and records, all removed afterward and
+confirmed clean against the pre-verification baseline; no pre-existing destination,
+user, or other application data was modified or deleted. No package review, story
+comment, helpful vote, review report, verified-visit badge, review email, AI/LLM
+feature, denormalized rating counter, or second notification system was implemented
+anywhere in this phase. All Phase 8 booking-inquiry behavior (lifecycle, transition
+matrix, snapshot, idempotency, notifications, email) remains intact and unmodified —
+confirmed by its own test suites passing unchanged in every full regression run
+throughout Phase 9. Browser visual verification was not performed in any Phase 9
+milestone, stated honestly rather than claimed; every other acceptance criterion in
+the 9I brief was verified either by the automated suites, by the real-MongoDB
+end-to-end run, or both.

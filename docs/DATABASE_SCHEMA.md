@@ -53,6 +53,10 @@ Predates Phase 5 — migrated from `src/data/destinations.js`. Key fields: `slug
 `featured`, `isPublished`. Indexes: `region`, `categories`, `{featured, isPublished}`, and
 a text index on `name`/`tagline`/`description` for search.
 
+A destination cannot be hard-deleted while any `Trip` stop, `Favorite`, or (since
+Phase 9) `Review` still references it — the admin delete endpoint returns `409` with
+the three reference counts instead; see `docs/REVIEWS.md` §4/§14.
+
 ## `packages` (`server/src/modules/packages/package.model.js`)
 
 Predates Phase 5 — migrated from `src/data/packages.js`. Key fields: `slug` (unique),
@@ -195,15 +199,35 @@ a text index on `customerEmail`/`customerName`/`requestNumber` (admin search).
 database) is the explicit, server-side-only transition matrix every status change is
 checked against — see `docs/BOOKING_REQUESTS.md`.
 
-## `notifications` (`server/src/modules/notifications/notification.model.js`) — Phase 8
+## `reviews` (`server/src/modules/reviews/review.model.js`) — Phase 9
+
+A customer rating/review of a single **destination**. See `docs/REVIEWS.md` for the
+full lifecycle; this is the field reference.
 
 | Field | Type | Notes |
 |---|---|---|
 | `userId` | ObjectId ref `User`, required | |
-| `type` | String enum (`NOTIFICATION_TYPE_IDS`) | Booking-specific today; the shape itself assumes nothing about what generates a notification. |
+| `destinationId` | ObjectId ref `Destination`, required | **No denormalized `destinationSlug`** — a destination's `slug` is admin-editable, so a cached copy here could silently go stale; the current slug/name is always resolved live through this reference. |
+| `rating` | Number, required | Integer, 1–5 (`min`/`max` + a `Number.isInteger` validator). |
+| `title` | String, max 120, default `''` | Optional. |
+| `body` | String, max 2000, default `''` | Optional — a rating alone is a complete review. |
+| `status` | String enum (`pending`\|`published`\|`rejected`), default `'pending'` | |
+| `moderation` | subdocument or `null` (`moderatedByAdminId`, `moderatedAt`, `reason`) | `null` while `pending`; required (schema-level) once present; a `pre('validate')` hook additionally requires its presence whenever `status === 'rejected'`. |
+
+**Indexes**: `{userId, destinationId}` **unique** (the real, concurrency-safe
+duplicate-review guard — not just an application-level check);
+`{destinationId, status, createdAt}` (the public destination-review listing);
+`{status, createdAt}` (the admin moderation queue).
+
+## `notifications` (`server/src/modules/notifications/notification.model.js`) — Phase 8, extended Phase 9
+
+| Field | Type | Notes |
+|---|---|---|
+| `userId` | ObjectId ref `User`, required | |
+| `type` | String enum (`NOTIFICATION_TYPE_IDS`) | Booking-specific at first (Phase 8); Phase 9 adds `review.published`/`review.rejected` to the same enum — no new model or collection. |
 | `title` | String, required, max 200 | |
 | `message` | String, required, max 1000 | |
-| `resourceType` | String, required | `BookingRequest` today. |
+| `resourceType` | String, required | `BookingRequest` or, since Phase 9, `Review`. |
 | `resourceId` | ObjectId, default `null` | |
 | `readAt` | Date, default `null` | |
 | `createdAt` | Date | `timestamps: { createdAt: true, updatedAt: false }`. |
