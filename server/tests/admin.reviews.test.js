@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import argon2 from 'argon2';
 import { startTestDb, stopTestDb, clearTestDb } from './dbTestHelper.js';
@@ -7,6 +7,8 @@ import { User } from '../src/modules/users/user.model.js';
 import { Destination } from '../src/modules/destinations/destination.model.js';
 import { Review } from '../src/modules/reviews/review.model.js';
 import { AuditLog } from '../src/modules/admin/auditLog.model.js';
+import { Notification } from '../src/modules/notifications/notification.model.js';
+import mongoose from 'mongoose';
 
 const app = createApp();
 
@@ -55,6 +57,7 @@ describe('Admin review moderation API (Phase 9D)', () => {
     await User.init();
     await Destination.init();
     await Review.init();
+    await Notification.init();
   }, 180_000);
   afterAll(async () => { await stopTestDb(); });
   beforeEach(async () => { await clearTestDb(); });
@@ -533,6 +536,187 @@ describe('Admin review moderation API (Phase 9D)', () => {
       const csrf = await getCsrf(agent);
       await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'published' });
       expect(await AuditLog.countDocuments({ resourceType: 'Review' })).toBe(0);
+    });
+  });
+
+  describe('moderation notifications (Phase 9H)', () => {
+    it('publishing a pending review creates exactly one review.published notification for its author', async () => {
+      const dest = await makeDestination({ slug: 'skardu', name: 'Skardu' });
+      const review = await makeReview({ status: 'pending', destinationId: dest._id, userEmail: 'author@example.com' });
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'published' });
+
+      const notifications = await Notification.find({ userId: review.userId }).lean();
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0].type).toBe('review.published');
+      expect(notifications[0].resourceType).toBe('Review');
+      expect(notifications[0].resourceId.toString()).toBe(review._id.toString());
+      expect(notifications[0].message).toContain('Skardu');
+      expect(notifications[0].message.toLowerCase()).toContain('publicly visible');
+    });
+
+    it('rejecting a review creates exactly one review.rejected notification for its author, directing to My Reviews, without the reason', async () => {
+      const dest = await makeDestination({ slug: 'skardu', name: 'Skardu' });
+      const review = await makeReview({ status: 'pending', destinationId: dest._id, userEmail: 'author@example.com' });
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf)
+        .send({ status: 'rejected', reason: 'Does not describe a genuine destination experience.' });
+
+      const notifications = await Notification.find({ userId: review.userId }).lean();
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0].type).toBe('review.rejected');
+      expect(notifications[0].message).toContain('Skardu');
+      expect(notifications[0].message).toMatch(/my reviews/i);
+      expect(notifications[0].message).not.toContain('Does not describe a genuine destination experience.');
+
+      // The real reason is still on the Review document itself, reachable
+      // only through the authenticated customer API — never duplicated
+      // into the notification.
+      const stored = await Review.findById(review._id).lean();
+      expect(stored.moderation.reason).toBe('Does not describe a genuine destination experience.');
+    });
+
+    it('only the review\'s own author receives the notification — not the admin, not another user', async () => {
+      const dest = await makeDestination();
+      const review = await makeReview({ status: 'pending', destinationId: dest._id, userEmail: 'author@example.com' });
+      const otherUser = await createUser({ email: 'bystander@example.com' });
+      const agent = request.agent(app);
+      await loginAsAdmin(agent, 'moderator@example.com');
+      const admin = await User.findOne({ email: 'moderator@example.com' });
+      const csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'published' });
+
+      expect(await Notification.countDocuments({ userId: review.userId })).toBe(1);
+      expect(await Notification.countDocuments({ userId: admin._id })).toBe(0);
+      expect(await Notification.countDocuments({ userId: otherUser._id })).toBe(0);
+    });
+
+    it('two different authors each receive a notification only for their own review', async () => {
+      const dest = await makeDestination();
+      const reviewA = await makeReview({ status: 'pending', destinationId: dest._id, userEmail: 'a@example.com' });
+      const reviewB = await makeReview({ status: 'pending', destinationId: dest._id, userEmail: 'b@example.com' });
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      let csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${reviewA._id}/status`).set('x-csrf-token', csrf).send({ status: 'published' });
+      csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${reviewB._id}/status`).set('x-csrf-token', csrf).send({ status: 'rejected', reason: 'spam' });
+
+      expect(await Notification.countDocuments({ userId: reviewA.userId })).toBe(1);
+      expect(await Notification.countDocuments({ userId: reviewB.userId })).toBe(1);
+      const notifA = await Notification.findOne({ userId: reviewA.userId });
+      const notifB = await Notification.findOne({ userId: reviewB.userId });
+      expect(notifA.type).toBe('review.published');
+      expect(notifB.type).toBe('review.rejected');
+    });
+
+    it('creates no notification for an invalid transition', async () => {
+      const review = await makeReview({ status: 'published' });
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'published' });
+      expect(await Notification.countDocuments({ resourceType: 'Review' })).toBe(0);
+    });
+
+    it('creates no notification for a repeated submission of the current status', async () => {
+      const review = await makeReview({ status: 'rejected', moderation: { moderatedByAdminId: new mongoose.Types.ObjectId(), moderatedAt: new Date(), reason: 'old' } });
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'rejected', reason: 'old' });
+      expect(await Notification.countDocuments({ resourceType: 'Review' })).toBe(0);
+    });
+
+    it('creates no notification for a missing review', async () => {
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      await agent.patch('/api/v1/admin/reviews/507f1f77bcf86cd799439011/status').set('x-csrf-token', csrf).send({ status: 'published' });
+      expect(await Notification.countDocuments({ resourceType: 'Review' })).toBe(0);
+    });
+
+    it('creates no notification for failed validation (missing rejection reason)', async () => {
+      const review = await makeReview({ status: 'pending' });
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'rejected' });
+      expect(await Notification.countDocuments({ resourceType: 'Review' })).toBe(0);
+    });
+
+    it('creates no notification for an unauthorized request', async () => {
+      const review = await makeReview({ status: 'pending' });
+      await createUser({ email: 'traveler@example.com' });
+      const agent = request.agent(app);
+      await loginAgent(agent, 'traveler@example.com');
+      const csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'published' });
+      expect(await Notification.countDocuments({ resourceType: 'Review' })).toBe(0);
+    });
+
+    it('creates no moderation notification when a review is deleted', async () => {
+      const review = await makeReview();
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      await agent.delete(`/api/v1/admin/reviews/${review._id}`).set('x-csrf-token', csrf);
+      expect(await Notification.countDocuments({ resourceType: 'Review' })).toBe(0);
+    });
+
+    it('a published-to-rejected reversal generates a fresh review.rejected notification (not the earlier one)', async () => {
+      const review = await makeReview({ status: 'published' });
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'rejected', reason: 'reconsidered' });
+
+      const notifications = await Notification.find({ userId: review.userId }).lean();
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0].type).toBe('review.rejected');
+    });
+
+    it('a rejected-to-published reversal generates a fresh review.published notification', async () => {
+      const review = await makeReview({
+        status: 'rejected',
+        moderation: { moderatedByAdminId: new mongoose.Types.ObjectId(), moderatedAt: new Date(), reason: 'old' },
+      });
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+      await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'published' });
+
+      const notifications = await Notification.find({ userId: review.userId }).lean();
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0].type).toBe('review.published');
+    });
+
+    it('a notification-service failure never fails the moderation request, rolls back the status, or removes the audit event', async () => {
+      const review = await makeReview({ status: 'pending' });
+      const agent = request.agent(app);
+      await loginAsAdmin(agent);
+      const csrf = await getCsrf(agent);
+
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const createSpy = vi.spyOn(Notification, 'create').mockRejectedValueOnce(new Error('simulated notification outage'));
+
+      const res = await agent.patch(`/api/v1/admin/reviews/${review._id}/status`).set('x-csrf-token', csrf).send({ status: 'published' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.status).toBe('published');
+
+      const stored = await Review.findById(review._id);
+      expect(stored.status).toBe('published');
+
+      expect(await AuditLog.countDocuments({ action: 'review.publish', resourceId: review._id })).toBe(1);
+      expect(consoleErrorSpy).toHaveBeenCalled();
+
+      createSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
     });
   });
 

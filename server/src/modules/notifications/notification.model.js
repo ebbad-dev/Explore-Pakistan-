@@ -2,13 +2,16 @@ import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
-// Booking-specific today (brief §16), but the shape is generic enough to
-// cover a future notification type without a schema change — `type` is a
-// plain validated string, not a hardcoded assumption that every
-// notification is about a booking.
+// Booking-specific at first (brief §16), but the shape is generic enough
+// to cover a future notification type without a schema change — `type` is
+// a plain validated string, not a hardcoded assumption that every
+// notification is about a booking. Phase 9H adds the two review-
+// moderation-outcome types on top, reusing this exact model/service/API —
+// no second notification system.
 export const NOTIFICATION_TYPE_IDS = [
   'booking.received', 'booking.under_review', 'booking.operator_contacted',
   'booking.awaiting_customer', 'booking.confirmed', 'booking.declined', 'booking.cancelled',
+  'review.published', 'review.rejected',
 ];
 
 const notificationSchema = new Schema(

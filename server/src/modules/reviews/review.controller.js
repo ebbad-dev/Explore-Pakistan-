@@ -3,6 +3,7 @@ import { Destination } from '../destinations/destination.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { recordAuditLog } from '../admin/auditLog.service.js';
+import { createNotification } from '../notifications/notification.service.js';
 
 function sortSpecFor(sort) {
   if (sort === 'highest') return { rating: -1, createdAt: -1 };
@@ -287,6 +288,38 @@ export const updateReviewModerationStatus = asyncHandler(async (req, res) => {
     resourceId: review._id,
     summary: `${toStatus === 'published' ? 'Published' : 'Rejected'} review ${review._id} (${fromStatus} → ${toStatus}).`,
     metadata: { fromStatus, toStatus, destinationId: review.destinationId, rating: review.rating },
+  });
+
+  // Reached only after the status change has actually been saved and
+  // audited — never for a validation error, a missing review, an invalid
+  // transition, or a repeat of the current status (all of those return
+  // before this point). createNotification() is the existing fail-safe,
+  // write-and-move-on service (notification.service.js, same one Phase 8
+  // booking events already use): a failure here is caught and logged
+  // inside that service, and never turns this already-successful
+  // moderation response into a failure, never rolls back the review, and
+  // never removes the audit event just recorded above.
+  //
+  // The destination name is resolved here, server-side, from the review's
+  // own destinationId — never trusted from the request — and is allowed
+  // to be absent (a destination can be deleted independently of its
+  // reviews is not possible per destination.controller.js's reference
+  // guard, but this still degrades gracefully rather than assuming).
+  const destination = await Destination.findById(review.destinationId).select('name').lean();
+  const destinationName = destination?.name || 'this destination';
+  await createNotification({
+    userId: review.userId,
+    type: toStatus === 'published' ? 'review.published' : 'review.rejected',
+    title: toStatus === 'published' ? 'Your review was published' : 'Your review was not approved',
+    // Never the rejection reason itself — that stays on the Review
+    // document's moderation subdocument, reachable only through the
+    // authenticated GET /reviews/my response (review.controller.js's
+    // listMyReviews), never duplicated into notification data.
+    message: toStatus === 'published'
+      ? `Your review for ${destinationName} is now publicly visible.`
+      : `Your review for ${destinationName} was not approved. Open My Reviews to see the reason.`,
+    resourceType: 'Review',
+    resourceId: review._id,
   });
 
   ok(res, review.toObject(), `Review ${toStatus}.`);

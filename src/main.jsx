@@ -17,7 +17,7 @@ import {
   BookmarkCheck, Calendar, Camera, Car, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   Clock, Coins, Compass, Copy, Crown, ExternalLink, Eye, EyeOff, Footprints, Gem, Heart, HelpCircle,
   Info, Landmark, LayoutGrid, Leaf, List, Loader2, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned,
-  Menu, Mountain, Navigation, Pause, Pencil, Play, Plus, Printer, Receipt, RotateCcw,
+  Bell, Menu, Mountain, Navigation, Pause, Pencil, Play, Plus, Printer, Receipt, RotateCcw,
   Route as RouteIcon, Scale, Search, Send, Share2, Shield, SlidersHorizontal, Snowflake,
   Square, Star, Sun, Ticket, Trash2, Trees, User, Users, Utensils, Volume2, VolumeX, Wallet, Waves, X,
 } from 'lucide-react';
@@ -59,6 +59,7 @@ import * as tripsApi from './services/api/trips.js';
 import * as favoritesApi from './services/api/favorites.js';
 import * as bookingRequestsApi from './services/api/bookingRequests.js';
 import * as reviewsApi from './services/api/reviews.js';
+import * as notificationsApi from './services/api/notifications.js';
 import { ApiError } from './services/api/client.js';
 import { AdminApp } from './admin/AdminApp.jsx';
 
@@ -2538,6 +2539,89 @@ function ReviewsSection({ destinationSlug, destinationName }) {
   );
 }
 
+// Account-page notifications panel (Phase 9H). The Notification API has
+// existed since Phase 8 (booking-status emails/in-app records), but
+// nothing in the frontend ever listed, read, or marked one read before
+// this — this is the smallest coherent integration of the *existing*
+// model/service/API/read-unread operations, not a new notification
+// system. Generic by design: it renders whatever `title`/`message` the
+// server already produced for *any* type (booking.* or review.*) without
+// a type-specific switch, so a future notification type needs no frontend
+// change here either.
+function NotificationsPanel() {
+  const { notify } = useApp();
+  const [status, setStatus] = useState('loading'); // loading | ready | error
+  const [items, setItems] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const load = useCallback(() => {
+    setStatus('loading');
+    notificationsApi.listNotifications({ page: 1, limit: 20 })
+      .then((data) => { setItems(data.items); setUnreadCount(data.unreadCount); setStatus('ready'); })
+      .catch(() => setStatus('error'));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const markRead = async (id) => {
+    try {
+      const updated = await notificationsApi.markNotificationRead(id);
+      setItems((list) => list.map((n) => (n._id === id ? updated : n)));
+      setUnreadCount((c) => Math.max(0, c - 1));
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Could not update this notification.', { tone: 'warn' });
+    }
+  };
+
+  const markAllRead = async () => {
+    try {
+      await notificationsApi.markAllNotificationsRead();
+      const now = new Date().toISOString();
+      setItems((list) => list.map((n) => (n.readAt ? n : { ...n, readAt: now })));
+      setUnreadCount(0);
+      notify('All notifications marked read.');
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Could not mark all notifications read.', { tone: 'warn' });
+    }
+  };
+
+  if (status === 'loading') return <EmptyState level={4} icon={Loader2} title="Loading notifications…" />;
+  if (status === 'error') {
+    return <EmptyState level={4} icon={AlertCircle} title="Couldn’t load notifications" actions={<button type="button" className="btn btn-ghost btn-sm" onClick={load}>Try again</button>} />;
+  }
+  if (!items.length) {
+    return <p className="muted small">You don&rsquo;t have any notifications yet.</p>;
+  }
+
+  return (
+    <>
+      {unreadCount > 0 && (
+        <div className="d-flex justify-content-between align-items-center mb-2">
+          <span className="small muted">{unreadCount} unread</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={markAllRead}>Mark all read</button>
+        </div>
+      )}
+      <ul className="plain-list notifications-list">
+        {items.map((n) => (
+          <li key={n._id} className={cx('notification-item', !n.readAt && 'notification-item--unread')}>
+            <div className="d-flex flex-wrap justify-content-between align-items-start gap-2">
+              <div>
+                <strong>{n.title}</strong>
+                <p className="mb-1">{n.message}</p>
+                {/* Only an in-page anchor to the My Reviews panel already
+                    on this same Account page — never a field invented on
+                    the Notification model, which has no link/url/href. */}
+                {n.resourceType === 'Review' && <a href="#my-reviews" className="btn-link-plain">View in My Reviews</a>}
+                <div className="small muted">{formatDate(n.createdAt)}</div>
+              </div>
+              {!n.readAt && <button type="button" className="btn btn-ghost btn-sm" onClick={() => markRead(n._id)}>Mark read</button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 // "My Reviews" on the Account page (brief §11) — reuses OwnReviewCard and
 // ReviewForm exactly as the destination page does, so edit/delete/pending-
 // on-edit behaviour is defined once.
@@ -4564,10 +4648,14 @@ function AccountPage() {
         </div>
       </div>
       <div className="panel mt-4">
+        <h2 className="h-sub"><Bell size={18} aria-hidden="true" /> Notifications</h2>
+        <NotificationsPanel />
+      </div>
+      <div className="panel mt-4">
         <h2 className="h-sub"><Send size={18} aria-hidden="true" /> My travel inquiries</h2>
         <MyInquiriesPanel />
       </div>
-      <div className="panel mt-4">
+      <div className="panel mt-4" id="my-reviews">
         <h2 className="h-sub"><Star size={18} aria-hidden="true" /> My reviews</h2>
         <MyReviewsPanel />
       </div>
