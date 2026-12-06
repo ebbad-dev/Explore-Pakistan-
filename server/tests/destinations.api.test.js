@@ -62,4 +62,70 @@ describe('GET /api/v1/destinations', () => {
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.data.items)).toBe(true);
   });
+
+  it('accepts a comma-separated list of values for a csv-enum filter', async () => {
+    const res = await request(app).get('/api/v1/destinations?region=sindh,punjab');
+    expect(res.status).toBe(200);
+    res.body.data.items.forEach((d) => expect(['sindh', 'punjab']).toContain(d.region));
+    expect(res.body.data.items.length).toBeGreaterThan(0);
+  });
+
+  it('filters by season', async () => {
+    const res = await request(app).get('/api/v1/destinations?season=winter');
+    expect(res.status).toBe(200);
+    res.body.data.items.forEach((d) => expect(d.bestSeasons).toContain('winter'));
+    expect(res.body.data.items.length).toBeGreaterThan(0);
+  });
+
+  it('filters by difficulty', async () => {
+    const res = await request(app).get('/api/v1/destinations?difficulty=moderate');
+    expect(res.status).toBe(200);
+    res.body.data.items.forEach((d) => expect(d.difficulty).toBe('moderate'));
+    expect(res.body.data.items.length).toBeGreaterThan(0);
+  });
+
+  it('rejects one bad value inside an otherwise-valid csv list with 400', async () => {
+    const res = await request(app).get('/api/v1/destinations?region=sindh,not-a-real-region');
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+  });
+
+  it('rejects a limit above the allowed maximum with 400', async () => {
+    const res = await request(app).get('/api/v1/destinations?limit=500');
+    expect(res.status).toBe(400);
+  });
+
+  it('text-searches by name/tagline/description via q', async () => {
+    const res = await request(app).get('/api/v1/destinations?q=Hunza');
+    expect(res.status).toBe(200);
+    expect(res.body.data.items.some((d) => d.slug === 'hunza')).toBe(true);
+  });
+
+  it('an unmatched q returns an empty list, not an error', async () => {
+    const res = await request(app).get('/api/v1/destinations?q=zzz-nonexistent-term-zzz');
+    expect(res.status).toBe(200);
+    expect(res.body.data.items).toEqual([]);
+    expect(res.body.data.pagination.total).toBe(0);
+  });
+
+  it('sort=featured orders featured destinations first, name otherwise', async () => {
+    const res = await request(app).get('/api/v1/destinations?sort=featured');
+    expect(res.status).toBe(200);
+    const names = res.body.data.items.map((d) => d.name);
+    expect(names).toEqual([...names].sort());
+  });
+
+  it('every destination response carries the success/message/data envelope', async () => {
+    const res = await request(app).get('/api/v1/destinations');
+    expect(res.body).toHaveProperty('success', true);
+    expect(res.body).toHaveProperty('message');
+    expect(res.body).toHaveProperty('data');
+  });
+
+  it('every destination error response carries the success/message/errors envelope', async () => {
+    const res = await request(app).get('/api/v1/destinations/no-such-slug-at-all');
+    expect(res.body).toHaveProperty('success', false);
+    expect(res.body).toHaveProperty('message');
+    expect(res.body).toHaveProperty('errors');
+  });
 });

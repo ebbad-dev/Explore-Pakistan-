@@ -43,4 +43,59 @@ describe('GET /api/v1/packages', () => {
     const res = await request(app).get('/api/v1/packages/not-a-real-package');
     expect(res.status).toBe(404);
   });
+
+  it('filters by minDays/maxDays duration range', async () => {
+    const res = await request(app).get('/api/v1/packages?minDays=5&maxDays=7');
+    expect(res.status).toBe(200);
+    res.body.data.items.forEach((p) => {
+      expect(p.duration.maxDays).toBeGreaterThanOrEqual(5);
+      expect(p.duration.minDays).toBeLessThanOrEqual(7);
+    });
+    expect(res.body.data.items.length).toBeGreaterThan(0);
+  });
+
+  it('text-searches titles via q', async () => {
+    const res = await request(app).get('/api/v1/packages?q=hunza');
+    expect(res.status).toBe(200);
+    expect(res.body.data.items.length).toBeGreaterThan(0);
+    res.body.data.items.forEach((p) => expect(p.title.toLowerCase()).toContain('hunza'));
+  });
+
+  it('an unmatched destination filter returns an empty list, not an error', async () => {
+    const res = await request(app).get('/api/v1/packages?destination=not-a-real-destination');
+    expect(res.status).toBe(200);
+    expect(res.body.data.items).toEqual([]);
+    expect(res.body.data.pagination.total).toBe(0);
+  });
+
+  it('rejects a non-numeric minDays with 400', async () => {
+    const res = await request(app).get('/api/v1/packages?minDays=not-a-number');
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+  });
+
+  it('rejects a limit above the allowed maximum with 400', async () => {
+    const res = await request(app).get('/api/v1/packages?limit=500');
+    expect(res.status).toBe(400);
+  });
+
+  it('paginates with page/limit', async () => {
+    const res = await request(app).get('/api/v1/packages?limit=2&page=1');
+    expect(res.body.data.items.length).toBeLessThanOrEqual(2);
+    expect(res.body.data.pagination.limit).toBe(2);
+  });
+
+  it('every package response carries the success/message/data envelope', async () => {
+    const res = await request(app).get('/api/v1/packages');
+    expect(res.body).toHaveProperty('success', true);
+    expect(res.body).toHaveProperty('message');
+    expect(res.body).toHaveProperty('data');
+  });
+
+  it('every package error response carries the success/message/errors envelope', async () => {
+    const res = await request(app).get('/api/v1/packages/no-such-slug-at-all');
+    expect(res.body).toHaveProperty('success', false);
+    expect(res.body).toHaveProperty('message');
+    expect(res.body).toHaveProperty('errors');
+  });
 });
