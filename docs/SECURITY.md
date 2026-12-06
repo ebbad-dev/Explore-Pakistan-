@@ -211,6 +211,53 @@ everywhere one is looked up, changed, or removed:
   - No upload is logged to the audit log unless it actually succeeds (rejected uploads —
     wrong content, no file, oversized — record nothing).
 
+## Booking inquiries and notifications (Phase 8)
+
+- **No guest booking.** Every `/booking-requests` and `/notifications` route requires
+  `authenticate` — there is no anonymous inquiry endpoint, per the brief's explicit
+  scope limit.
+- **Never trusts client-submitted package data.** `POST /booking-requests` accepts
+  only a package *slug*; the server resolves the real `Package` document and builds
+  the `packageSnapshot` itself. `customerName`/`customerEmail` come from the
+  authenticated session, never the request body. The create/cancel schemas are
+  `.strict()` — an attempt to also send `userId`, `requestNumber`, `status`, any
+  price/operator field, or `confirmation` data is rejected outright (`400`), not
+  silently dropped (verified by a dedicated test).
+- **No path to fake instant booking.** `bookingMode` isn't in any admin allowlist or
+  Zod schema anywhere — it stays permanently `'inquiry-only'`, unchanged since Phase 7.
+- **A request can only reach `confirmed` with genuine operator confirmation attached
+  in the same request.** `PATCH /admin/booking-requests/:id/status` requires a
+  `confirmation` object when the target status is `confirmed`; there is no way to
+  reach it by merely viewing the request, changing it to "under review", or recording
+  that the operator was contacted. Every transition is checked against an explicit,
+  server-side-only matrix (`BOOKING_STATUS_TRANSITIONS`) — the frontend/admin UI only
+  ever offers what that matrix allows, but the server re-validates independently of
+  what was offered. Cancelling an already-`confirmed` request requires an additional
+  explicit `operatorCancellationConfirmed: true` acknowledgement.
+- **Cross-user isolation** follows the exact `Trip`/`Favorite` precedent: `GET`/
+  `cancel` on another user's booking request, or marking another user's notification
+  read, returns the identical `404` as a nonexistent one, never `403`.
+- **`adminNotes` is never exposed to a customer.** Every customer-facing query
+  explicitly excludes it (`.select('-adminNotes')`), and the one response path that
+  can't use `.select()` (the freshly-created document) strips it via a shared
+  `toCustomerView()` helper — not a per-call-site convention that could be forgotten,
+  a single enforcement point every customer-facing controller function goes through.
+- **Idempotency is a real database constraint, not just application logic.** The
+  `Idempotency-Key` header is validated against a strict pattern before use; a replay
+  returns the original request's own response. The underlying uniqueness is a partial
+  compound index on `{userId, idempotencyKey}` — unique per user, never applied to a
+  request created without a key, mirroring `Trip.sourceLocalId`'s existing pattern.
+- **Email/notification failures never roll back a saved request.** Both
+  `createNotification()` and the booking controller's `safeSendEmail()` wrapper catch
+  and log their own failures rather than ever failing or rolling back the real
+  request/status-change that triggered them (verified by a test that forces the email
+  provider to reject and confirms the booking request is still saved).
+- **Package deletion is refused if any booking request references it** (`409`,
+  extending the Phase 7 `Trip`-reference guard) — `prefer unpublishing` applies to a
+  package with inquiry history exactly as it already did for one with trip history.
+- **No destructive deletion of a `BookingRequest`** — only status transitions
+  (including cancellation) exist; there is no delete endpoint for this collection.
+
 ## Known limitations (not addressed in this phase)
 
 - No account lockout beyond per-IP rate limiting.

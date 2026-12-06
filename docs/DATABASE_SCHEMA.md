@@ -160,3 +160,53 @@ delete route for this collection.
 This is ordinary database-level logging, not a tamper-proof or append-only store — no
 claim of cryptographic immutability is made, since the database and infrastructure do
 not actually enforce one.
+
+## `bookingrequests` (`server/src/modules/booking-requests/bookingRequest.model.js`) — Phase 8
+
+A genuine inquiry record, never a reservation. See `docs/BOOKING_REQUESTS.md` for the
+full lifecycle; this is the field reference.
+
+| Field | Type | Notes |
+|---|---|---|
+| `userId` | ObjectId ref `User`, required | |
+| `requestNumber` | String, unique, required | Human-readable reference, e.g. `EP-20260601-ABCDEF` (`generateRequestNumber()`). |
+| `idempotencyKey` | String, default `null` | Present only for requests created via the `Idempotency-Key` header. |
+| `packageId` | ObjectId ref `Package`, required | The live reference — checked before a package can be hard-deleted. |
+| `packageSnapshot` | subdocument (`slug`, `title`, `operatorName`, `operatorSourceUrl`, `destinationSlugs`, `durationLabel`, `priceAmount`, `currency`, `priceBasis`, `priceQualifier`, `priceVerifiedAt`) | Built server-side from the real `Package` at creation time; never updated afterward, even if the live package changes. |
+| `startDate` / `endDate` | String (`'YYYY-MM-DD'`), required | Same convention as `Trip.startDate` — deliberately not a `Date`, to avoid timezone-shift bugs. |
+| `travelerCount` | Number, required, 1–50 | |
+| `flexibleDates` | Boolean, default `false` | |
+| `customerName` / `customerEmail` | String, required | Copied from the authenticated session at creation, never from the request body. |
+| `customerPhone` | String, default `''` | |
+| `preferredContactMethod` | String enum (`email`\|`phone`\|`whatsapp`), required | |
+| `additionalRequirements` | String, max 1000, default `''` | |
+| `status` | String enum (`BOOKING_STATUS_IDS`, 7 values), default `'pending'` | |
+| `statusHistory` | [subdocument] (`fromStatus`, `toStatus`, `message`, `actorRole`, `actorUserId`, `createdAt`), max 50 | Customer-visible. |
+| `adminNotes` | [subdocument] (`adminUserId`, `note`, `createdAt`), max 100 | **Private** — never selected into any customer-facing response. |
+| `confirmation` | subdocument or `null` (`method`, `reference`, `confirmedAt`, `recordedByAdminId`, `internalExplanation`) | Set only when an administrator explicitly records genuine operator confirmation. |
+
+**Indexes**: `{userId, createdAt}` (list ordering); `{userId, idempotencyKey}` unique,
+**partial** (`idempotencyKey: {$type: 'string'}`, mirroring `Trip.sourceLocalId`'s
+pattern — unique per user, never applies to a request created without a key);
+`{status, createdAt}` (admin filtering); `{packageId}` (the deletion-guard query);
+a text index on `customerEmail`/`customerName`/`requestNumber` (admin search).
+
+`BOOKING_STATUS_TRANSITIONS` (exported alongside the model, not stored in the
+database) is the explicit, server-side-only transition matrix every status change is
+checked against — see `docs/BOOKING_REQUESTS.md`.
+
+## `notifications` (`server/src/modules/notifications/notification.model.js`) — Phase 8
+
+| Field | Type | Notes |
+|---|---|---|
+| `userId` | ObjectId ref `User`, required | |
+| `type` | String enum (`NOTIFICATION_TYPE_IDS`) | Booking-specific today; the shape itself assumes nothing about what generates a notification. |
+| `title` | String, required, max 200 | |
+| `message` | String, required, max 1000 | |
+| `resourceType` | String, required | `BookingRequest` today. |
+| `resourceId` | ObjectId, default `null` | |
+| `readAt` | Date, default `null` | |
+| `createdAt` | Date | `timestamps: { createdAt: true, updatedAt: false }`. |
+
+**Indexes**: `{userId, createdAt}` (list ordering); `{userId, readAt}`
+(unread-count/filter queries).

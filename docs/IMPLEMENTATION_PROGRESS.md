@@ -967,3 +967,39 @@ management.
     never altered or removed.
   - Full regression (after the schema change, before the live verification):
     297/297 server tests, 165/165 frontend tests, production build verified.
+- **Milestone K — Full testing, real-database verification and documentation** (this
+  entry): the real-database verification was carried out as part of milestone J above
+  (folded in since it logically verified that milestone's data-reference change
+  against real data too) — see that entry for the full account. This entry is the
+  final documentation and regression pass.
+  - **New**: `docs/BOOKING_REQUESTS.md` (full lifecycle, the transition matrix, the
+    package-snapshot and idempotency mechanics, the customer/admin visibility split,
+    notification/email integration, the package-deletion guard, and a pointer to
+    every relevant test file) and `docs/NOTIFICATIONS.md` (model, creation pattern,
+    API, testing, known limitations).
+  - **Updated**: `docs/DATABASE_SCHEMA.md` (`bookingrequests` and `notifications`
+    collections), `docs/API_DOCUMENTATION.md` (`/booking-requests`, `/notifications`,
+    and the four new `/admin/booking-requests*` rows), `docs/SECURITY.md` (a full
+    "Booking inquiries and notifications" section cross-referencing every server-side
+    check from milestones C/D/H/J), `docs/ADMIN_DASHBOARD.md` (the booking-inquiry
+    management area and the dashboard's real per-status counts). `docs/DEPLOYMENT.md`
+    needed no change — Phase 8 introduces no new environment variables, reusing the
+    existing email-provider configuration unchanged.
+  - **Final regression**: 297/297 server tests, 165/165 frontend tests, production
+    build (`npx vite build`) succeeds — re-run clean after every documentation change
+    in this entry, not assumed from an earlier run.
+
+### Phase 8 completion summary
+
+All ten Phase 8 commits (`b239a55` milestone A through `e364bc8` milestone J, plus
+this entry's documentation-only commit for milestone K) are local, independently
+reviewable commits — no commit in this phase was squashed or amended. No deployment or
+push to a remote has been performed at any point in this phase. No production or
+development data was deleted — the one real-database verification run in milestone J
+created only test-prefixed records (`phase8-verify-*` emails, a clearly-labeled
+`TEST DATA ONLY`/`SIMULATED TEST DATA ONLY` internal note and confirmation reference)
+and removed every one of them afterward, verified clean. No real payment processing,
+fake instant booking, or fake supplier reservation was implemented anywhere in this
+phase — `bookingMode` stays permanently `'inquiry-only'`, and a request only reaches
+`confirmed` when an administrator explicitly records genuine operator confirmation
+details. Phase 9 has not been started, per the brief's explicit instruction.

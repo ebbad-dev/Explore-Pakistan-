@@ -200,6 +200,28 @@ exactly one account.
 | GET | `/stories` | none | Query: `category` (enum), `q` (text search), `featured` (`true`/`false`), `page` (default 1), `limit` (default 20, max 50). Only `isPublished: true` stories. |
 | GET | `/stories/:slug` | none | `404` if not found or not published. |
 
+## Booking requests (`/booking-requests`) — Phase 8
+
+Every route requires a session; same `401` pattern as `/trips`/`/favorites`. A
+genuine inquiry workflow, never a reservation — see `docs/BOOKING_REQUESTS.md`.
+
+| Method | Path | CSRF | Notes |
+|---|---|---|---|
+| POST | `/booking-requests` | required | Body: `packageSlug`, `startDate`/`endDate` (`YYYY-MM-DD`), `travelerCount` (1–50), `flexibleDates`, `customerPhone` (required unless `preferredContactMethod` is `email`), `preferredContactMethod`, `additionalRequirements`. `.strict()` — no package/price/operator/status field is accepted. Optional `Idempotency-Key` header (`/^[a-zA-Z0-9_-]{1,100}$/`); replaying the same key for the same user returns the original request (`200`) instead of creating a new one (`201`). `404` if the package slug doesn't resolve to a published package; `400` if `availabilityStatus` is `'unavailable'`. |
+| GET | `/booking-requests/my` | — | Query: `page`, `limit`. Only the current user's requests, newest first. `adminNotes` is never present in the response. |
+| GET | `/booking-requests/:id` | — | `400` malformed id, `404` if not found or not yours (identical either way — never `403`). |
+| POST | `/booking-requests/:id/cancel` | required | Body: `{ reason? }`. `409` if the request's current status isn't customer-cancellable (excludes `confirmed`). |
+
+## Notifications (`/notifications`) — Phase 8
+
+Every route requires a session. Every query/mutation is scoped to the current user.
+
+| Method | Path | CSRF | Notes |
+|---|---|---|---|
+| GET | `/notifications` | — | Query: `unreadOnly` (`true`/`false`), `page`, `limit`. Returns `{ items, unreadCount, pagination }`. |
+| PATCH | `/notifications/:id/read` | required | Idempotent. `404` for another user's notification. |
+| POST | `/notifications/read-all` | required | Marks every currently-unread notification for the caller read. |
+
 ## Admin (`/admin`) — Phase 7
 
 Every route below requires `authenticate` **and** `authorize('admin')`: an
@@ -209,13 +231,13 @@ these checks are the real, independent security boundary.
 
 | Method | Path | CSRF | Notes |
 |---|---|---|---|
-| GET | `/admin/dashboard` | — | Real aggregate counts: `users` (`total`/`active`/`suspended`), `destinations`/`packages`/`stories` (`total`/`published`/`unpublished`), `recentActivity` (last 10 audit-log entries). Nothing hardcoded; no booking statistics (no booking collection exists yet). |
+| GET | `/admin/dashboard` | — | Real aggregate counts: `users` (`total`/`active`/`suspended`), `destinations`/`packages`/`stories` (`total`/`published`/`unpublished`), `bookingRequests` (`total` plus a count per status, and the 5 most recent — Phase 8, a real aggregation over `BookingRequest`), `recentActivity` (last 10 audit-log entries). Nothing hardcoded. |
 | GET | `/admin/destinations` | — | Query: `region`, `q`, `featured`, `isPublished`, `sort` (`name`\|`featured`\|`updatedAt`), `page`, `limit`. Every destination regardless of publication status. |
 | GET | `/admin/destinations/:id` | — | By ObjectId, not slug. `400` malformed id, `404` not found. |
 | POST | `/admin/destinations` | required | Full destination schema (see `docs/DATABASE_SCHEMA.md`). Duplicate slug → `400`, not `500`. |
 | PATCH | `/admin/destinations/:id` | required | Partial update, explicit allowlist. Changing `isPublished` logs a distinct `destination.publish`/`destination.unpublish` audit action instead of the generic `destination.update`. |
 | DELETE | `/admin/destinations/:id` | required | Hard delete. Refused with `409` if any `Trip` stop or `Favorite` still references it — unpublish instead. |
-| GET/POST/PATCH/DELETE | `/admin/packages[/:id]` | required for mutations | Same shape as destinations. Operator `sourceUrl` must be `https://`. `bookingMode` cannot be set through this endpoint at all — the field isn't in the admin allowlist or Zod schema, so it stays permanently `'inquiry-only'`. A `priceAmount` change logs `package.price-change` instead of `package.update`. Delete refused `409` if any `Trip` still references the package's slug. |
+| GET/POST/PATCH/DELETE | `/admin/packages[/:id]` | required for mutations | Same shape as destinations. Operator `sourceUrl` must be `https://`. `bookingMode` cannot be set through this endpoint at all — the field isn't in the admin allowlist or Zod schema, so it stays permanently `'inquiry-only'`. A `priceAmount` change logs `package.price-change` instead of `package.update`. Delete refused `409` if any `Trip` still references the package's slug, or (Phase 8) any `BookingRequest` still references its `_id`. |
 | GET/POST/PATCH/DELETE | `/admin/stories[/:id]` | required for mutations | Full story schema (see `docs/DATABASE_SCHEMA.md`). `publishedAt` is set the first time a story becomes published, not re-set on every edit. |
 | GET | `/admin/users` | — | Query: `q` (name/email search), `role`, `accountStatus`, `page`, `limit`. Same sanitized user shape as `GET /users`. |
 | GET | `/admin/users/:id` | — | `404` if not found. |
@@ -223,6 +245,10 @@ these checks are the real, independent security boundary.
 | POST | `/admin/images` | required | Multipart, field name `image`. 5MB limit. The uploaded bytes are sniffed (magic bytes, not just the declared extension/`Content-Type`) and rejected with `400` unless genuinely JPEG/PNG/WebP. `503` if Cloudinary isn't configured — never a faked success. `201` with `{ url, provider, providerPublicId, width, height, format }`. |
 | DELETE | `/admin/images` | required | Query: `publicId`. Refused `409` if any `Destination.images[]` still references it. `503` if Cloudinary isn't configured. |
 | GET | `/admin/audit-logs` | — | Query: `resourceType`, `action`, `page`, `limit`. Returns `{ items, pagination }`; each item has `summary`, `action`, `resourceType`, `resourceId`, `actor: { id, name, email } \| null`, `createdAt`, `metadata`. |
+| GET | `/admin/booking-requests` | — | Query: `q` (reference/customer name/email), `status`, `packageSlug`, `dateFrom`/`dateTo` (`YYYY-MM-DD`, filters on `startDate`), `sort` (`newest`\|`oldest`\|`startDate`), `page`, `limit`. |
+| GET | `/admin/booking-requests/:id` | — | Full detail, including `adminNotes` — the only endpoint that ever returns this field. |
+| PATCH | `/admin/booking-requests/:id/status` | required | Body: `status`, `message` (required, customer-visible), `confirmation` (required when `status: 'confirmed'`: `method`, `reference`, `confirmedAt`, `internalExplanation`), `operatorCancellationConfirmed` (required `true` when moving an already-`confirmed` request to `cancelled`). `409` if the transition isn't allowed by `BOOKING_STATUS_TRANSITIONS`; `400` if a required confirmation/acknowledgement is missing. Creates a `Notification` and sends a status-update email to the customer. |
+| POST | `/admin/booking-requests/:id/notes` | required | Body: `{ note }`. Appends to `adminNotes` — never visible to the customer. |
 
 ## Error shapes
 

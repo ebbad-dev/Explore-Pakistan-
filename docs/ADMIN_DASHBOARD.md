@@ -1,8 +1,9 @@
-# Admin dashboard and content management (Phase 7)
+# Admin dashboard and content management (Phase 7, extended in Phase 8)
 
 A dedicated administrative area at `/admin`, separate from the public site, that lets
-administrators manage destinations, tour packages, stories, users and view a log of
-administrative activity — without touching source code or the database directly.
+administrators manage destinations, tour packages, stories, users, booking inquiries,
+and view a log of administrative activity — without touching source code or the
+database directly.
 
 ## Who can access it
 
@@ -31,6 +32,7 @@ regardless of what the frontend did or didn't render.
 | Users | `server/src/modules/users/` (admin endpoints) | `UsersPage.jsx`, `UserDetailPage.jsx` |
 | Images | `server/src/services/images/`, `server/src/modules/admin/image.controller.js` | upload control embedded in `DestinationFormPage.jsx` |
 | Audit log | `server/src/modules/admin/auditLog.model.js`/`.service.js` | `AuditLogsPage.jsx` |
+| Booking inquiries (Phase 8) | `server/src/modules/booking-requests/` | `BookingRequestsPage.jsx`, `BookingRequestDetailPage.jsx` |
 
 Full endpoint-by-endpoint detail is in `docs/API_DOCUMENTATION.md`'s "Admin" section;
 schema detail is in `docs/DATABASE_SCHEMA.md`.
@@ -39,9 +41,10 @@ schema detail is in `docs/DATABASE_SCHEMA.md`.
 
 Every number on `GET /admin/dashboard` is a real MongoDB count or aggregate query run
 at request time — nothing is hardcoded, and nothing is derived from any frontend
-`localStorage` state. There is deliberately no booking-related statistic: no booking
-collection exists yet, and inventing one's numbers ahead of that collection existing
-would be fabricated data.
+`localStorage` state. As of Phase 8, this includes real per-status booking-inquiry
+counts and the 5 most recent inquiries (a single `$group` aggregation over
+`BookingRequest`) — a genuine statistic from a collection that now exists, not the
+kind of invented booking number Phase 7 was explicitly told never to add ahead of one.
 
 ## Business rules the admin UI preserves, not just the public site
 
@@ -84,9 +87,25 @@ logs to the server console on failure). This is ordinary database-level logging,
 cryptographically tamper-proof store — no such guarantee is claimed, because the
 database and infrastructure don't actually provide one.
 
+## Booking inquiry management (Phase 8)
+
+`BookingRequestsPage.jsx` (search/filter/pagination) and
+`BookingRequestDetailPage.jsx` (full detail, status changes, operator-confirmation
+recording, internal notes) — see `docs/BOOKING_REQUESTS.md` for the full lifecycle and
+`docs/SECURITY.md`'s Phase 8 section for the server-side enforcement. In brief: the
+status-change form only ever offers the statuses the request's current status can
+actually move to, marking a request `confirmed` requires genuine confirmation details
+in the same submission, cancelling an already-`confirmed` request requires an explicit
+acknowledgement, and the internal-notes panel is clearly labeled "never shown to the
+customer" — all of it mirroring, not just displaying, the real server-side
+requirements, so a submission the server would reject is already disabled or
+incomplete in the form itself.
+
 ## What this phase does not do
 
-- No real payment processing or instant booking — unchanged from before this phase.
+- No real payment processing or instant booking — unchanged from before this phase,
+  and unchanged by Phase 8's booking-*inquiry* system.
 - No destructive account deletion — suspending/reactivating only.
 - No way for an administrator to grant the `admin` role through the UI.
-- No booking-collection-backed statistics, because no booking collection exists.
+- No destructive deletion of a booking request — only status transitions and
+  cancellation.
