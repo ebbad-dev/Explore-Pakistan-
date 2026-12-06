@@ -927,3 +927,43 @@ management.
   inquiries" panel alongside the existing "Recent administrative activity" one. 1 new
   backend test (dashboard booking-request stats). Full regression: 296/296 server
   tests, 165/165 frontend tests, production build verified.
+- **Milestone J — Audit logging, security and data-reference protection** (this
+  entry): audit logging and the security test checklist (brief §21) were already
+  fully satisfied by milestones C/D/H's own work — cross-checked explicitly against
+  the brief's list (anonymous/cross-user rejection, `.strict()`-schema rejection of
+  package/price/operator/status/confirmation injection, admin-only booking endpoints,
+  mandatory operator confirmation, admin-notes isolation, email-failure resilience)
+  and found no gap requiring new code. The one genuinely new piece: `deletePackage`
+  now also checks `BookingRequest.countDocuments({packageId: pkg._id})` alongside the
+  existing trip-reference check, and refuses the hard delete (409) if any booking
+  request references the package — brief §19's explicit requirement that a
+  booking-reference must not be broken by deletion, distinct from (and in addition to)
+  the package snapshot already being self-contained. 1 new test.
+  - **Real-database verification** (brief §22), run against the actual Docker-backed
+    dev MongoDB (`explore-pakistan-mongo-dev`) via a real, independently-started
+    Express process (not Supertest/mongodb-memory-server) and `curl` acting as the
+    client: registered and verified a real traveler account; logged in; submitted a
+    real inquiry against a real seeded package (`tt-murree`), with an
+    `Idempotency-Key` header; retrieved it through `GET /booking-requests/my` and
+    `GET /booking-requests/:id`; **killed and restarted the Express process
+    independently** and confirmed the inquiry was still there, unchanged — real
+    persistence, not an in-memory artifact; registered a second real user and
+    confirmed they got an identical `404` reading the first user's request and an
+    empty list of their own; created a real administrator account directly in the
+    database (the only way one can be created, per Phase 5); as that admin, moved the
+    request `pending → under_review → operator_contacted`, added an internal note
+    explicitly labeled `TEST DATA ONLY`, then recorded a confirmation explicitly
+    labeled `SIMULATED TEST DATA ONLY: this is a Phase 8 verification run, not a real
+    operator reply` — never represented as a genuine reservation; verified the full
+    4-entry customer-visible status history; verified all 4 real `Notification`
+    documents persisted with the correct type/message, and that `adminNotes` was
+    absent from every customer-facing response throughout; verified 5 real `AuditLog`
+    entries with correct actor attribution and no sensitive fields; verified the
+    dashboard's `bookingRequests` stats matched the real data (`total: 1,
+    confirmed: 1`). **Every test-created record (3 users, 1 booking request, 4
+    notifications, 5 audit-log entries) was then deleted** via a cleanup script
+    scoped by exact email/id match, verified afterward to leave zero matching
+    records; no existing seeded or real data was touched, and the Docker volume was
+    never altered or removed.
+  - Full regression (after the schema change, before the live verification):
+    297/297 server tests, 165/165 frontend tests, production build verified.

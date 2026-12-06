@@ -1,5 +1,6 @@
 import { Package } from './package.model.js';
 import { Trip } from '../trips/trip.model.js';
+import { BookingRequest } from '../booking-requests/bookingRequest.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { recordAuditLog } from '../admin/auditLog.service.js';
@@ -115,14 +116,27 @@ export const updatePackage = asyncHandler(async (req, res) => {
 // so deleting one never leaves a dangling reference the way deleting a
 // referenced Destination would. Still refused if any trip currently lists
 // it, for the same "prefer unpublishing a referenced record" reasoning the
-// brief applies to destinations.
+// brief applies to destinations. A BookingRequest, by contrast, holds a
+// real ObjectId reference (packageId) to this document — Phase 8 §19 is
+// explicit that a package with a booking-request reference must not be
+// hard-deleted in a way that breaks that request's history, even though
+// the request's own packageSnapshot would stay independently readable —
+// the live reference itself is what's guarded against here, not just the
+// readability of historical data.
 export const deletePackage = asyncHandler(async (req, res) => {
   const pkg = await Package.findById(req.params.id);
   if (!pkg) throw new ApiError(404, 'Package not found.');
 
-  const tripRefCount = await Trip.countDocuments({ 'packages.packageId': pkg.slug });
-  if (tripRefCount > 0) {
-    throw new ApiError(409, 'This package is referenced by existing trips — unpublish it instead of deleting it.', [{ tripRefCount }]);
+  const [tripRefCount, bookingRequestRefCount] = await Promise.all([
+    Trip.countDocuments({ 'packages.packageId': pkg.slug }),
+    BookingRequest.countDocuments({ packageId: pkg._id }),
+  ]);
+  if (tripRefCount > 0 || bookingRequestRefCount > 0) {
+    throw new ApiError(
+      409,
+      'This package is referenced by existing trips or booking requests — unpublish it instead of deleting it.',
+      [{ tripRefCount, bookingRequestRefCount }],
+    );
   }
 
   await Package.deleteOne({ _id: pkg._id });

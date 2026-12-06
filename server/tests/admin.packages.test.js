@@ -6,6 +6,7 @@ import { createApp } from '../src/app.js';
 import { User } from '../src/modules/users/user.model.js';
 import { Package } from '../src/modules/packages/package.model.js';
 import { Trip } from '../src/modules/trips/trip.model.js';
+import { BookingRequest } from '../src/modules/booking-requests/bookingRequest.model.js';
 import { AuditLog } from '../src/modules/admin/auditLog.model.js';
 
 const app = createApp();
@@ -46,7 +47,7 @@ function packageFixture(overrides = {}) {
 }
 
 describe('Admin package management', () => {
-  beforeAll(async () => { await startTestDb(); await User.init(); await Package.init(); }, 180_000);
+  beforeAll(async () => { await startTestDb(); await User.init(); await Package.init(); await BookingRequest.init(); }, 180_000);
   afterAll(async () => { await stopTestDb(); });
   beforeEach(async () => { await clearTestDb(); });
 
@@ -133,6 +134,28 @@ describe('Admin package management', () => {
     csrf = await getCsrf(agent);
     expect((await agent.delete(`/api/v1/admin/packages/${pkg._id}`).set('x-csrf-token', csrf)).status).toBe(200);
     expect(await Package.findById(pkg._id)).toBeNull();
+  });
+
+  it('refuses to hard-delete a package referenced by a booking request', async () => {
+    const pkg = await packageFixture();
+    const traveler = await User.create({ name: 'Owner Two', email: 'owner2@example.com', passwordHash: 'x', role: 'traveler' });
+    await BookingRequest.create({
+      userId: traveler._id, requestNumber: 'EP-20260101-AAAAAA', packageId: pkg._id,
+      packageSnapshot: {
+        slug: pkg.slug, title: pkg.title, operatorName: 'Real Operator', operatorSourceUrl: 'https://real-operator.example.com/tour',
+        destinationSlugs: ['hunza'], durationLabel: '5 days', priceAmount: 50000, currency: 'PKR',
+        priceBasis: 'per-person', priceQualifier: 'starting-from', priceVerifiedAt: new Date('2026-01-01'),
+      },
+      startDate: '2026-07-01', endDate: '2026-07-05', travelerCount: 2,
+      customerName: 'Owner Two', customerEmail: 'owner2@example.com', preferredContactMethod: 'email',
+    });
+
+    const agent = request.agent(app);
+    await loginAsAdmin(agent);
+    const csrf = await getCsrf(agent);
+    const res = await agent.delete(`/api/v1/admin/packages/${pkg._id}`).set('x-csrf-token', csrf);
+    expect(res.status).toBe(409);
+    expect(await Package.findById(pkg._id)).not.toBeNull();
   });
 
   it('404s for a nonexistent id, requires CSRF on mutation', async () => {
