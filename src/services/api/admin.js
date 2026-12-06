@@ -3,8 +3,8 @@
 // on the server — this module adds no client-side enforcement of its own,
 // since the brief is explicit that frontend route protection is UX only.
 
-import { apiFetch } from './client.js';
-import { mutateWithCsrf } from './csrf.js';
+import { API_BASE_URL, ApiError, apiFetch } from './client.js';
+import { mutateWithCsrf, getCsrfToken } from './csrf.js';
 
 function qs(params = {}) {
   const parts = Object.entries(params)
@@ -99,4 +99,45 @@ export function updateStory(id, body, { signal } = {}) {
 
 export function deleteStory(id, { signal } = {}) {
   return mutateWithCsrf(`/admin/stories/${id}`, { method: 'DELETE', signal });
+}
+
+// --- Images (Cloudinary, admin-only) ---
+
+// A plain multipart POST, not JSON — apiFetch always JSON.stringifies its
+// body, so this bypasses it and talks to the server the same way
+// mutateWithCsrf does (fresh CSRF token immediately before the mutation),
+// but builds the fetch call itself to send FormData.
+export async function uploadImage(file, { signal } = {}) {
+  const csrfToken = await getCsrfToken({ signal });
+  const form = new FormData();
+  form.append('image', file);
+
+  let res;
+  try {
+    res = await fetch(`${API_BASE_URL}/admin/images`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'x-csrf-token': csrfToken },
+      body: form,
+      signal,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    throw new ApiError('Could not reach the server. Check your connection and try again.', 0);
+  }
+
+  let responseBody;
+  try {
+    responseBody = await res.json();
+  } catch {
+    throw new ApiError('The server returned an unexpected response.', res.status);
+  }
+  if (!res.ok || !responseBody?.success) {
+    throw new ApiError(responseBody?.message || 'Could not upload this image.', res.status, responseBody?.errors || []);
+  }
+  return responseBody.data;
+}
+
+export function deleteImage(publicId, { signal } = {}) {
+  return mutateWithCsrf(`/admin/images?publicId=${encodeURIComponent(publicId)}`, { method: 'DELETE', signal });
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertCircle, Loader2, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import * as adminApi from '../../services/api/admin.js';
 import { REGIONS, CATEGORIES, SEASONS, BUDGETS, STYLES, COMPANIONS, DIFFICULTIES } from '../../data/taxonomy.js';
 import { useAdmin } from '../context/AdminContext.jsx';
@@ -52,6 +52,21 @@ export function DestinationFormPage() {
   const addImage = () => setForm((f) => ({ ...f, images: [...f.images, { url: '', alt: '', order: f.images.length }] }));
   const updateImage = (index, patch) => setForm((f) => ({ ...f, images: f.images.map((img, i) => (i === index ? { ...img, ...patch } : img)) }));
   const removeImage = (index) => setForm((f) => ({ ...f, images: f.images.filter((_, i) => i !== index) }));
+
+  const [uploadingIndex, setUploadingIndex] = useState(null);
+  const uploadImageAt = async (index, file) => {
+    if (!file) return;
+    setUploadingIndex(index);
+    try {
+      const result = await adminApi.uploadImage(file);
+      updateImage(index, { url: result.url, provider: result.provider, providerPublicId: result.providerPublicId });
+      notify('Image uploaded.');
+    } catch (err) {
+      notify(err.message || 'Could not upload this image.', { tone: 'error' });
+    } finally {
+      setUploadingIndex(null);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -171,10 +186,24 @@ export function DestinationFormPage() {
         </Field>
 
         <div className="admin-form-section">Images</div>
+        <p className="admin-field-hint" style={{ marginTop: '-0.5rem', marginBottom: '0.75rem' }}>
+          Upload a new image, or paste a URL directly (this is how the existing local photos stay as-is).
+          Uploading requires Cloudinary to be configured on the server.
+        </p>
         {form.images.map((img, i) => (
           <div className="admin-image-row" key={i}>
             <input className="form-control" placeholder="Image URL" value={img.url} onChange={(e) => updateImage(i, { url: e.target.value })} />
             <input className="form-control" placeholder="Alt text (required)" value={img.alt} onChange={(e) => updateImage(i, { alt: e.target.value })} />
+            <label className="btn btn-sm btn-ghost" style={{ cursor: 'pointer' }}>
+              {uploadingIndex === i ? 'Uploading…' : <Upload size={14} aria-hidden="true" />}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                style={{ display: 'none' }}
+                disabled={uploadingIndex !== null}
+                onChange={(e) => { uploadImageAt(i, e.target.files?.[0]); e.target.value = ''; }}
+              />
+            </label>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => removeImage(i)} aria-label="Remove image">
               <Trash2 size={14} aria-hidden="true" />
             </button>

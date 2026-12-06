@@ -647,3 +647,27 @@ such everywhere it appears.
   reactivate action). Added to `AdminApp`'s routes, `AdminLayout`'s sidebar nav, and the
   dashboard's Users stat card now links to it. Full regression: 232/232 server tests,
   153/153 frontend tests, production build verified.
+- **Milestone H — Image storage (Cloudinary)** (this entry): a provider abstraction
+  (`server/src/services/images/`) mirroring the existing email-provider pattern exactly
+  — `getImageProvider()` selects the real Cloudinary provider only when
+  `CLOUDINARY_CLOUD_NAME`/`CLOUDINARY_API_KEY`/`CLOUDINARY_API_SECRET` are all set,
+  otherwise an "unconfigured" provider that fails every call with a clear `503` rather
+  than ever faking a successful upload. `POST /api/v1/admin/images` (multipart,
+  `multer` memory storage, 5MB limit) and `DELETE /api/v1/admin/images?publicId=...`
+  (query string, not a path param, since Cloudinary public ids contain `/`), both
+  admin-only and CSRF-protected. The declared file extension/MIME type is never
+  trusted — `file-type`'s magic-byte sniffing checks the actual bytes and rejects
+  anything that isn't genuinely JPEG/PNG/WebP, even a text file renamed to `.png`.
+  Deletion is refused (409) while any `Destination.images[]` still references the
+  `providerPublicId`. Every successful upload/delete is audit-logged; rejected ones are
+  not. 10 new backend tests (added `cloudinary`, `multer`, `file-type` as dependencies).
+  Frontend: `DestinationFormPage.jsx`'s image rows gained an upload button (alongside
+  the existing manual URL field, which keeps working for the local WebP set) that calls
+  the new endpoint and fills in `url`/`provider`/`providerPublicId` on success, or shows
+  a toast with the real error (including "not configured") on failure — never a fake
+  success. `src/services/api/admin.js` gained `uploadImage`/`deleteImage`; `uploadImage`
+  is the one admin API call that can't go through the shared JSON `apiFetch` helper
+  (multipart `FormData`, not JSON), so it builds its own fetch call following the same
+  CSRF-then-mutate sequencing as `mutateWithCsrf`. Documented required env vars in
+  `server/.env.example` and `docs/SECURITY.md`. Full regression: 242/242 server tests,
+  153/153 frontend tests, production build verified.

@@ -147,6 +147,70 @@ everywhere one is looked up, changed, or removed:
   arrive concurrently — verified with an equivalent concurrent-request test. Either way
   the second request is reported as "already imported," never a duplicate trip.
 
+## Admin dashboard and content management (Phase 7)
+
+- Every `/api/v1/admin/*` route requires both `authenticate` and `authorize('admin')` —
+  an unauthenticated request gets `401`, an authenticated traveler gets `403`. Frontend
+  route protection (`src/admin/AdminApp.jsx`'s `RequireAdmin`) is UX only: it hides the
+  admin UI from a signed-out or non-admin visitor, but every admin API call is
+  independently and unconditionally re-checked server-side regardless of what the
+  frontend did or didn't show.
+- There is no public administrator-registration endpoint and none was added. The only
+  way to create an administrator account remains `server/src/scripts/createAdmin.js`,
+  run directly against the database — unchanged from Phase 5. No admin-facing form lets
+  one administrator grant another account the `admin` role.
+- `PATCH /api/v1/admin/users/:id/status` only ever accepts `accountStatus`
+  (`.strict()` Zod schema) — there is no field path by which a request to this endpoint
+  could also change a role. It additionally refuses, server-side: an administrator
+  changing their own account's status (`400`), and suspending or reactivating *another*
+  administrator through this traveler-management action (`403`). A suspended account is
+  rejected by the pre-existing `authenticate` middleware on its very next request —
+  verified by a test that suspends a signed-in traveler mid-session and confirms their
+  next authenticated request fails.
+- Every destination/package/story mutation uses an explicit field allowlist
+  (`pickXFields()`), never `$set: req.body` — the same pattern Phase 5/6 established for
+  user/trip/favourite writes.
+- Hard deletion of a `Destination` is refused (`409`) while any `Trip` stop or
+  `Favorite` still references it; a `Package` while any `Trip` still references its slug.
+  Both prefer unpublishing a referenced record over breaking historical data.
+- **Administrative audit log** (`AuditLog` model, `recordAuditLog()` service): records
+  every destination/package/story create/update/publish/unpublish/delete, every price
+  change, every user suspend/reactivate, and every image upload/delete, with the acting
+  administrator's user id, a human-readable summary, and sanitized metadata. Logging
+  failures are swallowed (caught and only `console.error`'d) so a logging problem can
+  never fail the real request. A denylist (`FORBIDDEN_METADATA_KEYS`) strips anything
+  that looks like a password/token/session field from metadata as defense-in-depth, on
+  top of the fact that no caller ever passes those fields in to begin with. Audit
+  records are not editable through any admin CRUD endpoint — there is no
+  update/delete route for them at all. `GET /api/v1/admin/audit-logs` is paginated and
+  filterable by `resourceType`/`action`. This is ordinary database-level logging, not a
+  tamper-proof or append-only store — no claim of cryptographic immutability is made,
+  since the infrastructure does not actually enforce one.
+- **Image uploads** (`server/src/services/images/`): admin-only, behind the same
+  `authenticate`+`authorize('admin')`+CSRF stack as every other mutating admin route.
+  - Requires three environment variables, all optional and all-or-nothing:
+    `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (see
+    `server/.env.example`). When any is missing, uploads fail honestly with `503` —
+    the server never fakes a successful upload, and every other admin feature (manually
+    pasting an image URL, including the existing local WebP references) keeps working
+    unaffected.
+  - The declared file extension and `Content-Type` are never trusted alone — the
+    uploaded bytes are sniffed with `file-type`'s magic-byte detection, and anything that
+    isn't genuinely JPEG, PNG or WebP is rejected with `400`, even if its filename or
+    declared MIME type claims otherwise (verified by a test that uploads a plain-text
+    buffer named `totally-a-photo.png`).
+  - Upload size is capped at 5MB via `multer`'s `limits.fileSize`; an oversized upload
+    is rejected before ever reaching Cloudinary or the file-type check.
+  - Image binaries are never stored in MongoDB — only the provider's secure HTTPS
+    delivery URL and `providerPublicId` (on `Destination.images[]`, which already had
+    these fields from Phase 2/the original schema).
+  - `DELETE /api/v1/admin/images` is refused (`409`) if any `Destination` still
+    references the given `providerPublicId` — the same "detach before delete"
+    philosophy as destination/package deletion, preventing a published destination's
+    photo from silently breaking.
+  - No upload is logged to the audit log unless it actually succeeds (rejected uploads —
+    wrong content, no file, oversized — record nothing).
+
 ## Known limitations (not addressed in this phase)
 
 - No account lockout beyond per-IP rate limiting.

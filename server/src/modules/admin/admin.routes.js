@@ -24,6 +24,8 @@ import {
 } from '../packages/package.validation.js';
 import { listUsers, getUser, updateUserStatus } from '../users/user.controller.js';
 import { listUsersQuerySchema, userIdParamSchema, updateUserStatusSchema } from '../users/user.validation.js';
+import { uploadMiddleware, uploadImage, deleteImage } from './image.controller.js';
+import { deleteImageQuerySchema } from './admin.validation.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -56,5 +58,8 @@ adminRouter.delete('/stories/:id', doubleCsrfProtection, validate(storyIdParamSc
 adminRouter.get('/users', validate(listUsersQuerySchema, 'query'), listUsers);
 adminRouter.get('/users/:id', validate(userIdParamSchema, 'params'), getUser);
 adminRouter.patch('/users/:id/status', doubleCsrfProtection, validate(userIdParamSchema, 'params'), validate(updateUserStatusSchema, 'body'), updateUserStatus);
+
+adminRouter.post('/images', doubleCsrfProtection, uploadMiddleware, uploadImage);
+adminRouter.delete('/images', doubleCsrfProtection, validate(deleteImageQuerySchema, 'query'), deleteImage);
 
 adminRouter.get('/audit-logs', validate(listAuditLogsQuerySchema, 'query'), listAuditLogs);
