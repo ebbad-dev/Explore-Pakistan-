@@ -364,6 +364,12 @@ function AppProvider({ children }) {
   const [serverTrips, setServerTrips] = useState([]);
   const [serverFavoriteSlugs, setServerFavoriteSlugs] = useState([]);
   const [tripsStatus, setTripsStatus] = useState('idle'); // 'idle' | 'loading' | 'ready' | 'error'
+  // Whether this device has already been offered the one-time guest-data
+  // import prompt (accepted or skipped) — persisted so a returning signed-in
+  // user is never asked again, even for local data that accumulated later.
+  const [guestImportHandled, setGuestImportHandled] = usePersistentState('guestImportHandled', false, (v) => typeof v === 'boolean');
+  const [importPrompt, setImportPrompt] = useState(null); // null | { stage: 'offer' } | { stage: 'done', summary }
+  const [importBusy, setImportBusy] = useState(false);
   const [comparisonRaw, setComparison] = usePersistentState('comparison', [], (v) => isStringArray(v) && v.length <= 3);
   const [visitedRaw, setVisited] = usePersistentState('visited', [], isStringArray);
   const [recentRaw, setRecent] = usePersistentState('recent', [], isStringArray);
@@ -482,6 +488,69 @@ function AppProvider({ children }) {
     });
     return () => controller.abort();
   }, [authUser, notify]);
+
+  // Guest data migration (Phase 6, critical): once a signed-in user's own
+  // server data has loaded, offer — once per device, not automatically —
+  // to import whatever trips/favourites exist in this browser's
+  // localStorage from before they signed in (or from a previous guest
+  // session). Never triggers for a guest, and never nags again once the
+  // user has made a choice.
+  useEffect(() => {
+    if (profile.signedIn && tripsStatus === 'ready' && !guestImportHandled && (localTrips.length > 0 || localFavoritesRaw.length > 0)) {
+      setImportPrompt({ stage: 'offer' });
+    }
+  }, [profile.signedIn, tripsStatus, guestImportHandled, localTrips.length, localFavoritesRaw.length]);
+
+  const skipGuestImport = useCallback(() => {
+    setGuestImportHandled(true);
+    setImportPrompt(null);
+  }, [setGuestImportHandled]);
+
+  const runGuestImport = useCallback(async () => {
+    setImportBusy(true);
+    try {
+      const tripsResult = localTrips.length
+        ? await tripsApi.importTrips(localTrips)
+        : { imported: [], skipped: [], failed: [] };
+
+      const favoriteResults = await Promise.all(localFavoritesRaw.map((slug) => (
+        favoritesApi.addFavorite(slug).then(() => ({ slug, ok: true })).catch(() => ({ slug, ok: false }))
+      )));
+      const addedSlugs = favoriteResults.filter((r) => r.ok).map((r) => r.slug);
+
+      if (tripsResult.imported.length) {
+        setServerTrips((prev) => [...tripsResult.imported.map((r) => r.trip), ...prev]);
+      }
+      if (addedSlugs.length) {
+        setServerFavoriteSlugs((prev) => [...new Set([...prev, ...addedSlugs])]);
+      }
+
+      // Only drop the local copies the server actually now has a record
+      // of — a trip that failed to import (e.g. its destination no longer
+      // exists) keeps its original local copy untouched, same for a
+      // favourite the server rejected.
+      const handledTripIds = new Set([...tripsResult.imported, ...tripsResult.skipped].map((r) => r.sourceLocalId));
+      setLocalTrips((prev) => prev.filter((t) => !handledTripIds.has(t.id)));
+      setFavorites((prev) => prev.filter((slug) => !addedSlugs.includes(slug)));
+
+      setGuestImportHandled(true);
+      setImportPrompt({
+        stage: 'done',
+        summary: {
+          tripsImported: tripsResult.imported.length,
+          tripsAlready: tripsResult.skipped.length,
+          tripsFailed: tripsResult.failed.length,
+          favoritesAdded: addedSlugs.length,
+          favoritesFailed: favoriteResults.length - addedSlugs.length,
+        },
+      });
+    } catch (err) {
+      console.error('[Explore Pakistan] guest data import failed', err);
+      notify('Could not import your saved trips — check your connection and try again.', { tone: 'warn' });
+    } finally {
+      setImportBusy(false);
+    }
+  }, [localTrips, localFavoritesRaw, setLocalTrips, setFavorites, setGuestImportHandled, notify]);
 
   // Toggles read the current state, update it, then notify (no side effects inside updaters).
   // Signed-in: optimistic update against the server list, rolled back if
@@ -691,12 +760,15 @@ function AppProvider({ children }) {
     profile, authStatus, signIn, signOut, updateAuthProfile, setMembership,
     preferences, setPreferences, plan, packing, setPacking, storyBookmarks, toggleStoryBookmark,
     conversation, setConversation, conciergeOpen, setConciergeOpen, ambientPlaying, toggleAmbient, notify, storageAvailable: storage.available,
+    importPrompt, importBusy, runGuestImport, skipGuestImport,
+    guestTripsCount: localTrips.length, guestFavoritesCount: localFavoritesRaw.length,
   };
   return (
     <AppContext.Provider value={value}>
       {children}
       <TripPickerDialog picker={tripPicker} onClose={() => setTripPicker(null)} />
       <CollectionPickerDialog destinationId={collectionPicker} onClose={() => setCollectionPicker(null)} />
+      <GuestImportDialog />
       <ToastRegion toasts={toasts} onDismiss={dismissToast} />
     </AppContext.Provider>
   );
@@ -717,6 +789,46 @@ function ToastRegion({ toasts, onDismiss }) {
         ))}
       </AnimatePresence>
     </div>
+  );
+}
+
+// Guest-data import prompt (Phase 6, milestone G). Shown once, only to a
+// signed-in user who has pre-existing localStorage trips/favourites —
+// never automatic, and never shown again once they've chosen import or
+// skip (see AppProvider's guestImportHandled).
+function GuestImportDialog() {
+  const { importPrompt, importBusy, runGuestImport, skipGuestImport, guestTripsCount, guestFavoritesCount } = useApp();
+  if (!importPrompt) return null;
+
+  if (importPrompt.stage === 'done') {
+    const s = importPrompt.summary;
+    const failedAny = s.tripsFailed > 0 || s.favoritesFailed > 0;
+    return (
+      <Modal open onClose={skipGuestImport} title="Import complete" footer={<button type="button" className="btn btn-primary" onClick={skipGuestImport} data-autofocus>Done</button>}>
+        <ul className="list-unstyled mb-0">
+          {s.tripsImported > 0 && <li>Imported {s.tripsImported} trip{s.tripsImported === 1 ? '' : 's'}.</li>}
+          {s.tripsAlready > 0 && <li>{s.tripsAlready} trip{s.tripsAlready === 1 ? '' : 's'} already in your account.</li>}
+          {s.favoritesAdded > 0 && <li>Added {s.favoritesAdded} saved place{s.favoritesAdded === 1 ? '' : 's'}.</li>}
+          {failedAny && <li className="text-danger-soft">{s.tripsFailed + s.favoritesFailed} item{(s.tripsFailed + s.favoritesFailed) === 1 ? '' : 's'} couldn’t be imported and {(s.tripsFailed + s.favoritesFailed) === 1 ? "was" : "were"} kept on this device — you can try again later.</li>}
+        </ul>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal open onClose={skipGuestImport} title="Bring your saved trips along?" footer={
+      <>
+        <button type="button" className="btn btn-ghost" onClick={skipGuestImport} disabled={importBusy}>Not now</button>
+        <button type="button" className="btn btn-primary" onClick={runGuestImport} disabled={importBusy} data-autofocus>{importBusy ? 'Importing…' : 'Import to my account'}</button>
+      </>
+    }>
+      <p>
+        This browser has {guestTripsCount > 0 && <>{guestTripsCount} trip{guestTripsCount === 1 ? '' : 's'}</>}
+        {guestTripsCount > 0 && guestFavoritesCount > 0 && ' and '}
+        {guestFavoritesCount > 0 && <>{guestFavoritesCount} saved place{guestFavoritesCount === 1 ? '' : 's'}</>} saved from before you signed in.
+        Import them to your account so they’re there on any device, or leave them on this device only.
+      </p>
+    </Modal>
   );
 }
 

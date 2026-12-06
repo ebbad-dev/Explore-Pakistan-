@@ -110,6 +110,28 @@ describe('createTrip / updateTrip / duplicateTrip', () => {
   });
 });
 
+describe('importTrips', () => {
+  it('POSTs /trips/import with each local trip translated and its id preserved, mapping imported trips back to the local shape', async () => {
+    const calls = [];
+    globalThis.fetch = vi.fn().mockImplementation((url, opts) => {
+      calls.push({ url, opts });
+      if (url.includes('/auth/csrf-token')) return Promise.resolve(jsonResponse({ success: true, data: { csrfToken: 'tok' } }));
+      return Promise.resolve(jsonResponse({
+        success: true,
+        data: { imported: [{ sourceLocalId: 'local-1', tripId: 'trip-id-1', trip: serverTrip }], skipped: [], failed: [] },
+      }));
+    });
+
+    const localTrip = { id: 'local-1', name: 'Hunza in April', days: [] };
+    const result = await trips.importTrips([localTrip]);
+
+    expect(calls[1].url).toContain('/trips/import');
+    expect(JSON.parse(calls[1].opts.body)).toEqual({ trips: [{ title: 'Hunza in April', days: [], id: 'local-1' }] });
+    expect(result.imported[0].sourceLocalId).toBe('local-1');
+    expect(result.imported[0].trip.name).toBe('Hunza in April');
+  });
+});
+
 describe('listTrips', () => {
   it('walks pagination and returns local-shaped trips', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(jsonResponse({

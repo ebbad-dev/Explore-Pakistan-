@@ -105,9 +105,14 @@ export async function duplicateTrip(id, { signal } = {}) {
 
 // Guest-data import (Phase 6 migration) — each local trip's own `id`
 // becomes the dedupe key (sourceLocalId) the server uses to make
-// re-running an import idempotent.
+// re-running an import idempotent. The server reports each imported trip
+// in its own (server) shape; map those back to the local shape here so
+// every other caller of this module only ever sees the local convention.
 export async function importTrips(localTrips, { signal } = {}) {
   const trips = localTrips.map((trip) => ({ ...patchToServer(trip), id: trip.id }));
   const result = await mutateWithCsrf('/trips/import', { body: { trips }, signal });
-  return result;
+  return {
+    ...result,
+    imported: result.imported.map((r) => ({ ...r, trip: tripFromServer(r.trip) })),
+  };
 }
