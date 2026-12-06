@@ -26,22 +26,24 @@ function destroySession(req) {
   });
 }
 
+async function issueVerificationEmail(user) {
+  const verificationToken = generateToken();
+  user.verificationTokenHash = hashToken(verificationToken);
+  user.verificationTokenExpiresAt = new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS);
+  await user.save();
+
+  const verifyUrl = `${env.appPublicUrl}/verify-email?token=${verificationToken}`;
+  await emailService.sendVerificationEmail({ to: user.email, name: user.name, verifyUrl });
+}
+
 export const register = asyncHandler(async (req, res) => {
   const { name, email, password } = req.body; // no role/accountStatus accepted — not in registerSchema at all
 
   const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
-  const verificationToken = generateToken();
-  const verificationTokenHash = hashToken(verificationToken);
 
   let user;
   try {
-    user = await User.create({
-      name,
-      email,
-      passwordHash,
-      verificationTokenHash,
-      verificationTokenExpiresAt: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS),
-    });
+    user = await User.create({ name, email, passwordHash });
   } catch (err) {
     // The schema's unique index is the real guarantee against duplicates;
     // this catches the race between a check and an insert that validation
@@ -50,8 +52,7 @@ export const register = asyncHandler(async (req, res) => {
     throw err;
   }
 
-  const verifyUrl = `${env.appPublicUrl}/verify-email?token=${verificationToken}`;
-  await emailService.sendVerificationEmail({ to: user.email, name: user.name, verifyUrl });
+  await issueVerificationEmail(user);
 
   ok(res, { id: user._id, name: user.name, email: user.email }, 'Account created. Check your email to verify your address.', 201);
 });
@@ -102,4 +103,39 @@ export const me = asyncHandler(async (req, res) => {
   // this route exists to let the frontend restore auth state after a
   // refresh, nothing more.
   ok(res, req.user.toJSON());
+});
+
+export const verifyEmail = asyncHandler(async (req, res) => {
+  const { token } = req.body;
+  const tokenHash = hashToken(token);
+
+  const user = await User.findOne({ verificationTokenHash: tokenHash }).select('+verificationTokenHash +verificationTokenExpiresAt');
+  // Same message for "no such token" and "expired token" — and once used,
+  // the hash is cleared below, so a replayed token also lands here as
+  // "no such token". None of these distinguish *why* it failed.
+  const invalidToken = () => new ApiError(400, 'This verification link is invalid or has expired.');
+
+  if (!user) throw invalidToken();
+  if (!user.verificationTokenExpiresAt || user.verificationTokenExpiresAt.getTime() < Date.now()) throw invalidToken();
+
+  user.emailVerified = true;
+  user.verificationTokenHash = null;
+  user.verificationTokenExpiresAt = null;
+  await user.save();
+
+  ok(res, { email: user.email }, 'Email verified. You can now sign in.');
+});
+
+export const resendVerification = asyncHandler(async (req, res) => {
+  const { email } = req.body;
+  const genericResponse = () => ok(res, {}, "If that account needs verification, we've sent a new link.");
+
+  const user = await User.findOne({ email });
+  // Identical response whether the account doesn't exist or is already
+  // verified — resend is a state-changing action gated only by whether it
+  // actually does anything, not by what the client gets told.
+  if (!user || user.emailVerified) return genericResponse();
+
+  await issueVerificationEmail(user);
+  genericResponse();
 });

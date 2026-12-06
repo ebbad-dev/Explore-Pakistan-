@@ -4,8 +4,8 @@ import { validate } from '../../middleware/validate.js';
 import { doubleCsrfProtection, generateCsrfToken } from '../../middleware/csrf.js';
 import { authenticate } from '../../middleware/auth.js';
 import { ok } from '../../utils/apiResponse.js';
-import { registerSchema, loginSchema } from './auth.validation.js';
-import { register, login, logout, me } from './auth.controller.js';
+import { registerSchema, loginSchema, verifyEmailSchema, resendVerificationSchema } from './auth.validation.js';
+import { register, login, logout, me, verifyEmail, resendVerification } from './auth.controller.js';
 
 export const authRouter = Router();
 
@@ -14,6 +14,16 @@ export const authRouter = Router();
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many attempts. Try again later.', errors: [] },
+});
+
+// Stricter still — this one sends an email, so it's also an email-bombing
+// vector against a victim's inbox, not just a brute-force target.
+const resendLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many attempts. Try again later.', errors: [] },
@@ -35,3 +45,6 @@ authRouter.post('/register', authLimiter, doubleCsrfProtection, validate(registe
 authRouter.post('/login', authLimiter, doubleCsrfProtection, validate(loginSchema, 'body'), login);
 authRouter.post('/logout', doubleCsrfProtection, logout);
 authRouter.get('/me', authenticate, me);
+
+authRouter.post('/verify-email', authLimiter, doubleCsrfProtection, validate(verifyEmailSchema, 'body'), verifyEmail);
+authRouter.post('/resend-verification', resendLimiter, doubleCsrfProtection, validate(resendVerificationSchema, 'body'), resendVerification);
