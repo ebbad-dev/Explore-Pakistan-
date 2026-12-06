@@ -1,6 +1,14 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, waitFor } from '@testing-library/react';
 import { App } from './main.jsx';
+
+// Routing tests exercise the static DESTINATIONS/TOUR_PACKAGES fixtures
+// directly (e.g. the 'hunza' destination route below) — they don't need a
+// real backend, so the data-loading gate is short-circuited to 'ready'
+// immediately rather than making a real fetch() call in jsdom.
+vi.mock('./services/api/hydrateAppData.js', () => ({
+  hydrateAppData: () => Promise.resolve({ destinationCount: 0, packageCount: 0 }),
+}));
 
 // Regression suite for the react-router-dom v6 → v7 upgrade. Confirms every
 // existing route still mounts under the real BrowserRouter (which reads the

@@ -16,7 +16,7 @@ import {
   AlertCircle, ArrowDown, ArrowRight, ArrowUp, Backpack, BadgeCheck, Bed, BookOpen, Bookmark,
   BookmarkCheck, Calendar, Camera, Car, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   Clock, Coins, Compass, Copy, Crown, ExternalLink, Eye, EyeOff, Footprints, Gem, Heart, HelpCircle,
-  Info, Landmark, LayoutGrid, Leaf, List, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned,
+  Info, Landmark, LayoutGrid, Leaf, List, Loader2, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned,
   Menu, Mountain, Navigation, Pause, Pencil, Play, Plus, Printer, Receipt, RotateCcw,
   Route as RouteIcon, Scale, Search, Send, Share2, Shield, SlidersHorizontal, Snowflake,
   Square, Sun, Ticket, Trash2, Trees, User, Users, Utensils, Volume2, VolumeX, Wallet, Waves, X,
@@ -53,6 +53,7 @@ import { PRICE_BASIS_LABEL, EMPTY_FILTERS, FILTER_KEYS, DEFAULT_BUDGET, getDesti
 import { STORAGE_PREFIX, storage, isStringArray, isObject, validTrips, validCollections } from './utils/storage.js';
 import { usePersistentState } from './hooks/usePersistentState.js';
 import { MEDIA_DESTINATIONS, destinationMedia, extraMedia, allCreditedMedia, hasLicenceUrl } from './utils/media.js';
+import { hydrateAppData } from './services/api/hydrateAppData.js';
 
 // Motion tokens
 const MOTION = {
@@ -3894,6 +3895,49 @@ function RoutedErrorBoundary({ children }) {
   return <ErrorBoundary key={pathname}>{children}</ErrorBoundary>;
 }
 
+// Gates every route behind the real destinations/packages data load (see
+// src/services/api/hydrateAppData.js). Nothing renders on stale static data —
+// either the API-backed data is in, or the user sees a loading/error state
+// with a working retry, never a half-loaded page.
+function AppDataGate({ children }) {
+  const [status, setStatus] = useState('loading');
+
+  const load = useCallback(() => {
+    setStatus('loading');
+    const controller = new AbortController();
+    hydrateAppData({ signal: controller.signal })
+      .then(() => setStatus('ready'))
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        console.error('[Explore Pakistan] failed to load destinations/packages', err);
+        setStatus('error');
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => load(), [load]);
+
+  if (status === 'loading') {
+    return (
+      <div className="page container-narrow" aria-busy="true">
+        <EmptyState level={1} icon={Loader2} title="Loading destinations and tours…">
+          This usually takes a moment.
+        </EmptyState>
+      </div>
+    );
+  }
+  if (status === 'error') {
+    return (
+      <div className="page container-narrow">
+        <EmptyState level={1} icon={AlertCircle} title="Couldn't load destinations and tours" actions={<button type="button" className="btn btn-primary" onClick={load}>Try again</button>}>
+          Check your connection and try again.
+        </EmptyState>
+      </div>
+    );
+  }
+  return children;
+}
+
 export function App() {
   return (
     <BrowserRouter>
@@ -3901,6 +3945,7 @@ export function App() {
         <AppProvider>
           <Layout>
             <RoutedErrorBoundary>
+              <AppDataGate>
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/explore" element={<ExplorePage />} />
@@ -3924,6 +3969,7 @@ export function App() {
                 <Route path="/credits" element={<CreditsPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
+              </AppDataGate>
             </RoutedErrorBoundary>
           </Layout>
         </AppProvider>
