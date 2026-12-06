@@ -19,6 +19,7 @@ import { storyRouter } from './modules/stories/story.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { bookingRequestRouter } from './modules/booking-requests/bookingRequest.routes.js';
 import { notificationRouter } from './modules/notifications/notification.routes.js';
+import { reviewRouter } from './modules/reviews/review.routes.js';
 
 export function createApp() {
   const app = express();
@@ -65,6 +66,7 @@ export function createApp() {
   app.use('/api/v1/admin', adminRouter);
   app.use('/api/v1/booking-requests', bookingRequestRouter);
   app.use('/api/v1/notifications', notificationRouter);
+  app.use('/api/v1/reviews', reviewRouter);
 
   app.use(notFound);
   app.use(errorHandler);
