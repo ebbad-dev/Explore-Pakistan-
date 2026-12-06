@@ -19,3 +19,10 @@ export const updateMeSchema = z
     profile: profileUpdateSchema.optional(),
   })
   .strict();
+
+// Admin-only user listing (GET /api/v1/users) — pagination mirrors the
+// existing destinations/packages list endpoints.
+export const listUsersQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+});

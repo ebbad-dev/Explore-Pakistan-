@@ -24,3 +24,21 @@ export const updateMe = asyncHandler(async (req, res) => {
   const updated = await User.findByIdAndUpdate(req.user._id, { $set: update }, { new: true, runValidators: true });
   ok(res, updated.toJSON(), 'Profile updated.');
 });
+
+// Admin-only. Exercises authorize('admin') against a real route rather
+// than only the middleware's own unit tests. toJSON()'s transform already
+// strips passwordHash/tokens from every item, same as any other response.
+export const listUsers = asyncHandler(async (req, res) => {
+  const { page, limit } = req.query;
+
+  const [items, total] = await Promise.all([
+    User.find({}).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    User.countDocuments({}),
+  ]);
+
+  // .lean() bypasses the schema's toJSON transform, so strip the same
+  // fields by hand here.
+  const sanitized = items.map(({ passwordHash, verificationTokenHash, verificationTokenExpiresAt, passwordResetTokenHash, passwordResetTokenExpiresAt, passwordChangedAt, __v, ...rest }) => rest);
+
+  ok(res, { items: sanitized, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
+});
