@@ -372,6 +372,12 @@ function AppProvider({ children }) {
   // import prompt (accepted or skipped) — persisted so a returning signed-in
   // user is never asked again, even for local data that accumulated later.
   const [guestImportHandled, setGuestImportHandled] = usePersistentState('guestImportHandled', false, (v) => typeof v === 'boolean');
+  // Set only when a *real* import attempt (not a skip) leaves something
+  // behind unimported — lets the account page offer a manual retry
+  // without ever popping the dialog again automatically, so someone who
+  // chose "Not now" is never nagged, and someone whose import partly
+  // failed isn't nagged either, only given a way to try again when ready.
+  const [guestImportHasFailedItems, setGuestImportHasFailedItems] = usePersistentState('guestImportHasFailedItems', false, (v) => typeof v === 'boolean');
   const [importPrompt, setImportPrompt] = useState(null); // null | { stage: 'offer' } | { stage: 'done', summary }
   const [importBusy, setImportBusy] = useState(false);
   const [comparisonRaw, setComparison] = usePersistentState('comparison', [], (v) => isStringArray(v) && v.length <= 3);
@@ -537,7 +543,12 @@ function AppProvider({ children }) {
       setLocalTrips((prev) => prev.filter((t) => !handledTripIds.has(t.id)));
       setFavorites((prev) => prev.filter((slug) => !addedSlugs.includes(slug)));
 
+      const favoritesFailed = favoriteResults.length - addedSlugs.length;
       setGuestImportHandled(true);
+      // Only the account page's manual retry button reacts to this — never
+      // an automatic re-prompt, so a partial failure is never nagged about,
+      // only made retriable whenever the user chooses to.
+      setGuestImportHasFailedItems(tripsResult.failed.length > 0 || favoritesFailed > 0);
       setImportPrompt({
         stage: 'done',
         summary: {
@@ -545,7 +556,7 @@ function AppProvider({ children }) {
           tripsAlready: tripsResult.skipped.length,
           tripsFailed: tripsResult.failed.length,
           favoritesAdded: addedSlugs.length,
-          favoritesFailed: favoriteResults.length - addedSlugs.length,
+          favoritesFailed,
         },
       });
     } catch (err) {
@@ -554,7 +565,7 @@ function AppProvider({ children }) {
     } finally {
       setImportBusy(false);
     }
-  }, [localTrips, localFavoritesRaw, setLocalTrips, setFavorites, setGuestImportHandled, notify]);
+  }, [localTrips, localFavoritesRaw, setLocalTrips, setFavorites, setGuestImportHandled, setGuestImportHasFailedItems, notify]);
 
   // Toggles read the current state, update it, then notify (no side effects inside updaters).
   // Signed-in: optimistic update against the server list, rolled back if
@@ -764,7 +775,7 @@ function AppProvider({ children }) {
     profile, authStatus, signIn, signOut, updateAuthProfile, setMembership,
     preferences, setPreferences, plan, packing, setPacking, storyBookmarks, toggleStoryBookmark,
     conversation, setConversation, conciergeOpen, setConciergeOpen, ambientPlaying, toggleAmbient, notify, storageAvailable: storage.available,
-    importPrompt, importBusy, runGuestImport, skipGuestImport,
+    importPrompt, importBusy, runGuestImport, skipGuestImport, guestImportHasFailedItems,
     guestTripsCount: localTrips.length, guestFavoritesCount: localFavoritesRaw.length,
   };
   return (
@@ -3870,7 +3881,10 @@ function ChangePasswordPanel() {
 
 function AccountPage() {
   const app = useApp();
-  const { profile, signOut, updateAuthProfile, setMembership, preferences, setPreferences, plan, notify } = app;
+  const {
+    profile, signOut, updateAuthProfile, setMembership, preferences, setPreferences, plan, notify,
+    guestImportHasFailedItems, guestTripsCount, guestFavoritesCount, importBusy, runGuestImport,
+  } = app;
   useDocumentTitle(profile.signedIn ? 'Your account' : 'Sign in');
   const [draft, setDraft] = useState({ name: profile.name, homeCity: preferences.homeCity, interests: preferences.interests || [], pace: preferences.pace });
   const [nameError, setNameError] = useState('');
@@ -3962,6 +3976,20 @@ function AccountPage() {
               <button type="button" className="btn btn-ghost" onClick={async () => { await signOut(); notify('Signed out'); }}><LogOut size={16} aria-hidden="true" /> Sign out</button>
               <button type="button" className="btn btn-ghost text-danger-soft" onClick={() => setConfirmRemove(true)}><Trash2 size={16} aria-hidden="true" /> Reset this device</button>
             </div>
+            {guestImportHasFailedItems && (guestTripsCount > 0 || guestFavoritesCount > 0) ? (
+              <div className="mt-3 p-3" style={{ background: 'rgba(200, 120, 20, .08)', borderRadius: 'var(--r-sm)' }}>
+                <p className="small mb-2">
+                  Some of what was saved on this device before you signed in couldn't be
+                  brought into your account last time
+                  {guestTripsCount > 0 && <> — {guestTripsCount} trip{guestTripsCount === 1 ? '' : 's'}</>}
+                  {guestTripsCount > 0 && guestFavoritesCount > 0 && ' and'}
+                  {guestFavoritesCount > 0 && <> {guestFavoritesCount} saved place{guestFavoritesCount === 1 ? '' : 's'}</>} still only on this device.
+                </p>
+                <button type="button" className="btn btn-sm btn-primary" onClick={runGuestImport} disabled={importBusy}>
+                  {importBusy ? 'Retrying…' : 'Retry import'}
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

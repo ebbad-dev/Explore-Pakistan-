@@ -103,6 +103,27 @@ option.
    that no longer exists — **keeps its original local copy** and is reported in a
    completion summary, rather than being silently dropped.
 
+**Retrying a partial failure (Phase 7.1 maintenance fix).** The very first version of
+this feature (Phase 6) reported a partial failure in the completion summary but offered
+no way to act on it beyond leaving the record in local storage forever. A second,
+persisted flag — `guestImportHasFailedItems` — is now set whenever an actual import
+attempt (not a skip) leaves something unimported, and the account page (`/account`,
+"This device" panel) shows a "Retry import" button exactly when that flag is set and
+there's still local data left. Clicking it re-runs the same import logic against
+whatever is still local — which, by construction, is only ever the items that didn't
+make it in last time, since everything the server already confirmed was already removed
+from `localStorage`. This deliberately does **not** reopen the automatic "Bring your
+saved trips along?" dialog: that dialog is offered at most once per device
+(`guestImportHandled`), so a user who chose "Not now" is never nagged, and a user whose
+import partially failed is never nagged either — only given a way to try again when they
+choose to. Duplicate prevention during a retry relies on the same mechanism as the first
+attempt: a trip that already succeeded is no longer in `localStorage` to resend, and the
+`{userId, sourceLocalId}` unique index means even an accidental resend would be treated as
+"already imported," not a duplicate. Verified by
+`src/guestImport.test.jsx`'s "offers a manual retry after a partial failure" test, which
+simulates one trip importing and one failing, drives the retry button, and confirms the
+second attempt only resends the still-local trip.
+
 **Why it's safe to run more than once.** `{userId, sourceLocalId}` is a real unique
 index in the database (partial — it only applies to trips that have a `sourceLocalId` at
 all, so it never affects an ordinary trip). Importing the same local trip a second time,
@@ -142,5 +163,6 @@ never payments or verified quotes, and this phase didn't change that.
 
 See `docs/IMPLEMENTATION_PROGRESS.md`'s Phase 6 "Known limitations" section (membership
 trip-count limits remain frontend-only; collections/comparison/visited/stories/packing
-were out of scope for this phase; `Trip.status` has no UI yet; a failed guest-import item
-has no in-app retry button beyond manual intervention).
+were out of scope for this phase; `Trip.status` has no UI yet). The guest-import retry
+gap noted there was addressed as a Phase 7 maintenance item — see "Retrying a partial
+failure" above.

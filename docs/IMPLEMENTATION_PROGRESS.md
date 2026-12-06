@@ -546,10 +546,11 @@ membership-limit known-limitation). This document.
   has no frontend UI yet; `DELETE /trips/:id` performs a real hard delete, not a soft
   archive.
 - The guest-import summary dialog is a single flat pass — a local trip whose destination
-  was removed from the catalogue is reported as failed and left in local storage, but
-  there's no in-app retry button yet beyond reloading (which re-offers nothing, since the
-  trip is still present locally and `guestImportHandled` is already `true` — the user
-  would need to clear that flag or re-trigger import manually in a future iteration).
+  was removed from the catalogue is reported as failed and left in local storage.
+  **Fixed as a Phase 7 maintenance item (§17 of the Phase 7 brief)** — see that phase's
+  entry below and `docs/TRIPS_AND_FAVORITES.md`'s "Retrying a partial failure": the
+  account page now offers a manual retry whenever a prior attempt left something
+  unimported, without ever reopening the automatic one-time prompt.
 
 No deployment or push to a remote has been performed; all Phase 6 work is local, committed
 in the ten logical, independently-reviewable commits listed above. No persistent database
@@ -678,3 +679,19 @@ such everywhere it appears.
   to `AdminApp`'s routes and `AdminLayout`'s sidebar nav; the dashboard's "Recent
   administrative activity" panel now links to it. Full regression: 242/242 server
   tests, 153/153 frontend tests, production build verified.
+- **§17 maintenance item — guest-import retry** (this entry, separate from the
+  milestones above per the brief's explicit instruction to keep this fix in its own
+  commit): a new persisted flag, `guestImportHasFailedItems`, is set in `runGuestImport`
+  whenever an actual import attempt (not a skip) leaves anything unimported, and cleared
+  once a later attempt succeeds completely. The account page's "This device" panel shows
+  a "Retry import" button exactly when that flag is set and local data remains; clicking
+  it re-runs `runGuestImport`, which by construction only ever resends what's still in
+  `localStorage` — everything the server already confirmed was already removed from it
+  on the first attempt. The automatic one-time "Bring your saved trips along?" dialog is
+  untouched and never reopens on its own: a user who chose "Not now" is still never
+  nagged, and now a user whose import partially failed isn't nagged either, only given a
+  way to retry when they choose to. New frontend test in `src/guestImport.test.jsx`
+  simulates one trip importing and one failing, confirms the failed trip's local record
+  survives, drives the retry button, and confirms the retry resends only the
+  still-local trip (duplicate prevention intact). Full regression: 154/154 frontend
+  tests (153 + 1 new), production build verified. No backend changes.
