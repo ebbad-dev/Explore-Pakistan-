@@ -619,7 +619,9 @@ main { min-height: 60vh; outline: none; }
 .map-panel { position: relative; border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line); background: var(--stone-200); min-height: 640px; }
 .map-panel__canvas { position: absolute; inset: 0; }
 .map-panel--short { min-height: 340px; border: 0; border-radius: 0; }
-.map-panel__fit { position: absolute; left: 10px; top: 10px; z-index: 2; box-shadow: var(--shadow-pop); }
+.map-panel__toolbar { position: absolute; left: 10px; top: 10px; z-index: 2; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.map-panel__toolbar .btn { box-shadow: var(--shadow-pop); white-space: nowrap; }
+.map-panel__toolbar .btn.is-on { background: var(--ink-900); color: var(--ivory); border-color: var(--ink-900); }
 .map-preview { position: absolute; left: 12px; right: 12px; bottom: 12px; max-width: 460px; display: flex; gap: var(--space-3); background: var(--paper); border-radius: var(--r-md); box-shadow: var(--shadow-pop); padding: .6rem; z-index: 2; }
 .map-preview__img { width: 110px; flex: none; border-radius: 10px; min-height: 120px; }
 .map-preview__body h3 { font-size: 1.25rem; margin-bottom: .2rem; }
@@ -635,6 +637,14 @@ main { min-height: 60vh; outline: none; }
 .map-fallback__list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; padding: .65rem 0; border-top: 1px solid rgba(23, 38, 43, .15); }
 .map-fallback__list li > span:first-child { display: flex; flex-direction: column; }
 .map-fallback__links { display: flex; gap: var(--space-4); font-size: .875rem; }
+@media (max-width: 575.98px) {
+  /* Phase 10H-C: keep the toolbar usable and the markers/preview visible
+     on a phone-width viewport — smaller min-height, icon-sized buttons,
+     wrapping instead of a tall fixed column that could crowd the map. */
+  .map-panel { min-height: 420px; }
+  .map-panel__toolbar { flex-direction: row; flex-wrap: wrap; right: 10px; }
+  .map-panel__toolbar .btn { padding: .3rem .5rem; font-size: .78rem; }
+}
 
 /* Trip planner */
 .trip-cards { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }

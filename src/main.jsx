@@ -29,6 +29,12 @@ import MEDIA from './data/destination-media.json';
 
 // Google Maps key
 const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
+// Optional Map ID (Phase 10H-C) — vector/3D rendering is tied to a Map ID's
+// Cloud-configured style; without one, requesting VECTOR rendering still
+// works but Google may serve a plain, un-styled vector map or fall back to
+// raster. Never required: every map call site already works correctly
+// without this set, via the existing raster MAP_STYLES below.
+const MAPS_MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || undefined;
 // Contact email
 const CONTACT_EMAIL = import.meta.env.VITE_CONTACT_EMAIL || 'ebbadurrehman538@gmail.com';
 // WhatsApp contact number
@@ -2965,6 +2971,14 @@ function MapFallback({ destinations, state }) {
   );
 }
 
+// Sensible, non-extreme defaults for the optional 3D perspective — Google
+// clamps tilt to whatever its current zoom level actually supports (see
+// the vector-map docs' per-zoom tilt table), so this never forces an
+// unrealistic angle at a wide, country-level zoom; it just requests the
+// most this zoom allows.
+const DEFAULT_3D_TILT = 45;
+const DEFAULT_3D_HEADING = 0;
+
 // Google Maps panel
 function MapPanel({ destinations, selectedId, onSelect, ordered = false, className }) {
   const state = useGoogleMaps();
@@ -2972,14 +2986,52 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
   const mapRef = useRef(null);
   const markersRef = useRef(new Map());
   const { requestAddToTrip } = useApp();
+  // 'unknown' until the map actually reports back — never assumed. Only
+  // 'vector' unlocks the 3D/reset-orientation controls; 'raster' (the
+  // documented fallback for an unsupported browser/device, or simply no
+  // Map ID) keeps every existing 2D behavior with no 3D UI shown at all,
+  // never a claim of 3D support that didn't actually happen.
+  const [renderingType, setRenderingType] = useState('unknown');
+  const [is3D, setIs3D] = useState(false);
+  const [showTerrain, setShowTerrain] = useState(false);
+  // A ref mirror of `is3D`, read inside the bounds-fitting effect below —
+  // deliberately *not* a dependency of that effect, so toggling 3D never
+  // re-creates markers or re-fits bounds by itself.
+  const is3DRef = useRef(false);
+  useEffect(() => { is3DRef.current = is3D; }, [is3D]);
 
   useEffect(() => {
-    if (state !== 'ready' || !elRef.current || mapRef.current) return;
+    if (state !== 'ready' || !elRef.current || mapRef.current) return undefined;
     const g = window.google.maps;
-    mapRef.current = new g.Map(elRef.current, {
-      center: { lat: 30.4, lng: 69.3 }, zoom: 5, styles: MAP_STYLES,
+    const map = new g.Map(elRef.current, {
+      center: { lat: 30.4, lng: 69.3 }, zoom: 5,
+      // A Map ID carries its own Cloud-configured style — passing a plain
+      // `styles` array alongside one is rejected by the API, so only use
+      // the local raster style when there is no Map ID.
+      ...(MAPS_MAP_ID ? { mapId: MAPS_MAP_ID } : { styles: MAP_STYLES }),
       mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false,
+      renderingType: g.RenderingType.VECTOR,
+      // No-ops on a raster map (Google's own documented behavior) — safe
+      // to always set; they only matter once rendering type is confirmed
+      // vector, which the UI below gates on separately.
+      tiltInteractionEnabled: true,
+      headingInteractionEnabled: true,
     });
+    mapRef.current = map;
+
+    // The authoritative check (brief's explicit "verify at runtime rather
+    // than assume") — `renderingType` above is a *request*, not a
+    // guarantee. `getRenderingType()` reports what actually happened, and
+    // may still be 'UNINITIALIZED' for a moment before the map finishes
+    // loading, hence also listening for the change event rather than
+    // reading it only once.
+    const reportRenderingType = () => setRenderingType(String(map.getRenderingType()).toLowerCase());
+    reportRenderingType();
+    map.addListener('renderingtype_changed', reportRenderingType);
+
+    return () => {
+      g.event.clearInstanceListeners(map);
+    };
   }, [state]);
 
   const icon = useCallback((selected, label) => ({
@@ -2991,23 +3043,35 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     strokeWeight: selected ? 3 : 2,
   }), []);
 
+  // Restores the selected perspective after a fitBounds() call, which
+  // Google documents as always resetting tilt/heading to zero first. Runs
+  // once the camera actually settles ('idle'), not immediately, so this
+  // never fights the fitBounds animation mid-flight. A no-op in 2D mode.
+  const restorePerspective = useCallback((map) => {
+    if (!map || !is3DRef.current) return;
+    window.google.maps.event.addListenerOnce(map, 'idle', () => {
+      map.moveCamera({ tilt: DEFAULT_3D_TILT, heading: DEFAULT_3D_HEADING });
+    });
+  }, []);
+
   const ids = destinations.map((d) => d.id).join(',');
   useEffect(() => {
     if (state !== 'ready' || !mapRef.current) return undefined;
     const g = window.google.maps;
+    const map = mapRef.current;
     const markers = markersRef.current;
     markers.forEach((m) => { g.event.clearInstanceListeners(m); m.setMap(null); });
     markers.clear();
     const bounds = new g.LatLngBounds();
     destinations.forEach((d, i) => {
       const label = ordered ? { text: String(i + 1), color: '#ffffff', fontSize: '11px', fontWeight: '700' } : undefined;
-      const m = new g.Marker({ position: d.coords, map: mapRef.current, title: d.name, icon: icon(d.id === selectedId, label), label });
+      const m = new g.Marker({ position: d.coords, map, title: d.name, icon: icon(d.id === selectedId, label), label });
       m.addListener('click', () => onSelect?.(d.id));
       markers.set(d.id, m);
       bounds.extend(d.coords);
     });
-    if (destinations.length > 1) mapRef.current.fitBounds(bounds, 48);
-    else if (destinations.length === 1) { mapRef.current.setCenter(destinations[0].coords); mapRef.current.setZoom(9); }
+    if (destinations.length > 1) { map.fitBounds(bounds, 48); restorePerspective(map); }
+    else if (destinations.length === 1) { map.setCenter(destinations[0].coords); map.setZoom(9); }
     return () => {
       markers.forEach((m) => { g.event.clearInstanceListeners(m); m.setMap(null); });
       markers.clear();
@@ -3026,6 +3090,32 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     const b = new window.google.maps.LatLngBounds();
     destinations.forEach((d) => b.extend(d.coords));
     mapRef.current.fitBounds(b, 48);
+    restorePerspective(mapRef.current);
+  };
+
+  // Only ever shown once the map has actually confirmed vector rendering —
+  // never offered on 'raster' or still-'unknown', so there is no control
+  // that silently does nothing (brief's explicit "do not silently claim 3D
+  // functionality").
+  const vectorConfirmed = renderingType === 'vector';
+
+  const toggle3D = () => {
+    const next = !is3D;
+    setIs3D(next);
+    mapRef.current?.moveCamera({ tilt: next ? DEFAULT_3D_TILT : 0, heading: next ? DEFAULT_3D_HEADING : 0 });
+  };
+
+  const resetOrientation = () => {
+    // Re-applies the current mode's own baseline — undoes any manual
+    // drag-rotate/tilt the user made via tiltInteractionEnabled/
+    // headingInteractionEnabled, without leaving or entering 3D mode.
+    mapRef.current?.moveCamera({ tilt: is3D ? DEFAULT_3D_TILT : 0, heading: is3D ? DEFAULT_3D_HEADING : 0 });
+  };
+
+  const toggleTerrain = () => {
+    const next = !showTerrain;
+    setShowTerrain(next);
+    mapRef.current?.setMapTypeId(next ? 'terrain' : 'roadmap');
   };
 
   const selected = getDestination(selectedId);
@@ -3033,7 +3123,16 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
   return (
     <div className={cx('map-panel', className)}>
       <div ref={elRef} className="map-panel__canvas" role="region" aria-label="Interactive map of destinations" />
-      <button type="button" className="btn btn-light-solid btn-sm map-panel__fit" onClick={fitAll}><MapIcon size={14} aria-hidden="true" /> Fit all</button>
+      <div className="map-panel__toolbar" role="group" aria-label="Map controls">
+        <button type="button" className="btn btn-light-solid btn-sm" onClick={fitAll}><MapIcon size={14} aria-hidden="true" /> Fit all</button>
+        <button type="button" className={cx('btn btn-light-solid btn-sm', showTerrain && 'is-on')} aria-pressed={showTerrain} onClick={toggleTerrain}><Mountain size={14} aria-hidden="true" /> Terrain</button>
+        {vectorConfirmed && (
+          <>
+            <button type="button" className={cx('btn btn-light-solid btn-sm', is3D && 'is-on')} aria-pressed={is3D} onClick={toggle3D}>{is3D ? '2D' : '3D'}</button>
+            <button type="button" className="btn btn-light-solid btn-sm" onClick={resetOrientation}><RotateCcw size={14} aria-hidden="true" /> Reset view</button>
+          </>
+        )}
+      </div>
       {selected && (
         <div className="map-preview">
           <DestinationImage destination={selected} className="map-preview__img" />
