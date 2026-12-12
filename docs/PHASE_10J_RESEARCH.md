@@ -1,13 +1,21 @@
 # Phase 10J — Deep Supplier, Accommodation, Food & Market Research
 
-Status: **Pass 1 of a multi-pass research effort — complete and honestly scoped, not exhaustive.**
-No application code, API, Mongoose model, or production data was changed. No supplier was
-contacted. No booking, form, payment, login, CAPTCHA or robots restriction was attempted or
-bypassed. Nothing in this phase was committed or pushed.
+Status: **Two passes complete (Pass 1 + Pass 2), both honestly scoped, neither exhaustive.** Pass 1
+covered trip-planner/itinerary/budget code audits, official-register desk research, PATO operators,
+one accommodation property, and two competitors. Pass 2 (this update) validated and corrected all
+seven CSV files with a real parser, investigated a newly-named GB e-tourism portal, strengthened
+Hunza Serena Inn's identity/contact/booking-path evidence, added one Instagram-discovered supplier
+lead, added the first restaurant record in either pass, and expanded competitor research to three
+more Pakistani platforms. Full Pass 2 detail is in
+`docs/research/PHASE_10J/PASS_2_CHANGELOG.md`; §25 below summarizes it in this document.
+No application code, API, Mongoose model, or production data was changed in either pass. No
+supplier was contacted. No booking, form, payment, login, CAPTCHA or robots restriction was
+attempted or bypassed. Nothing in this phase (either pass) was committed or pushed.
 
-This document, and the six CSV files under `docs/research/PHASE_10J/`, are the only output of
-this phase. They are **research artifacts, not seed data**, and must never be imported into
-MongoDB or treated as production-ready listings.
+This document, the seven CSV files under `docs/research/PHASE_10J/`, and
+`docs/research/PHASE_10J/PASS_2_CHANGELOG.md` are the only output of this phase. They are
+**research artifacts, not seed data**, and must never be imported into MongoDB or treated as
+production-ready listings.
 
 ## 1. Executive summary
 
@@ -326,8 +334,16 @@ of unverified-profile-as-fact conflation the brief explicitly warns against.
 
 ## 14. Existing PDF and quotation extraction
 
-Not applicable this pass — confirmed via a repository-wide glob that **no PDF files exist anywhere
-in this repository** (§3). Nothing to extract.
+Not applicable in either pass — confirmed via a repository-wide `**/*.pdf` glob, re-run in Pass 2,
+that **no PDF files exist anywhere in this repository**. The Pass 2 brief states the user separately
+possesses PDF quotations/brochures covering Kashmir, Gilgit-Baltistan, Swat, Kalam and other
+northern destinations; per the brief's own instruction, this research did **not** scan unrelated
+personal folders or private files indiscriminately — only the repository itself (and no other
+designated research-input location, since none was named) was searched, and found empty both
+times. **This is stated honestly: no PDF has been reviewed in either pass, because none has been
+supplied anywhere this research was permitted to look.** If the user wants this content
+incorporated, it needs to be placed in the repository (or a location this research is explicitly
+pointed to) for a future pass to read.
 
 ## 15. Competitor feature comparison
 
@@ -526,7 +542,71 @@ LicenceEvidence) is sound and fits cleanly alongside the existing architecture d
     integration audit) — **not** immediate marketplace implementation, per this phase's own stop
     condition.
 
-This research phase stops here. No marketplace feature, model, API, booking flow, or visual theme
-was implemented or recommended as ready to build immediately — per the brief's explicit stop
-condition, the next step is your review of these findings, not autonomous continuation into
-implementation.
+## 25. Pass 2 summary — Supplier Research Expansion, Data Validation & Market Verification
+
+Full detail in `docs/research/PHASE_10J/PASS_2_CHANGELOG.md`. Headline results:
+
+- **All seven CSV files now parse correctly** with a real CSV parser (Python's `csv` module):
+  zero header/row field-count mismatches, zero duplicate identifiers, zero orphaned
+  `accommodation_rates.csv → supplier_leads.csv` references. Several Pass 1 rows had unquoted
+  commas or missing fields that silently shifted later columns — all identified and fixed without
+  changing any factual content, per the brief's explicit instruction.
+- **Factual corrections**: the "six CSV files" wording error (line 8, above) corrected to seven;
+  `destination_coverage.csv`'s Skardu operator count corrected from a self-contradictory 5 to the
+  actually-listed 6.
+- **New official source investigated and verified**: the GB Tourism Department's e-tourism portal
+  (`e-tourism.visitgilgitbaltistan.gov.pk`) was confirmed genuinely official (GB Secretariat
+  address, `gbit.gov.pk` cross-link, cross-reference to the known `dtsgb.gog.pk` register) — but
+  its hotels-and-resorts and tour-operators directories were found non-functional/empty on three
+  separate checks, so none of the ten named lead properties in the Pass 2 brief could be verified
+  through it this pass.
+- **Hunza Serena Inn (SUP-010) evidence substantially strengthened**: a real official property page
+  (`serenahotels.com/hunza`, correcting a wrong guessed path from Pass 1), real property-level
+  contact (phone, email, address), a real official Instagram, and a real official Amadeus/
+  TravelClick reservation engine were all confirmed. The property's own official **rate** remains
+  unobserved (`ACC-006` stays `price_not_found`) — the reservation engine's date-selection step was
+  reached but deliberately not completed, to avoid crossing from page-viewing into reservation-
+  engine use.
+- **Instagram research performed for the first time**: `site:instagram.com` search-engine queries
+  returned zero results in this environment; direct navigation to a known profile and one hashtag
+  page worked and yielded one new, real, cross-corroborated lead — Trip Tasia Travels (SUP-011), a
+  general Islamabad travel agency that markets Northern Pakistan. A second hashtag page immediately
+  hit Instagram's login wall and was not pushed further, per the brief's restriction.
+- **Restaurant research performed for the first time**: Cafe De Hunza (Karimabad, est. 1998,
+  still family-run) added with three real PKR shop-product prices and a real dine-in menu item
+  list that explicitly has no published prices — both facts preserved separately, never conflated.
+  An attempted Skardu-restaurant verification via Foodpanda caught one real mislocation (a
+  Baltistan-named restaurant actually based in Rawalpindi).
+- **Competitor research expanded**: sastaticket.pk, tripmarshals.com and bookin.pk were visited and
+  verified live. tripmarshals.com is the closest structural match yet found to Explore Pakistan's
+  own intended marketplace model (multi-operator comparison, visible supplier onboarding, real
+  upfront prices). Booking.com's Demand API was confirmed gated behind a Managed Affiliate Partner
+  contract — public documentation does not itself grant access.
+- **Not advanced this pass** (honestly reported, not fabricated): the ten named GB e-tourism lead
+  properties, PATO operator re-verification (SUP-001–009), tour-quotation capture, restaurant
+  research outside GB, international-benchmark re-verification beyond the one API-prerequisites
+  check, and most `destination_coverage.csv` rows outside Hunza/Skardu.
+
+### Updated record counts (recomputed from the CSVs after Pass 2, superseding §24 above where they differ)
+
+- Supplier leads: **11** (was 10) — added SUP-011 (Trip Tasia Travels).
+- Source register entries: **20** (was 14) — added SRC-015 through SRC-020.
+- Restaurant records: **4 real rows / 1 distinct business** (was 0).
+- Competitor matrix feature rows: **9** (was 7).
+- Accommodation rate rows: **6** (unchanged); still 1 `price_not_found` row for the property's own
+  official rate.
+- Instagram profiles researched: **2** (one official-business confirmation, one hashtag-discovered
+  new lead) — was 0.
+- Competitor platforms actually visited: **5** total across both passes (bookme.pk,
+  findmyadventure.pk, sastaticket.pk, tripmarshals.com, bookin.pk); PakHotels and all international
+  benchmarks beyond the one Booking.com API check remain not visited.
+- Recommended launch cluster: **unchanged — Gilgit-Baltistan (Hunza → Karimabad → Skardu → Gilgit)**
+  remains the strongest evidence-backed cluster after Pass 2; Pass 2 deepened (did not broaden) this
+  conclusion — identity and booking-path evidence for the cluster's one accommodation property
+  improved substantially, and one new restaurant was added, but no new region gained comparable
+  evidence this pass.
+
+This research phase stops here, after both passes. No marketplace feature, model, API, booking
+flow, or visual theme was implemented or recommended as ready to build immediately — per the
+brief's explicit stop condition, the next step is your review of these findings (both passes),
+not autonomous continuation into implementation.
