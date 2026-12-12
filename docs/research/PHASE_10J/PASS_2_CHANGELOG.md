@@ -1,8 +1,16 @@
 # Phase 10J — Pass 2 Changelog
 
-Supplier Research Expansion, Data Validation & Market Verification. Research-only; nothing in this phase was committed or pushed. All work is local, uncommitted file changes awaiting user review per the phase's stop condition.
+Supplier Research Expansion, Data Validation & Market Verification. Research-only.
 
-Date of research: 2026-12-12. Baseline: `origin/main` at commit `df85a218b8cef9926bf74c65a9f6bc38809e8614` (unchanged by this pass).
+**Publication status (updated — see Pass 2.1 section below for the current, accurate statement):**
+Pass 2 itself stopped with all work as local, uncommitted file changes, per its own stop condition
+at the time this changelog was first written. The user subsequently reviewed and published the
+eight intended Pass 2 research files in commit `ad13412ed6b1c0da60fb547dc388bbd1bea5f91e` on
+`origin/main`. The corrections recorded in the "Pass 2.1" section below were made **after** that
+publication, as a separate, subsequent corrective change — they were not part of, and should not
+be read as having been included in, commit `ad13412`.
+
+Date of research: 2026-12-12. Baseline: `origin/main` at commit `df85a218b8cef9926bf74c65a9f6bc38809e8614` (unchanged by Pass 2 itself).
 
 ## 1. CSV syntax corrections (§4)
 
@@ -115,3 +123,65 @@ Three additional Pakistani platforms were directly visited and verified live (no
 - Destination coverage rows other than Hunza/Skardu: not re-verified against Pass 2 findings.
 
 A small number of strong, independently-verified records was prioritized over inflating counts with unverified leads, per the brief's own stated preference.
+
+---
+
+# Pass 2.1 — Post-publication data and documentation corrections
+
+Performed after an independent review of the published Pass 2 deliverables (commit `ad13412ed6b1c0da60fb547dc388bbd1bea5f91e`). This is a **corrective pass**, not a new research campaign: it fixes specific data-integrity and documentation issues identified in that review, using the same evidence-only standard as Pass 2. Date: 2026-12-12 (same day, later in the session). None of these corrections were part of, or already present in, commit `ad13412` — that commit's content is exactly what it was when pushed; these are new, subsequent edits.
+
+## 1. Duplicate/stale NOTE row in `restaurant_menus.csv`
+
+The file held two `NOTE` rows: a stale Pass 1 one stating "no restaurant research was completed... headers only," and an accurate Pass 2 one. The Pass 1 statement was no longer true after Pass 2 added four real Cafe De Hunza records. **Fix:** removed the stale row; kept and clarified the accurate one to explicitly separate (a) three real, currently-published PKR shop-product prices, (b) a real dine-in menu item list with no published prices, and (c) the fact that restaurant research outside Gilgit-Baltistan remains incomplete. The four `RST-001-1` through `RST-001-4` records and all their evidence, source URLs, prices, categories and publication-eligibility notes were preserved unchanged.
+
+## 2. Trip Tasia Travels (SUP-011) location and identifier correction
+
+**Problem:** `province` read "Punjab (head office; markets Northern Pakistan/GB tours)" while `district` read "Islamabad Capital Territory" — nesting a federal territory inside a province it is not part of. `destination_identifier` held an explanatory sentence, not a usable identifier.
+
+**Fix:** `province` → `Islamabad Capital Territory`; `district` → `Islamabad`; `destination_identifier` → `islamabad` (an existing destination id already used in `src/data/destinations.js`, chosen because it matches the convention other supplier rows follow — their own base locality — rather than inventing a new slug). The full published street address was preserved unchanged. The record continues to state explicitly that Trip Tasia Travels is a general Islamabad-based travel agency that *markets* Northern Pakistan destinations, not a GB-based or GB-specialized operator.
+
+## 3. Missing source-register entry for Trip Tasia's own website
+
+`supplier_leads.csv` cited `www.triptasiatravels.com` as corroborating evidence for SUP-011, but no source-register entry existed for it. Re-opened and reconfirmed the site live (title "Trip Tasia Travels | Comfort you deserve"; phone/email/address matching the Instagram-sourced evidence). **Added `SRC-021`** (category `official_business_website`) and referenced it from `SUP-011.source_references` alongside the existing `SRC-019` (Instagram). All existing source IDs (SRC-001 through SRC-020) were retained unchanged.
+
+## 4. Hunza Serena property's canonical name and alias
+
+**Problem:** the review flagged a naming discrepancy — the official Serena property page uses a different name than the one `supplier_leads.csv`/`accommodation_rates.csv` use for all rate observations.
+
+**Verification performed:** reopened `https://www.serenahotels.com/hunza` directly and inspected its `<title>`, `<h1>`, and booking widget: all three say **"Hunza Serena Hotel."** "Hunza Serena Inn" does not appear anywhere on the official page; it is the name used by Apricot Tours' page and several OTA listings (confirmed by re-checking the existing Apricot Tours source, SRC-017).
+
+**Fix:**
+- `SUP-010.canonical_business_name` corrected to state the official name is Hunza Serena Hotel, with "Hunza Serena Inn" explicitly documented as the Apricot Tours/OTA alias — not a separate property. `SUP-010`'s supplier ID is unchanged.
+- `accommodation_rates.csv` ACC-001 through ACC-005 (all Apricot Tours/OTA-sourced observations) **keep** "Hunza Serena Inn" in `property_name`, now annotated as the source's own alias name — preserving the source-specific name, per the brief's own instruction not to destroy it.
+- `accommodation_rates.csv` ACC-006 (the row representing the property's own official rate — still `price_not_found`) updated to the corrected official name, "Hunza Serena Hotel."
+- `destination_coverage.csv`'s Hunza/Karimabad note updated with the same clarification.
+- No second property record was created. All rate IDs (`ACC-001`–`ACC-006`) and the supplier ID (`SUP-010`) are unchanged. The distinction between property identity evidence, property-level contact, official booking path, operator-published rate observations, third-party OTA rate observations, and the property's own official rate (still unobserved) is preserved exactly as before — only the name was corrected, not any evidentiary classification. The reservation engine was **not** re-used to fabricate a rate.
+
+## 5. TripMarshals booking-model correction
+
+**Problem:** Pass 2's `competitor_matrix.csv` described TripMarshals as a "compare and refer to the operator's own site" model.
+
+**Verification performed:** reopened `tripmarshals.com`, confirmed "View trip" links stay on tripmarshals.com itself (not an external redirect to the operator), opened a specific trip page (Chogori Adventure's K2 Base Camp trek), and found a "Reserve N seat(s)" link hosted directly on tripmarshals.com (`/trips/.../bookings/new?...`). Following that link redirected to `/users/sign_in` — a sign-in wall. Per this research's restriction on creating accounts, the flow was **not** followed past sign-in.
+
+**Fix:** corrected the `competitor_matrix.csv` row to state that TripMarshals runs an in-platform, account-gated booking-request flow (not a simple refer-elsewhere model), and that whether TripMarshals itself collects payment, merely forwards a request to the operator, or does something else, **remains unknown** — this is not assumed either way. The earlier "second same-market precedent for an enquiry/referral-based approach" claim was corrected to note TripMarshals' own model is only partially understood and should not be cited as confirming the same pattern as FindMyAdventure.pk.
+
+## 6. Unsupported "established, successful norm" claim corrected
+
+Pass 2 had written that visible upfront pricing (as seen on tripmarshals.com) was "strong evidence this upfront-pricing pattern is already an established, successful norm in this exact market segment." This overclaims: the research supports only that the pattern is *observed*, not that it is commercially *successful* or *market-wide adopted*, neither of which this research measured. **Fix:** corrected to: "Observed competitive pattern: relevant Pakistani travel platforms display upfront prices for at least some products."
+
+## 7. Report and changelog publication-status corrections
+
+Both `docs/PHASE_10J_RESEARCH.md` and this changelog previously stated, unconditionally, that nothing in this phase had been committed or pushed. That was accurate at Pass 2's own stop condition but became stale once the user reviewed and published the eight intended files as commit `ad13412ed6b1c0da60fb547dc388bbd1bea5f91e`. **Fix:** both documents now distinguish the original Pass 2 stop condition (local, uncommitted) from the subsequent publication (commit `ad13412`), and identify Pass 2.1 as a later, separate corrective change made on top of that published commit — not retroactively folded into it.
+
+## 8. Unresolved issues (honestly reported, not resolved by assumption)
+
+- Whether TripMarshals itself collects payment, or merely forwards a booking request to the operator, past its sign-in wall — not determined; the flow was not followed past sign-in per this research's account-creation restriction.
+- SUP-006/SUP-007 possible-duplicate flag — not re-investigated this pass.
+- SUP-009 website/name mismatch — not re-investigated this pass.
+- The ten named GB e-tourism lead properties — remain unverified (the source directory itself was found non-functional in Pass 2).
+- PATO operator re-verification (SUP-001 through SUP-009) — not performed this pass.
+- Tour-quotation capture — not performed this pass.
+- Restaurant research outside Gilgit-Baltistan — not performed this pass.
+- Most `destination_coverage.csv` rows outside Hunza/Skardu — not re-verified against Pass 2/2.1 findings.
+
+No additional file beyond the eight already in this phase's permitted scope was required to make any of the above corrections; nothing triggered a scope-expansion stop.

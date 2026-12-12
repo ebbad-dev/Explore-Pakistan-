@@ -1,16 +1,38 @@
 # Phase 10J — Deep Supplier, Accommodation, Food & Market Research
 
-Status: **Two passes complete (Pass 1 + Pass 2), both honestly scoped, neither exhaustive.** Pass 1
-covered trip-planner/itinerary/budget code audits, official-register desk research, PATO operators,
-one accommodation property, and two competitors. Pass 2 (this update) validated and corrected all
+Status: **Three passes complete (Pass 1, Pass 2, Pass 2.1), all honestly scoped, none exhaustive.**
+
+> **How to read this document.** Sections 1–24 below preserve the **Pass 1 research snapshot**
+> essentially as originally written, including its own final-counts summary (§24). That snapshot is
+> useful for understanding how the research developed, but several of its statements (e.g. "zero
+> restaurant leads," "zero researched Instagram profiles," "only two competitors visited," "Hunza
+> Serena Inn's property page not found," "nothing committed or pushed") were **superseded by Pass 2
+> and Pass 2.1**. **Section 25 is the current, updated combined position.** Where anything in
+> §1–§24 conflicts with §25, §25 is authoritative. §24 should be read as **"Pass 1 snapshot —
+> superseded by the updated Pass 2.1 summary in §25,"** not as this document's current bottom line.
+
+Pass 1 covered trip-planner/itinerary/budget code audits, official-register desk research, PATO
+operators, one accommodation property, and two competitors. Pass 2 validated and corrected all
 seven CSV files with a real parser, investigated a newly-named GB e-tourism portal, strengthened
-Hunza Serena Inn's identity/contact/booking-path evidence, added one Instagram-discovered supplier
-lead, added the first restaurant record in either pass, and expanded competitor research to three
-more Pakistani platforms. Full Pass 2 detail is in
-`docs/research/PHASE_10J/PASS_2_CHANGELOG.md`; §25 below summarizes it in this document.
-No application code, API, Mongoose model, or production data was changed in either pass. No
-supplier was contacted. No booking, form, payment, login, CAPTCHA or robots restriction was
-attempted or bypassed. Nothing in this phase (either pass) was committed or pushed.
+Hunza Serena Hotel's identity/contact/booking-path evidence, added one Instagram-discovered
+supplier lead, added the first restaurant record in either pass, and expanded competitor research
+to three more Pakistani platforms. Pass 2.1 is a subsequent, narrowly-scoped **corrective pass**
+performed after an independent review of the published Pass 2 deliverables: it fixed a stale
+duplicate NOTE row, corrected a supplier's administrative location and destination identifier,
+added a missing source-register entry, corrected the Hunza Serena property's canonical name
+(official name is **Hunza Serena Hotel**; "Hunza Serena Inn" is an Apricot Tours/OTA alias, not the
+official name), corrected an inaccurate TripMarshals booking-model description, and corrected an
+unsupported "established, successful norm" claim about upfront pricing. Full Pass 2 and Pass 2.1
+detail is in `docs/research/PHASE_10J/PASS_2_CHANGELOG.md`; §25 below summarizes the current
+combined position.
+
+No application code, API, Mongoose model, or production data was changed in any pass. No supplier
+was contacted. No booking, form, payment, login, CAPTCHA or robots restriction was attempted or
+bypassed (Pass 2.1's TripMarshals check reached an account sign-in wall and deliberately stopped
+there). **Publication status:** Pass 2 itself stopped with local, uncommitted working-tree edits,
+per its own stop condition. Those eight files were subsequently reviewed and published in commit
+`ad13412ed6b1c0da60fb547dc388bbd1bea5f91e` on `origin/main`. Pass 2.1's corrections (this update)
+are a later, separate change on top of that published commit, not part of it.
 
 This document, the seven CSV files under `docs/research/PHASE_10J/`, and
 `docs/research/PHASE_10J/PASS_2_CHANGELOG.md` are the only output of this phase. They are
@@ -503,7 +525,10 @@ LicenceEvidence) is sound and fits cleanly alongside the existing architecture d
 - Any restaurant, menu, Instagram profile, AJK/Balochistan/Sindh/KP supplier, or specific tour
   quotation — none were researched this pass; none should be assumed to not exist.
 
-## 24. Final summary (per the brief's required counts — computed from this pass's actual files only)
+## 24. Final summary — Pass 1 snapshot — superseded by the updated Pass 2.1 summary in §25
+
+*(This section is preserved exactly as Pass 1 wrote it, for historical context. Its counts are
+outdated — see §25 for the current position.)*
 
 1. Repository/Git baseline: `master`/`origin/main` both at `a27e01e`, clean working tree.
 2. Phase 10I: audit completed (READY WITH CAVEATS verdict) but not yet confirmed as reviewed/
@@ -560,7 +585,8 @@ Full detail in `docs/research/PHASE_10J/PASS_2_CHANGELOG.md`. Headline results:
   its hotels-and-resorts and tour-operators directories were found non-functional/empty on three
   separate checks, so none of the ten named lead properties in the Pass 2 brief could be verified
   through it this pass.
-- **Hunza Serena Inn (SUP-010) evidence substantially strengthened**: a real official property page
+- **Hunza Serena Hotel (SUP-010; called "Hunza Serena Inn" in Pass 2 — corrected in Pass 2.1, see
+  below) evidence substantially strengthened**: a real official property page
   (`serenahotels.com/hunza`, correcting a wrong guessed path from Pass 1), real property-level
   contact (phone, email, address), a real official Instagram, and a real official Amadeus/
   TravelClick reservation engine were all confirmed. The property's own official **rate** remains
@@ -587,26 +613,90 @@ Full detail in `docs/research/PHASE_10J/PASS_2_CHANGELOG.md`. Headline results:
   research outside GB, international-benchmark re-verification beyond the one API-prerequisites
   check, and most `destination_coverage.csv` rows outside Hunza/Skardu.
 
-### Updated record counts (recomputed from the CSVs after Pass 2, superseding §24 above where they differ)
+### Updated record counts (recomputed from the CSVs after Pass 2.1 — current, authoritative; supersedes §24 and the Pass-2-only figures above where they differ)
 
-- Supplier leads: **11** (was 10) — added SUP-011 (Trip Tasia Travels).
-- Source register entries: **20** (was 14) — added SRC-015 through SRC-020.
-- Restaurant records: **4 real rows / 1 distinct business** (was 0).
-- Competitor matrix feature rows: **9** (was 7).
-- Accommodation rate rows: **6** (unchanged); still 1 `price_not_found` row for the property's own
-  official rate.
+Recomputed directly from the seven CSV files with Python's `csv` module as of Pass 2.1:
+
+- Supplier leads: **11** (was 10 after Pass 1) — added SUP-011 (Trip Tasia Travels) in Pass 2.
+- Source register entries: **21** (was 14 after Pass 1, 20 after Pass 2) — Pass 2 added SRC-015
+  through SRC-020; Pass 2.1 added SRC-021 (Trip Tasia Travels' own website).
+- Restaurant records: **4 real rows / 1 distinct business** (was 0 after Pass 1); the file's
+  explanatory NOTE row count is now **1** (Pass 2.1 removed a duplicate, stale Pass-1 NOTE row that
+  had incorrectly continued to claim zero restaurant research after Pass 2 added real records).
+- Competitor matrix feature rows: **9** (was 7 after Pass 1).
+- Accommodation rate rows: **6** (unchanged throughout); still 1 `price_not_found` row for the
+  property's own official rate (`ACC-006`).
 - Instagram profiles researched: **2** (one official-business confirmation, one hashtag-discovered
-  new lead) — was 0.
-- Competitor platforms actually visited: **5** total across both passes (bookme.pk,
+  new lead) — was 0 after Pass 1.
+- Competitor platforms actually visited: **5** total across Pass 1 + Pass 2 (bookme.pk,
   findmyadventure.pk, sastaticket.pk, tripmarshals.com, bookin.pk); PakHotels and all international
-  benchmarks beyond the one Booking.com API check remain not visited.
-- Recommended launch cluster: **unchanged — Gilgit-Baltistan (Hunza → Karimabad → Skardu → Gilgit)**
-  remains the strongest evidence-backed cluster after Pass 2; Pass 2 deepened (did not broaden) this
-  conclusion — identity and booking-path evidence for the cluster's one accommodation property
-  improved substantially, and one new restaurant was added, but no new region gained comparable
-  evidence this pass.
+  benchmarks beyond the one Booking.com API check remain not visited. TripMarshals' booking-model
+  description was corrected in Pass 2.1 (see below) — it remains visited and verified live, only
+  the earlier description of its booking flow was inaccurate.
+- Recommended launch cluster: **unchanged across all three passes — Gilgit-Baltistan
+  (Hunza → Karimabad → Skardu → Gilgit)** remains the strongest evidence-backed cluster. Pass 2
+  deepened (did not broaden) this conclusion; Pass 2.1 made no new evidentiary claims that would
+  change it, only corrected naming, classification and a booking-model description.
 
-This research phase stops here, after both passes. No marketplace feature, model, API, booking
-flow, or visual theme was implemented or recommended as ready to build immediately — per the
-brief's explicit stop condition, the next step is your review of these findings (both passes),
-not autonomous continuation into implementation.
+### Pass 2.1 — post-publication data and documentation corrections
+
+Performed after an independent review of the published Pass 2 deliverables (commit `ad13412`).
+Full detail in `docs/research/PHASE_10J/PASS_2_CHANGELOG.md`'s "Pass 2.1" section. Summary:
+
+1. **`restaurant_menus.csv` duplicate/stale NOTE removed.** The file had two `NOTE` rows: a stale
+   Pass-1 one incorrectly still claiming zero restaurant research (no longer true after Pass 2 added
+   Cafe De Hunza), and an accurate Pass-2 one. The stale row was removed; the accurate one was kept
+   and clarified to explicitly separate Cafe De Hunza's three real shop-product prices from its
+   dine-in menu item list, which has no published prices.
+2. **Trip Tasia Travels (SUP-011) location/identifier corrected.** Its province/district fields had
+   incorrectly nested Islamabad Capital Territory inside "Punjab." Corrected to
+   `province=Islamabad Capital Territory, district=Islamabad`. Its `destination_identifier` field
+   held an explanatory sentence instead of a valid identifier; corrected to `islamabad`, an
+   existing destination id already used elsewhere in the project (`src/data/destinations.js`). The
+   business remains explicitly documented as a general Islamabad-based travel agency that markets
+   Northern Pakistan destinations, not a GB-based operator.
+3. **Missing source-register entry added.** Trip Tasia's own website (`triptasiatravels.com`) was
+   used as corroborating evidence in `supplier_leads.csv` but had no source-register entry of its
+   own. Re-opened and reconfirmed live; added as `SRC-021` (`official_business_website` category);
+   referenced from `SUP-011.source_references` alongside the existing Instagram source.
+4. **Hunza Serena property's canonical name corrected.** The official property page
+   (`serenahotels.com/hunza`) was reopened and its title tag, `<h1>`, and booking widget all
+   confirmed the official name is **Hunza Serena Hotel**, not "Hunza Serena Inn." `SUP-010`'s
+   `canonical_business_name` was corrected accordingly, with "Hunza Serena Inn" preserved and
+   explicitly labeled as the alias name used by Apricot Tours and OTA listings (never a separate
+   property). `accommodation_rates.csv` rows ACC-001 through ACC-005 (all Apricot/OTA-sourced) keep
+   "Hunza Serena Inn" in `property_name`, now annotated as the source's own alias name; ACC-006 (the
+   row for the property's own official rate, still `price_not_found`) was updated to the corrected
+   official name. No second property record was created; `SUP-010` and `ACC-001`–`ACC-006` IDs are
+   unchanged. `destination_coverage.csv`'s Hunza note was updated with the same clarification.
+5. **TripMarshals booking-model description corrected.** Pass 2's description ("compares and refers
+   to the operator's own site") was inaccurate. Re-inspection found: "View trip" links stay on
+   `tripmarshals.com` itself; a specific trip page (Chogori Adventure's K2 Base Camp trek) has a
+   "Reserve N seat(s)" link hosted directly on tripmarshals.com, which redirects to a sign-in page
+   before showing any booking form. Per this research's restriction on creating accounts, the flow
+   was not followed past sign-in. Corrected finding: TripMarshals runs an in-platform,
+   account-gated booking-request flow — whether it itself collects payment, merely forwards a
+   request to the operator, or something else, **remains unknown and is not assumed either way**.
+6. **Unsupported "established, successful norm" claim corrected.** A Pass 2 sentence claimed
+   visible upfront pricing was an "established, successful norm" in this market segment — the
+   research only supports that the pattern is *observed*, not that it is commercially successful or
+   market-wide adopted. Corrected to: "Observed competitive pattern: relevant Pakistani travel
+   platforms display upfront prices for at least some products."
+7. **Report and changelog publication-status corrected** (this document and
+   `PASS_2_CHANGELOG.md`): both previously said all Pass 2 work remained local and uncommitted. That
+   was true at Pass 2's own stop condition but is no longer true — the eight intended Pass 2 files
+   were subsequently published in commit `ad13412ed6b1c0da60fb547dc388bbd1bea5f91e`. Both documents
+   now distinguish the original stop condition from the later publication, and identify Pass 2.1 as
+   a separate, subsequent corrective change on top of that commit.
+
+**Unresolved after Pass 2.1** (honestly reported, not resolved by assumption): whether TripMarshals
+itself collects payment past its sign-in wall; whether SUP-006/SUP-007 are related businesses;
+whether SUP-009's listed domain belongs to it; the ten named GB e-tourism lead properties; PATO
+operator re-verification (SUP-001–009); tour-quotation capture; restaurant research outside GB;
+and most `destination_coverage.csv` rows outside Hunza/Skardu. None of these required an additional
+file beyond the eight already in scope, so none triggered a scope-expansion stop.
+
+This research phase stops here, after all three passes. No marketplace feature, model, API,
+booking flow, or visual theme was implemented or recommended as ready to build immediately — per
+the brief's explicit stop condition, the next step is your review of these corrected findings, not
+autonomous continuation into implementation.
