@@ -1,0 +1,532 @@
+# Phase 10J — Deep Supplier, Accommodation, Food & Market Research
+
+Status: **Pass 1 of a multi-pass research effort — complete and honestly scoped, not exhaustive.**
+No application code, API, Mongoose model, or production data was changed. No supplier was
+contacted. No booking, form, payment, login, CAPTCHA or robots restriction was attempted or
+bypassed. Nothing in this phase was committed or pushed.
+
+This document, and the six CSV files under `docs/research/PHASE_10J/`, are the only output of
+this phase. They are **research artifacts, not seed data**, and must never be imported into
+MongoDB or treated as production-ready listings.
+
+## 1. Executive summary
+
+This pass did two genuinely useful things well, and left most of the brief's enormous research
+surface for deliberate follow-up passes rather than faking completeness.
+
+**Done thoroughly:** a from-source audit of the existing trip planner, itinerary generation, and
+budget/transport calculation code (§6–§9) — this is precise and complete, because it is finite and
+verifiable against the repository itself. **Done as a genuine first pass, not exhaustively:** real
+public-source research into official tourism registers, one trade association, two competitors,
+one accommodation property, and Pakistan's fuel-price regulator (§10–§13) — real findings, real
+URLs, real evidence, but covering a small, honestly-bounded slice of the brief's full scope
+(six provinces × dozens of localities × hotels × restaurants × operators × Instagram × ten
+competitors). Doing that exhaustively with the same evidentiary standard would take many further
+research sessions; attempting to shortcut it with invented records would violate the task's one
+non-negotiable rule, so this pass stops where its real evidence stops.
+
+The single most important concrete finding from the official-source research: Pakistan's
+provincial tourism registers vary enormously in accessibility and quality — Punjab's register
+(`dts.punjab.gov.pk`) is a strong, real, licence-numbered government source that is also honest
+about licence expiry (§11.2); Gilgit-Baltistan's register was unreachable (HTTP 522) in this
+session; Sindh's is blocked by an anti-bot challenge; KP has no public register, only a
+licence-*application* portal; and no AJK or Balochistan online register could be located at all.
+This unevenness is itself a first-class finding for the product's data-sourcing strategy, not a
+gap to paper over.
+
+## 2. Research scope and methodology
+
+Public-source desk research (WebSearch) plus direct navigation of specific, named official and
+commercial URLs using the project's existing Playwright MCP browser — the same tool already used
+for this project's own Phase 10H/10I browser verification, pointed here at external sites instead
+of the local dev server. Every factual claim below carries a source URL and an observation
+timestamp (Pakistan local time, UTC+5, derived from the system clock at time of research:
+**2026-12-12, afternoon/evening PKT**). No Instagram research, PDF extraction, or restaurant/menu
+research was performed in this pass (§15 lists this explicitly).
+
+## 3. Repository baseline
+
+- Repository: `D:\Projects\explore-pakistan\explore-pakistan-`. Branch `master`, tracking
+  `origin/main`. HEAD and `origin/main` both confirmed at `a27e01e45b390ec09b32bed44b0bdb294860aed2`
+  at the start of this phase.
+- Working tree: clean except the long-standing untracked `artifacts/` and `docs/PHASE_*_AUDIT.md`
+  files, plus the new files this phase adds (`docs/PHASE_10J_RESEARCH.md`,
+  `docs/research/PHASE_10J/*.csv`).
+- No PDFs, brochures, quotations or supplier documents exist anywhere in the repository
+  (`**/*.pdf` glob returned zero results) — §14's PDF-extraction task has nothing to extract from
+  in this repository; this is reported honestly rather than assumed complete.
+
+## 4. Phase 10I prerequisite status
+
+`docs/PHASE_10I_AUDIT.md` exists and documents a completed full-system regression audit with a
+**READY WITH CAVEATS** verdict (one Critical dependency finding, F-1, recommended before any
+phase that adds financial/payment data handling). That audit was performed and reported in the
+immediately preceding phase of this same work, but **you have not yet explicitly told me you've
+reviewed and accepted it** — so per this brief's own instruction, I am reporting Phase 10I as
+*completed but not yet confirmed-accepted by you*, not silently treating it as approved. One idle
+peer Claude session (`explore-pakistan-52`) exists in this environment but was not running
+anything at the time of this check — no concurrent Phase 10I (or other) process was found to be
+active, so this research proceeded without restricting itself to read-only inspection beyond what
+the brief required anyway (no application code was touched regardless).
+
+## 5. Existing architecture and relevant reusable modules
+
+Two parallel data layers exist in this codebase, and conflating them would be a mistake for
+anyone building Phase 11 on top of this research:
+
+1. **A static, hand-authored frontend dataset** (`src/data/destinations.js`, `src/data/packages.js`,
+   `src/data/stories.js`, `src/data/taxonomy.js`) — bundled directly into the frontend, used by the
+   rule-based quiz (`rankDestinations`), the local itinerary builder (`buildItinerary` in
+   `src/utils/domain.js`), and the frontend's own `lowestPrice()`/package lookups. This is **not**
+   the same data admins manage.
+2. **A real MongoDB/Mongoose-backed layer** (`server/src/modules/destinations`,
+   `server/src/modules/packages`, `server/src/modules/trips`) — the actual source of truth for
+   anything created or edited through the admin dashboard, and the data the AI concierge's tools
+   (`server/src/modules/concierge/tools/`) query live via `Destination.find(...)`.
+
+Any future marketplace module (Properties, Restaurants, Suppliers, etc.) should extend the second
+layer, not the first — the first is a legacy, pre-backend-migration artifact (explicitly documented
+as such in the trip-service adapter's own comments, `src/services/api/trips.js` lines 1–18) that
+the Trip/Destination/Package backend migration already deliberately left in place for the
+rule-based concierge and quiz, not something to build new marketplace logic against.
+
+## 6. Trip planner feature audit (from source, not from UI description)
+
+Verified directly against `server/src/modules/trips/trip.model.js`,
+`server/src/modules/trips/trip.controller.js`, `src/services/api/trips.js`, and the `TripEditor`
+component in `src/main.jsx` (line ~3526 onward):
+
+| Capability | Status | Evidence |
+| --- | --- | --- |
+| Create own trip | **Yes** | `POST /trips`, `createTrip()` |
+| Choose start city | **Yes** (free-text `startCity` field, not validated against a list) | `trip.model.js` `startCity: String` |
+| Set dates, group size, preferences, budget target | **Yes** | `startDate`, `groupSize`, `style`, `interests`, `budgetTarget` fields |
+| Add multiple days | **Yes** | `setDays((days) => [...days, newDay()])`, `main.jsx` line 3615 |
+| Select multiple destinations/stops per day | **Yes** | `stopSchema` allows up to 20 stops/day |
+| Reorder stops within a day | **Yes** | `moveStop()`, `main.jsx` line 3555, using the shared `moveItem()` helper |
+| Move a stop between days | **Yes** | `moveStopToDay()`, `main.jsx` line 3556 |
+| Remove a stop | **Yes** | `removeStop()`, `main.jsx` line 3564 |
+| Remove a day | **Not found in this audit** — "Add day" exists; no corresponding "Remove day" control was found in the grep/read performed this pass | Absence noted, not confirmed impossible — a targeted re-check of the full `TripEditor` render body would be needed to rule this out completely |
+| Add notes (day-level and trip-level) | **Yes** | `daySchema.notes` (max 2000 chars), `tripSchema.notes` |
+| Duplicate a trip | **Yes** | `POST /trips/:id/duplicate`, wired to a visible "Duplicate" button |
+| Update / delete a trip | **Yes** | `PATCH`/`DELETE /trips/:id`; delete is a real hard delete server-side (`trip.model.js` comment, line 94-96) |
+| Save as guest | **Yes** | localStorage-based local trip shape, same shape as the server's |
+| Save as authenticated user | **Yes** | Persisted to MongoDB via the `Trip` model, scoped by `userId` |
+| Import guest trips after registration | **Yes** | `POST /trips/import`, idempotent via a unique partial index on `{userId, sourceLocalId}` (`trip.model.js` lines 111-117) |
+| Generate a draft via the concierge | **Yes** | `buildItinerary` tool, `server/src/modules/concierge/tools/itineraryTool.js`, backed by real `Destination.find()` queries, not fabricated content |
+| Edit a generated itinerary manually | **Yes** (the concierge's output becomes an ordinary trip, editable the same way as any other) | Same `TripEditor` component handles both |
+| Share / print / export | **Print only** — a dedicated `print-trip` CSS class and `window.print()` button exist (`main.jsx` lines 3587, 3748); no PDF export or shareable-link export was found | `shareOrCopy()` exists elsewhere in the app (destination/story pages) but was **not found wired into the trip editor** in this audit |
+
+## 7. Itinerary generation algorithm audit — precise, not approximate
+
+There are **two separate, independently-maintained** itinerary builders, confirmed identical in
+logic by direct comparison:
+
+- `src/utils/domain.js`'s `buildItinerary()` (frontend, rule-based, used by the local quiz/concierge
+  fallback).
+- `server/src/modules/concierge/tools/itineraryTool.js`'s `buildItinerary()` (backend, used by the
+  AI concierge's tool-calling flow when Groq is configured).
+
+Both:
+
+- Distribute total days across selected destinations by **simple integer division**
+  (`Math.floor(totalDays / destinations.length)`), giving the last destination any remainder days.
+  This is a **heuristic**, not an optimizer and not an AI-generated route — the AI concierge
+  (when available) decides *which destinations* to recommend, but the actual day-by-day split is
+  this same fixed arithmetic rule in both the AI and non-AI paths.
+- Use **only straight-line (haversine) distance** (`haversineKm()` / `straightLineKm()`, identical
+  formula duplicated in both files) and only as a **threshold check** (`> 250km` in the frontend,
+  same `250` constant in the backend's `LONG_JOURNEY_KM_THRESHOLD`) to decide *whether* to insert
+  one extra, honestly-labeled "long journey" travel day — never as a claimed kilometre figure or
+  driving duration shown to the user. The backend tool's own code comment is explicit about this
+  distinction (`travelCities.js` lines 21-26).
+- Do **not** use actual road routing, road-network data, or any routing API.
+- Do **not** account for travel time between destinations beyond that one binary long/short check.
+- Do **not** account for seasonal access, road closures, weather, or destination opening hours.
+- Do **not** account for accommodation check-in/check-out times.
+- Do **not** actively avoid backtracking — the order of destinations is whatever order the
+  caller (user or AI) supplied; the algorithm does not reorder for route efficiency.
+
+**Precise classification, per the brief's own request for precision:** this is a **content-
+sequencing heuristic**, not a route optimizer and not an AI-generated route — even when the AI
+concierge selects *which* destinations and in *what order* to recommend (a genuinely AI-influenced
+decision), the mechanical day-count split and the long-journey-day insertion are both fixed,
+non-AI, non-routing arithmetic, identical in both the manual quiz path and the AI concierge path.
+
+## 8. Budget and transport calculation audit
+
+From `calculateBudget()`/`tripBudget()` in `src/utils/domain.js` and the `Trip` model's `costs`
+subdocument:
+
+| Capability | Classification | Evidence |
+| --- | --- | --- |
+| Straight-line geographic distance | **Implemented and verified** | `haversineKm()`, used only for the quiz's proximity scoring and the long-journey-day threshold — never shown to the user as a transport cost input |
+| Actual road-route distance | **Not implemented** | No routing API call anywhere in the codebase (confirmed by grep across `src/` and `server/src`) |
+| Route duration | **Not implemented** | Same |
+| Round-trip distance | **Not implemented** | Same |
+| Multi-stop itinerary distance | **Not implemented** | Same |
+| Fuel consumption calculation | **Not implemented** | Zero matches for `kmPerLitre`, mileage, or vehicle-efficiency terms anywhere in the codebase |
+| Petrol/diesel cost calculation | **Not implemented** | Zero matches for `fuel`, `petrol`, `diesel` anywhere in `src/` or `server/src` outside this research document itself |
+| Vehicle rental / driver cost calculation | **Not implemented** | Zero matches |
+| Tolls and parking estimates | **Not implemented** | Zero matches |
+| Per-person shared transport cost | **Manual input only** | The user types a single lump "Transport" PKR figure (`costs.transport`) which `calculateBudget()` then divides by `travellers` only as part of the final `perPerson` total — the division itself is implemented, but the transport figure feeding into it is entirely user-guessed, not calculated from any real distance or fuel data |
+
+Room rates (`roomRate`), food (`foodPerPersonPerDay`), activities, and "other" are **all manual
+numeric inputs the traveler types in** — none are pulled from any accommodation listing, menu, or
+live rate. The only backend-sourced cost figure anywhere in the budget calculation is
+`packages` — real, admin-managed `Package.pricePkr` values, multiplied by a user-chosen quantity.
+Package price freshness is tracked only at the UI-copy level (the footer states prices were
+"checked 27 Oct 2026" — a single global date, not a per-package dated observation field in the
+schema). There is **no breakdown of cost per travel day or per destination** anywhere in the
+budget output — `calculateBudget()` returns one flat set of category totals for the whole trip, not
+a day-by-day or destination-by-destination breakdown.
+
+**Recommended practical transport-calculation architecture** (research only, not implemented):
+separate, composable pieces — (1) a road-route distance/duration lookup (see §9), (2) a fuel-
+consumption estimate keyed to a vehicle-type assumption the user selects, (3) a dated fuel-price
+lookup (see §9.1), (4) an optional toll/parking manual-or-estimated add-on, (5) an optional vehicle-
+hire-plus-driver manual input for travelers not self-driving, (6) a final per-traveler division —
+each stage independently labeled with its own confidence/estimate status, rather than one opaque
+"Transport" number as today.
+
+### 8.1 Fuel-price research
+
+**Regulator confirmed, live, this session:** the **Oil and Gas Regulatory Authority (OGRA)**,
+`https://ogra.org.pk/` — a real Pakistani federal government regulator (est. under the OGRA
+Ordinance 2002), confirmed by direct navigation (not merely search results) on 2026-12-12. Its
+`/price-publications` page publishes a **separate, dated, bilingual (EN/UR) PDF notification**
+roughly every 1–4 days (confirmed: December 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 2026 all have their
+own separate publication) — this directly supports, and was the model for, the dated fuel-price
+observation schema recommended below. Secondary Pakistani news outlets (Dawn, ARY, pkrevenue.com,
+Bol News) report petrol around PKR 315/litre and diesel in the PKR 332–337/litre range for early-
+to-mid December 2026, but **these secondary figures conflicted with each other on the exact prior
+diesel price** (see `source_register.csv` SRC-002) — consistent with the brief's own warning that
+competing claims must be preserved separately, not arbitrarily resolved. **The exact current PKR
+figure was not independently transcribed from OGRA's own PDF in this pass** — only the regulator's
+identity, domain, and publication cadence were confirmed directly; a future pass should open the
+actual dated PDF to extract and cite the precise figure rather than relying on secondary reporting.
+
+Prices are set **nationally** by OGRA/the Finance Division (not independently confirmed whether any
+regional/product variation exists beyond fuel type — not established this pass), change frequently
+(near-daily in December 2026, per the publication list above), and OGRA's own historical
+publication archive (visible on the same page, going back through November, October, and earlier
+2026 months) demonstrates that **a historical price record can be maintained** by simply treating
+each dated publication as one immutable observation.
+
+**Recommended fuel-price data model** (never hard-code a figure; every observation needs a date and
+a source):
+
+```text
+FuelPriceObservation
+  fuelType          ("petrol" | "diesel" | "kerosene" | ...)
+  pricePerLitre      number
+  currency           "PKR"
+  applicableRegion    string | null   (not established this pass whether regional variation exists)
+  effectiveFrom       date            (matches OGRA's own "Effective Dated" PDF title)
+  effectiveUntil      date | null     (the next observation's effectiveFrom, once known)
+  sourceUrl           string          (the specific dated PDF URL, not just the index page)
+  observedAt           datetime        (when this project recorded it)
+  verificationStatus   ("official_source_pdf_read" | "secondary_source_only" | "unverified")
+```
+
+A fuel price must never be described as "current" in the product without a dated
+`FuelPriceObservation` behind it, consistent with the brief's own rule.
+
+### 8.2 Routing-provider research (desk research only — nothing enabled, no key created)
+
+- **Google Routes API**: pay-as-you-go, billed per request feature used across Essentials/Pro/
+  Enterprise SKUs; a previously-available $200/month credit was reportedly removed March 1, 2025
+  (per a secondary blog source, not independently confirmed against Google's own pricing page in
+  this pass). The project already has a working Google Maps JavaScript API integration and API key
+  (Phase 10H), but **enabling Routes/Directions is a separate, additional billable service** —
+  nothing about the existing Maps key automatically includes it.
+- **OSRM (Open Source Routing Machine)**: free, self-hosted, BSD-licensed; built on OpenStreetMap
+  data. No Pakistan-specific coverage or quality comparison could be confirmed in this pass —
+  one secondary source claims OSRM's hosted demo server focuses on Europe with "limited" coverage
+  elsewhere, while the OSM wiki describes worldwide car-profile coverage; this is an unresolved
+  conflict, not a settled fact, and the practical answer depends on how well OSM itself is mapped
+  in rural Gilgit-Baltistan/Chitral/AJK specifically — untested this pass.
+- **Recommendation**: treat road-route distance/duration as a **separate, explicitly-costed future
+  decision**, not an assumed free extension of the existing Maps setup. A reasonable sequencing:
+  prototype against OSRM's free public demo server (acceptable for development/testing only, not
+  for production load per its own usage policy) to validate whether Pakistan's OSM road coverage is
+  good enough for the target rural destinations; only then decide whether Google's paid Routes API
+  is worth enabling for production.
+
+## 9. Official provincial tourism-source audit
+
+Full per-source detail, including exact accessibility results and URLs, is in
+`docs/research/PHASE_10J/source_register.csv`. Summary:
+
+| Province/region | Official source checked | Result |
+| --- | --- | --- |
+| Gilgit-Baltistan | `dtsgb.gog.pk` (homepage + `/directory/hotels`) | **Inaccessible** — HTTP 522 (Cloudflare timeout) on both URLs at time of inspection |
+| Punjab | `dts.punjab.gov.pk/registered-hotels` | **Accessible, strong source** — real, paginated, licence-numbered hotel register by district |
+| Punjab | `dts.punjab.gov.pk/index.php/travel-agencies` | **Accessible, strong source** — real register with CNIC, licence number, and a **Renewal-Upto date + Current Status** field, several already past-expiry in the sample observed |
+| Khyber Pakhtunkhwa | `business.kp.gov.pk` | **Accessible but not fit for purpose** — a licence-*application* portal (Asaan Karobar/DASTAK), not a public register of already-licensed businesses |
+| Sindh | `sindhdts.gos.pk/verify/` | **Blocked** — HTTP 403 behind a Cloudflare bot-check; not bypassed, per the brief's own restriction |
+| Azad Jammu & Kashmir | `ajktourism.gov.pk` (named only in a secondary source) | **Not independently accessed**; legal basis (AJK Hotels and Restaurants Act 2021) corroborated via the Act text itself |
+| Balochistan | none located | **No official source found** this pass; only commercial OTA listings exist |
+| National/industry | `pato.org.pk/members-directory` (PATO) | **Accessible, strong source** — real, named tour operators with cross-referenced DTS licence numbers, contact details, and addresses |
+
+**Explicit methodological note, as the brief requires:** PATO membership was never treated as
+government licensing — each PATO entry's "DTS Licence No." was recorded exactly as PATO itself
+states it, labeled `not-independently-verified`, because the one government register that could
+have cross-checked it (GB's DTS site) was inaccessible this pass. A business-portal licence
+*category* (KP's "Tourism Authority - CTA (5)") was likewise never treated as proof that any
+individual business is actually licensed — it is recorded as a licence-application mechanism, not
+a public, searchable register of already-licensed businesses.
+
+## 10. Accommodation market research (first-pass, one property)
+
+One real, multi-source-corroborated property was researched in depth to establish the methodology
+(full detail in `accommodation_rates.csv`, `supplier_leads.csv` SUP-010): **Hunza Serena Inn**,
+Karimabad, part of the Serena Hotels Pakistan chain. The chain's own official site
+(`serenahotels.com`) was confirmed live and real (its booking widget correctly defaulted to the
+actual current date), but the specific property page was **not located** in this pass — so no
+`property_published_rate` could be captured. Instead, two distinct, separately-labeled, lower-
+confidence rate categories were recorded: an `operator_package_allocation` (Apricot Tours' quoted
+room rates, PKR 12,000–17,000/night across standard/deluxe/single/double) and an
+`external_platform_rate` (an OTA's "$95/night" figure) — **these were never merged or treated as
+the hotel's own rate**, and they visibly conflict with each other in currency and amount, which is
+recorded as an open discrepancy rather than resolved by guessing.
+
+No other accommodation property was researched to this depth in this pass. Section 6 of the brief
+(the full accommodation-catalogue build-out across dozens of named localities) is explicitly
+**not completed** — see §15.
+
+## 11. Restaurant and food research
+
+**Not performed in this pass.** `restaurant_menus.csv` contains headers and an explicit note only.
+No restaurant name, menu item, or price should be treated as researched for this phase.
+
+## 12. Tour operators and supplier research
+
+Nine real, named tour operators were found via the PATO member directory, each with a stated DTS
+licence number, contact details, and address — full records in `supplier_leads.csv` (SUP-001
+through SUP-010, SUP-010 being the one accommodation entry). Six are Skardu-based, two Gilgit-based,
+one Hunza/Karimabad-based. **None were contacted**, per the brief's explicit prohibition. Two open
+data-quality flags were recorded rather than silently resolved: SUP-006/SUP-007 have very similar
+names and addresses (possible related entities, not merged); SUP-009's listed website domain does
+not obviously match its business name (flagged, not resolved).
+
+No operator's own published package price, itinerary, or quotation document was captured this pass
+— `tour_quotations.csv` contains headers and an explicit note only, because visiting far enough into
+each operator's own site to find a genuine, dated, priced package (without actually contacting them)
+was not completed within this pass's time budget.
+
+## 13. Instagram and social-profile discovery
+
+**Not performed in this pass.** No Instagram search, profile inspection, or hashtag research was
+conducted. This is the largest single piece of the brief (§4.4, §4.5, §9) left for a dedicated
+follow-up pass, given Instagram research specifically requires careful, slow, one-profile-at-a-time
+manual inspection to meet the brief's own evidentiary bar — it cannot be meaningfully compressed
+into the remaining budget of this pass without either being superficial or risking exactly the kind
+of unverified-profile-as-fact conflation the brief explicitly warns against.
+
+## 14. Existing PDF and quotation extraction
+
+Not applicable this pass — confirmed via a repository-wide glob that **no PDF files exist anywhere
+in this repository** (§3). Nothing to extract.
+
+## 15. Competitor feature comparison
+
+Full detail in `competitor_matrix.csv`. Two Pakistani competitors were actually visited and their
+homepage content read this pass: **bookme.pk** (primarily bus/flight/event e-ticketing, branded
+"Pakistan's #1 E Ticketing Platform") and **findmyadventure.pk** (a curated Pakistan tours/treks/
+activities marketplace, explicitly "curated, not scraped," PKR pricing shown upfront, booking by
+phone/WhatsApp rather than advertised online payment). The remaining named competitors
+(Sastaticket, TripMarshals, Bookin, PakHotels) and the international benchmarks (Booking.com,
+Airbnb, Agoda, Expedia, GetYourGuide, TripAdvisor) were **not visited this pass** and are recorded
+as `not-checked-this-pass` rather than assumed to have or lack any feature.
+
+**Single most useful finding**: FindMyAdventure.pk — the closest same-market competitor to Explore
+Pakistan's own stated direction found this pass — does not itself advertise live online payment for
+tours either; it uses the same phone/WhatsApp enquiry model this project's existing booking-inquiry
+feature already follows. This suggests Explore Pakistan's current enquiry-based approach is
+market-consistent, not obviously behind, at least relative to this one competitor.
+
+## 16. Booking and integration opportunities
+
+Not independently researched this pass beyond the desk-research routing-provider comparison in
+§8.2. Booking.com's Demand API and Expedia's Rapid API (named in the brief) were not investigated —
+no documentation page for either was fetched this pass. This is flagged as outstanding, not
+assumed favorable or unfavorable.
+
+## 17. Source provenance, reliability and publication policy (design recommendation)
+
+This section is a design recommendation, grounded in what this pass's own research actually
+needed, not a generic enterprise framework. Every field named in the brief's §12 (source category,
+identity status, registration status, commercial-information status, relationship status, pricing
+freshness, duplicate detection, publication policy) is sound and directly informed by concrete
+friction points hit in this very pass:
+
+- **Identity status** needed a `"conflicting information"` value in practice — SUP-006/SUP-007's
+  near-duplicate names and SUP-009's mismatched domain are exactly that case, captured honestly
+  rather than merged or dropped.
+- **Registration status** needed an `"unable to verify"` value in practice — every PATO-sourced DTS
+  licence number in this pass falls here, because the one government register that could confirm
+  it (GB's DTS site) was unreachable.
+- **Commercial-information status** needed the exact category split the brief proposes —
+  `operator_package_allocation` vs. `external_platform_rate` vs. `price_not_found` were all used
+  for real, in the same single property (Hunza Serena Inn), in this pass.
+- **Relationship status**: every single supplier record produced this pass sits at "research lead"
+  or "publicly listed business" — none reached "contact details checked," let alone "supplier has
+  agreed to participate" or "authorized partner." No record in `supplier_leads.csv` should be
+  displayed publicly as an Explore Pakistan partner on this evidence alone.
+
+Recommended immediate next step for this policy (not implemented now): add exactly these status
+enums as a shared schema fragment, reused across every future Property/Restaurant/Supplier model,
+so the distinction is structurally enforced rather than left to admin discipline.
+
+## 18. Destination-by-destination coverage and launch-cluster recommendation
+
+Full counts in `destination_coverage.csv`. Based strictly on what this pass actually found (not on
+assumption or preference):
+
+- **Gilgit-Baltistan (Hunza/Karimabad, Skardu, Gilgit)**: the only region with *any* real,
+  multi-record supplier evidence this pass — 10 named, addressed, contactable records across
+  accommodation and tour operators, cross-referenced against a national trade association plus one
+  confirmed-real hotel chain. Classified **moderate coverage** (not "strong," because the one local
+  government register that would corroborate licence currency was inaccessible, and zero restaurant
+  records exist).
+- **Punjab**: classified **moderate-potential-not-yet-realized** — the underlying government source
+  (Punjab DTS) is demonstrably strong and accessible, but this pass did not yet extract actual
+  Lahore/Murree-area records from it.
+- **Khyber Pakhtunkhwa, Azad Jammu & Kashmir, Sindh, Balochistan**: all classified **insufficient
+  reliable data this pass** — honestly, not because these regions lack real tourism businesses
+  (they obviously do not), but because this pass did not reach them.
+
+**Recommended initial launch cluster: Gilgit-Baltistan (Hunza → Karimabad → Skardu → Gilgit).** This
+is the only region where this pass actually produced named, addressed, cross-referenced supplier
+records with government licence numbers (however currently-unverifiable) rather than zero records
+or a blocked/unreachable source. This mirrors, rather than coincidentally matches, the project's own
+existing destination data concentration in this region. It is not recommended because of a general
+belief that Hunza is popular — it is recommended because it is the one region this specific research
+pass can actually back with real evidence.
+
+## 19. Future marketplace architecture (conceptual, not implemented)
+
+The brief's own proposed structure (Destination → Properties/Restaurants/Experiences,
+Supplier → Properties/Restaurants/Tours/Experiences, Trip → Days/Stops/SelectedProperties/
+TransportLegs/CostBreakdown, SourceEvidence → BusinessIdentityEvidence/PriceObservations/
+LicenceEvidence) is sound and fits cleanly alongside the existing architecture described in §5:
+
+- `Property`, `Restaurant`, `Supplier`, `Experience` would each be new top-level Mongoose
+  collections (not subdocuments of `Destination`), each carrying a `destinationSlug` reference the
+  same way `Trip.stops` already does — reusing the exact pattern `trip.model.js` already
+  established for denormalized-name-snapshot-plus-real-reference safety.
+- `SourceEvidence` (as its own embedded array on each supplier-ish document, not a separate
+  collection, given how tightly coupled an observation is to the specific property/rate/licence
+  claim it supports) should carry exactly the fields this pass's own CSVs already use in practice:
+  `sourceType`, `sourceUrl`, `observedAt`, `verificationStatus`, `publicationStatus`.
+  This pass's CSV columns are effectively a working draft of that schema, proven against real data
+  rather than designed in the abstract.
+- `Trip.CostBreakdown` should separate route distance/duration, fuel consumption, fuel price,
+  tolls/parking, and vehicle-hire-plus-driver into distinct fields (per §8's recommended
+  architecture), rather than the single opaque `costs.transport` number the schema has today.
+- None of this should touch the existing `Destination`/`Package`/`Trip` models' current fields —
+  only add new, separate collections and new optional fields, exactly as the brief requires
+  ("extend... without breaking existing behavior").
+
+## 20. Prioritized product gaps (from this pass's own evidence only)
+
+1. **No road-route distance/duration/fuel/toll calculation anywhere** — confirmed by exhaustive
+   grep, not assumption (§8).
+2. **No per-day or per-destination cost breakdown** — confirmed from `calculateBudget()`'s actual
+   return shape (§8).
+3. **No supplier/accommodation/restaurant data model at all yet** — confirmed by the absence of any
+   such Mongoose module in `server/src/modules/`.
+4. **Punjab's own government tourism register is a strong, underused resource** this project has
+   not yet tapped — a genuine opportunity, not just a gap.
+5. **Several provinces (Sindh, KP, AJK, Balochistan) currently have no accessible official register
+   at all** — a real constraint on how quickly a government-verified directory can be built
+   nationwide, not something more research alone will fix.
+
+## 21. Recommended implementation roadmap (research-informed, not a commitment)
+
+1. Build the `SourceEvidence`/verification-status schema fragment first (§17), before any
+   `Property`/`Restaurant`/`Supplier` model — so every record created from day one carries honest
+   provenance instead of retrofitting it later.
+2. Launch the Gilgit-Baltistan cluster first (§18), starting from the ten real leads this pass
+   already produced, each requiring direct-contact verification before any public display.
+3. Build the transport-cost architecture (§8/§8.2) as a separate module from the supplier work above
+   — it has no dependency on supplier data and could reasonably be built in parallel.
+4. Schedule dedicated follow-up research passes for: restaurant/menu research (§11), Instagram
+   discovery (§13), the remaining five provinces' official sources, and a deeper competitor/booking-
+   integration audit (§15, §16) — each is large enough to deserve its own focused pass rather than
+   being compressed into this one.
+5. Do not build a payment/booking-confirmation feature (Phase 11's likely next step, per the
+   existing roadmap naming) until F-1 from the Phase 10I audit (the `mongodb` driver dependency
+   vulnerability) has been addressed, consistent with that audit's own recommendation.
+
+## 22. Risks, limitations and unknowns
+
+- Fuel-price figures quoted in secondary sources were not cross-checked against OGRA's own PDF text
+  in this pass (§8.1) — treat the regulator identity and publication cadence as confirmed, but not
+  any specific PKR figure, as fully verified.
+- GB's and Sindh's official tourism registers were inaccessible/blocked this pass — this may be
+  transient (server downtime, temporary bot-protection) rather than permanent; worth retrying on a
+  different day before concluding they are unusable long-term.
+- All PATO-sourced DTS licence numbers are recorded as stated by PATO, not independently confirmed
+  against a government register.
+- No destination outside Gilgit-Baltistan has any real supplier-level evidence from this pass at
+  all — this reflects this pass's own limited scope, not an actual absence of real businesses in
+  those regions.
+
+## 23. Explicit list of data that could not be verified
+
+- Any specific current PKR fuel price (regulator and cadence confirmed; exact figure not
+  independently read from the primary PDF).
+- Hunza Serena Inn's own official room rate (chain site confirmed real; specific property page and
+  rate not located).
+- Current validity of any PATO-stated DTS licence number (the one register that could confirm this,
+  GB's DTS site, was unreachable).
+- Whether SUP-006 and SUP-007 are the same business or two distinct businesses at the same address.
+- Whether SUP-009's listed website domain actually belongs to "Alpine Adventure Guides."
+- Any restaurant, menu, Instagram profile, AJK/Balochistan/Sindh/KP supplier, or specific tour
+  quotation — none were researched this pass; none should be assumed to not exist.
+
+## 24. Final summary (per the brief's required counts — computed from this pass's actual files only)
+
+1. Repository/Git baseline: `master`/`origin/main` both at `a27e01e`, clean working tree.
+2. Phase 10I: audit completed (READY WITH CAVEATS verdict) but not yet confirmed as reviewed/
+   accepted by you.
+3. Accommodation leads researched: **1** (Hunza Serena Inn).
+4. With credible identity evidence: **1** (multi-source corroborated).
+5. With government registration evidence: **0** (the property is well-known and part of a real
+   chain, but no government hotel-register entry was independently located for it this pass).
+6. With public contacts: **0** (property-specific; the chain's general office contact was
+   confirmed, not the property's own).
+7. With traceable room rates: **1**, but only at `operator_package_allocation`/
+   `external_platform_rate` confidence, never `property_published_rate`.
+8. With usable direct booking links: **0** confirmed (OTA listing pages exist; no official direct
+   booking link for this specific property was confirmed).
+9. Restaurant leads: **0**.
+10. Usable public menus: **0**.
+11. Real tour operators: **9** (all Gilgit-Baltistan-based, PATO-sourced).
+12. Sourced package quotations: **0**.
+13. Instagram profiles researched: **0**.
+14. Public supplier websites researched: **9 named** (not all website URLs independently loaded;
+    see `supplier_leads.csv` for which were and weren't).
+15. Localities with meaningful evidence: **3** (Hunza/Karimabad, Skardu, Gilgit) — all Gilgit-
+    Baltistan.
+16. Competitor platforms actually visited: **2** (bookme.pk, findmyadventure.pk); **4 more named but
+    not visited this pass** (Sastaticket, TripMarshals, Bookin, PakHotels); international
+    benchmarks **not visited this pass**.
+17. Existing trip-planner capabilities verified: **16 of 17** listed items confirmed directly from
+    source (§6); 1 ("remove a day") not confirmed either way.
+18. Missing route/fuel/cost capabilities: road-route distance, duration, fuel consumption, fuel
+    price lookup, tolls/parking, vehicle-hire/driver cost, per-day/per-destination cost breakdown —
+    **all confirmed not implemented**, none partially implemented.
+19. Recommended initial launch destination: **Hunza/Karimabad, Gilgit-Baltistan** (§18).
+20. Recommended next step: **a dedicated review of this research pass, followed by scheduled
+    follow-up research passes for the sections explicitly marked not-performed in §15 of this
+    document** (restaurants, Instagram, the remaining provinces, deeper competitor/booking-
+    integration audit) — **not** immediate marketplace implementation, per this phase's own stop
+    condition.
+
+This research phase stops here. No marketplace feature, model, API, booking flow, or visual theme
+was implemented or recommended as ready to build immediately — per the brief's explicit stop
+condition, the next step is your review of these findings, not autonomous continuation into
+implementation.
