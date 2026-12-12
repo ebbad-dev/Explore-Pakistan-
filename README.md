@@ -157,6 +157,7 @@ this as its default).
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | No | Backend API base URL. Defaults to `http://localhost:4000/api/v1`. |
 | `VITE_GOOGLE_MAPS_API_KEY` | No | Enables the interactive Google Map on destination/map pages. Without it, the site falls back to a destination list with external "Open in Google Maps" links. |
+| `VITE_GOOGLE_MAPS_MAP_ID` | No | Opts the map into Cloud-configured vector styling via a Map ID. Not set here — the map already renders as a vector map and supports 2D/3D/terrain/base-map-type/overlay controls without one; legacy JSON styling is applied automatically as a fallback only if Google ever serves a raster map instead. |
 | `VITE_CONTACT_EMAIL` | No | Overrides the Contact page's recipient address. |
 
 A browser-exposed Maps key must be restricted (HTTP referrer + API
