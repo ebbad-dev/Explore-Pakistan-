@@ -637,6 +637,27 @@ main { min-height: 60vh; outline: none; }
 .map-fallback__list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; padding: .65rem 0; border-top: 1px solid rgba(23, 38, 43, .15); }
 .map-fallback__list li > span:first-child { display: flex; flex-direction: column; }
 .map-fallback__links { display: flex; gap: var(--space-4); font-size: .875rem; }
+
+/* Phase 10H-D: compact base-map + overlay selector — Explore Pakistan's
+   own palette, not a copy of Google's own Layers UI. */
+.map-layers { position: relative; }
+.map-layers__panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: 268px; max-width: calc(100vw - 32px); background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
+.map-layers__heading { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); margin: 0 0 .45rem; }
+.map-layers__grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.map-layers__option { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1px solid transparent; background: transparent; border-radius: var(--r-sm); padding: 6px; cursor: pointer; font-size: .76rem; font-weight: 600; color: var(--ink-900); }
+.map-layers__option:hover { background: rgba(31, 129, 126, .08); }
+.map-layers__option.is-active { border-color: var(--teal-700); background: rgba(31, 129, 126, .12); color: var(--teal-800); }
+.map-layers__swatch { width: 100%; height: 42px; border-radius: 8px; display: grid; place-items: center; color: #fff; border: 1px solid rgba(16, 27, 32, .18); }
+.map-layers__swatch--roadmap { background: linear-gradient(135deg, var(--stone-200), var(--paper)); color: var(--teal-700); }
+.map-layers__swatch--satellite { background: linear-gradient(135deg, #16343a, #2f5f4f); }
+.map-layers__swatch--hybrid { background: linear-gradient(135deg, #16343a, #2f5f4f); position: relative; }
+.map-layers__swatch--hybrid::after { content: ''; position: absolute; inset: 28% 12%; border: 1px dashed rgba(255, 255, 255, .7); border-radius: 3px; }
+.map-layers__swatch--terrain { background: linear-gradient(135deg, #8a714f, #4f7a52); }
+.map-layers__overlays { display: flex; flex-direction: column; gap: 6px; }
+.map-layers__overlay-btn { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--line); background: var(--paper); border-radius: var(--r-sm); padding: .4rem .6rem; font-size: .85rem; font-weight: 600; color: var(--ink-900); cursor: pointer; }
+.map-layers__overlay-btn:hover { border-color: var(--teal-700); }
+.map-layers__overlay-btn.is-on { background: var(--ink-900); color: var(--ivory); border-color: var(--ink-900); }
+
 @media (max-width: 575.98px) {
   /* Phase 10H-C: keep the toolbar usable and the markers/preview visible
      on a phone-width viewport — smaller min-height, icon-sized buttons,
@@ -644,6 +665,11 @@ main { min-height: 60vh; outline: none; }
   .map-panel { min-height: 420px; }
   .map-panel__toolbar { flex-direction: row; flex-wrap: wrap; right: 10px; }
   .map-panel__toolbar .btn { padding: .3rem .5rem; font-size: .78rem; }
+  /* Phase 10H-D: anchor the layers panel to the map area itself (not the
+     trigger button) so it can never overflow a narrow viewport. */
+  .map-layers { position: static; }
+  .map-layers__panel { left: 10px; right: 10px; top: 54px; width: auto; max-width: none; }
+  .map-layers__option, .map-layers__overlay-btn { min-height: 40px; }
 }
 
 /* Trip planner */

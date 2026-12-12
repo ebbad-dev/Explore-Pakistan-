@@ -13,13 +13,13 @@ import {
   AnimatePresence, MotionConfig, motion, useReducedMotion, useScroll, useTransform,
 } from 'framer-motion';
 import {
-  AlertCircle, ArrowDown, ArrowRight, ArrowUp, Backpack, BadgeCheck, Bed, BookOpen, Bookmark,
+  AlertCircle, ArrowDown, ArrowRight, ArrowUp, Backpack, BadgeCheck, Bed, Bike, BookOpen, Bookmark,
   BookmarkCheck, Calendar, Camera, Car, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   Clock, Coins, Compass, Copy, Crown, ExternalLink, Eye, EyeOff, Footprints, Gem, Heart, HelpCircle,
-  Info, Landmark, LayoutGrid, Leaf, List, Loader2, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned,
+  Info, Landmark, Layers, LayoutGrid, Leaf, List, Loader2, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned,
   Bell, Menu, Mountain, Navigation, Pause, Pencil, Play, Plus, Printer, Receipt, RotateCcw,
   Route as RouteIcon, Scale, Search, Send, Share2, Shield, SlidersHorizontal, Snowflake,
-  Square, Star, Sun, Ticket, Trash2, Trees, User, Users, Utensils, Volume2, VolumeX, Wallet, Waves, X,
+  Square, Star, Sun, Ticket, TrainFront, Trash2, Trees, User, Users, Utensils, Volume2, VolumeX, Wallet, Waves, X,
 } from 'lucide-react';
 
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -2979,6 +2979,113 @@ function MapFallback({ destinations, state }) {
 const DEFAULT_3D_TILT = 45;
 const DEFAULT_3D_HEADING = 0;
 
+// Phase 10H-D — the four base map types Google's Maps JavaScript API
+// supports via mapTypeId/setMapTypeId, no paid tiles or extra product:
+// https://developers.google.com/maps/documentation/javascript/maptypes
+const BASE_MAP_TYPES = [
+  { id: 'roadmap', label: 'Roadmap', swatch: 'roadmap' },
+  { id: 'satellite', label: 'Satellite', swatch: 'satellite' },
+  { id: 'hybrid', label: 'Hybrid', swatch: 'hybrid' },
+  { id: 'terrain', label: 'Terrain', swatch: 'terrain' },
+];
+
+// Independent live overlays — each a standard Google layer type; see
+// https://developers.google.com/maps/documentation/javascript/trafficlayer
+// Google documents real, uneven regional coverage for all three; nothing
+// here claims or implies coverage beyond whatever Google actually renders.
+const OVERLAY_TYPES = [
+  { id: 'traffic', label: 'Traffic', icon: Car },
+  { id: 'transit', label: 'Transit', icon: TrainFront },
+  { id: 'bicycling', label: 'Bicycling', icon: Bike },
+];
+
+// Compact base-map + overlay selector. Deliberately styled in Explore
+// Pakistan's own palette (not Google's own Layers UI look) — swatches are
+// CSS gradients standing in for each map type, not real map imagery.
+function MapLayersControl({ mapType, onMapType, overlays, onToggleOverlay }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const triggerId = useId();
+  const panelId = useId();
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDocPointer = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      rootRef.current?.querySelector('.map-layers__trigger')?.focus();
+    };
+    document.addEventListener('mousedown', onDocPointer);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocPointer);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="map-layers" ref={rootRef}>
+      <button
+        type="button"
+        className={cx('btn btn-light-solid btn-sm map-layers__trigger', open && 'is-on')}
+        id={triggerId}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Layers size={14} aria-hidden="true" /> Layers
+      </button>
+      {open && (
+        <div className="map-layers__panel" id={panelId} role="dialog" aria-label="Map layers">
+          <div className="map-layers__section">
+            <h4 className="map-layers__heading">Base map</h4>
+            <div className="map-layers__grid" role="radiogroup" aria-label="Base map type">
+              {BASE_MAP_TYPES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={mapType === t.id}
+                  className={cx('map-layers__option', mapType === t.id && 'is-active')}
+                  onClick={() => onMapType(t.id)}
+                >
+                  <span className={cx('map-layers__swatch', `map-layers__swatch--${t.swatch}`)} aria-hidden="true">
+                    {mapType === t.id && <Check size={14} aria-hidden="true" />}
+                  </span>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="map-layers__section">
+            <h4 className="map-layers__heading">Live overlays</h4>
+            <div className="map-layers__overlays">
+              {OVERLAY_TYPES.map((o) => {
+                const Icon = o.icon;
+                const on = !!overlays[o.id];
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    className={cx('map-layers__overlay-btn', on && 'is-on')}
+                    onClick={() => onToggleOverlay(o.id)}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Google Maps panel
 function MapPanel({ destinations, selectedId, onSelect, ordered = false, className }) {
   const state = useGoogleMaps();
@@ -2993,7 +3100,14 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
   // never a claim of 3D support that didn't actually happen.
   const [renderingType, setRenderingType] = useState('unknown');
   const [is3D, setIs3D] = useState(false);
-  const [showTerrain, setShowTerrain] = useState(false);
+  // Phase 10H-D: single source of truth for the base map type, shared by
+  // the quick Terrain toolbar toggle and the full Layers panel so the two
+  // controls can never disagree about what's currently shown.
+  const [mapType, setMapType] = useState('roadmap');
+  // Each key is created (once) only the first time that overlay is
+  // switched on — see the effect below — never duplicated afterwards.
+  const [overlays, setOverlays] = useState({ traffic: false, transit: false, bicycling: false });
+  const overlayLayersRef = useRef({});
   // A ref mirror of `is3D`, read inside the bounds-fitting effect below —
   // deliberately *not* a dependency of that effect, so toggling 3D never
   // re-creates markers or re-fits bounds by itself.
@@ -3005,10 +3119,12 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     const g = window.google.maps;
     const map = new g.Map(elRef.current, {
       center: { lat: 30.4, lng: 69.3 }, zoom: 5,
-      // A Map ID carries its own Cloud-configured style — passing a plain
-      // `styles` array alongside one is rejected by the API, so only use
-      // the local raster style when there is no Map ID.
-      ...(MAPS_MAP_ID ? { mapId: MAPS_MAP_ID } : { styles: MAP_STYLES }),
+      mapTypeId: 'roadmap',
+      // A Map ID carries its own Cloud-configured style. Without one, the
+      // legacy `styles` array is only valid once rendering is confirmed
+      // raster (see the effect below) — a vector map rejects it outright
+      // with a console warning, so it's deliberately left out here.
+      ...(MAPS_MAP_ID ? { mapId: MAPS_MAP_ID } : {}),
       mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false,
       renderingType: g.RenderingType.VECTOR,
       // No-ops on a raster map (Google's own documented behavior) — safe
@@ -3024,7 +3140,10 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     // guarantee. `getRenderingType()` reports what actually happened, and
     // may still be 'UNINITIALIZED' for a moment before the map finishes
     // loading, hence also listening for the change event rather than
-    // reading it only once.
+    // reading it only once. The rendering type can also change later,
+    // after a base-map switch (e.g. Satellite may force raster) — this
+    // listener catches that too, so the UI below never assumes it is
+    // still whatever it was at creation.
     const reportRenderingType = () => setRenderingType(String(map.getRenderingType()).toLowerCase());
     reportRenderingType();
     map.addListener('renderingtype_changed', reportRenderingType);
@@ -3033,6 +3152,33 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
       g.event.clearInstanceListeners(map);
     };
   }, [state]);
+
+  // Phase 10H-D — resolves the "styles property cannot be set on a vector
+  // map" warning the Phase 10H browser smoke test observed: the legacy
+  // MAP_STYLES array was being passed at construction time regardless of
+  // rendering type, so on a vector map it was silently never applied
+  // (Google ignores it and only logs the warning) while still triggering
+  // that warning on every load. Apply it only once rendering is confirmed
+  // raster, and explicitly clear it if rendering later becomes vector
+  // again (a base-map switch back to Roadmap), so no stale style — and no
+  // repeat warning — lingers either way. Skipped entirely when a Map ID is
+  // configured, since Cloud-based styling owns the look then and this
+  // never overrides it; no new Map ID is required for this to work.
+  useEffect(() => {
+    if (!mapRef.current || renderingType === 'unknown' || MAPS_MAP_ID) return;
+    mapRef.current.setOptions({ styles: renderingType === 'raster' ? MAP_STYLES : null });
+  }, [renderingType]);
+
+  // A base-map switch that forces raster (Google decides this per map
+  // type at runtime — never assumed) silently drops any tilt/heading,
+  // since raster doesn't support either. Re-apply the user's chosen 3D
+  // perspective once vector rendering is confirmed again, so switching
+  // base maps while in 3D never silently and permanently flattens the view.
+  useEffect(() => {
+    if (renderingType === 'vector' && is3DRef.current && mapRef.current) {
+      mapRef.current.moveCamera({ tilt: DEFAULT_3D_TILT, heading: DEFAULT_3D_HEADING });
+    }
+  }, [renderingType]);
 
   const icon = useCallback((selected, label) => ({
     path: window.google.maps.SymbolPath.CIRCLE,
@@ -3112,11 +3258,50 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     mapRef.current?.moveCamera({ tilt: is3D ? DEFAULT_3D_TILT : 0, heading: is3D ? DEFAULT_3D_HEADING : 0 });
   };
 
-  const toggleTerrain = () => {
-    const next = !showTerrain;
-    setShowTerrain(next);
-    mapRef.current?.setMapTypeId(next ? 'terrain' : 'roadmap');
-  };
+  // Single entry point for changing the base map — used by both the quick
+  // Terrain toolbar toggle and the full Layers panel, so neither can leave
+  // the other out of sync with what's actually on screen.
+  const applyMapType = useCallback((id) => {
+    setMapType(id);
+    mapRef.current?.setMapTypeId(id);
+  }, []);
+
+  const toggleTerrain = () => applyMapType(mapType === 'terrain' ? 'roadmap' : 'terrain');
+
+  const toggleOverlay = useCallback((kind) => {
+    setOverlays((prev) => ({ ...prev, [kind]: !prev[kind] }));
+  }, []);
+
+  // Each live overlay (Traffic/Transit/Bicycling) is its own Google layer
+  // instance, created exactly once — the first time it's switched on, via
+  // the `!refs[kind]` guard — and from then on only attached/detached with
+  // setMap(map)/setMap(null), Google's own documented pattern. Keeping all
+  // three in one ref (rather than component state) means toggling one
+  // never re-creates or disturbs another's instance, and each survives
+  // unrelated re-renders of MapPanel untouched.
+  useEffect(() => {
+    if (state !== 'ready' || !mapRef.current) return undefined;
+    const g = window.google.maps;
+    const refs = overlayLayersRef.current;
+    ['traffic', 'transit', 'bicycling'].forEach((kind) => {
+      const wantOn = overlays[kind];
+      if (wantOn && !refs[kind]) {
+        refs[kind] = kind === 'traffic' ? new g.TrafficLayer()
+          : kind === 'transit' ? new g.TransitLayer()
+          : new g.BicyclingLayer();
+      }
+      refs[kind]?.setMap(wantOn ? mapRef.current : null);
+    });
+    return undefined;
+  }, [state, overlays]);
+
+  // Detaches every overlay layer when the map unmounts (route navigation
+  // away from /map) — never leaves a Google layer instance attached to a
+  // map that React has already torn down.
+  useEffect(() => () => {
+    Object.values(overlayLayersRef.current).forEach((layer) => layer?.setMap(null));
+    overlayLayersRef.current = {};
+  }, []);
 
   const selected = getDestination(selectedId);
   if (state !== 'ready') return <div className={cx('map-panel', className)}><MapFallback destinations={destinations} state={state} /></div>;
@@ -3125,7 +3310,8 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
       <div ref={elRef} className="map-panel__canvas" role="region" aria-label="Interactive map of destinations" />
       <div className="map-panel__toolbar" role="group" aria-label="Map controls">
         <button type="button" className="btn btn-light-solid btn-sm" onClick={fitAll}><MapIcon size={14} aria-hidden="true" /> Fit all</button>
-        <button type="button" className={cx('btn btn-light-solid btn-sm', showTerrain && 'is-on')} aria-pressed={showTerrain} onClick={toggleTerrain}><Mountain size={14} aria-hidden="true" /> Terrain</button>
+        <MapLayersControl mapType={mapType} onMapType={applyMapType} overlays={overlays} onToggleOverlay={toggleOverlay} />
+        <button type="button" className={cx('btn btn-light-solid btn-sm', mapType === 'terrain' && 'is-on')} aria-pressed={mapType === 'terrain'} onClick={toggleTerrain}><Mountain size={14} aria-hidden="true" /> Terrain</button>
         {vectorConfirmed && (
           <>
             <button type="button" className={cx('btn btn-light-solid btn-sm', is3D && 'is-on')} aria-pressed={is3D} onClick={toggle3D}>{is3D ? '2D' : '3D'}</button>

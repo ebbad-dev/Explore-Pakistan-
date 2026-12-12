@@ -9,3 +9,5 @@ media-review.html
 src/data/*.bak
 __pycache__/
 *.py[cod]
+test-results
+playwright-report

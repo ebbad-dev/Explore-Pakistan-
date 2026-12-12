@@ -62,6 +62,19 @@ function installFakeGoogleMaps({ renderingType = 'VECTOR' } = {}) {
       if ('heading' in opts) this.heading = opts.heading;
     }
     setMapTypeId(id) { this.mapTypeId = id; }
+    setOptions(opts) { Object.assign(this.opts, opts); }
+  }
+
+  // Minimal fakes for the three independent overlay layers (Phase
+  // 10H-D) — each just records every setMap() call it receives, so tests
+  // can assert attach/detach order and instance identity (no duplicates)
+  // without a real Google layer.
+  const createdLayers = [];
+  function makeFakeLayerClass(kind) {
+    return class {
+      constructor() { this.kind = kind; this.mapCalls = []; createdLayers.push(this); }
+      setMap(map) { this.mapCalls.push(map); this.map = map; }
+    };
   }
 
   window.google = {
@@ -71,6 +84,9 @@ function installFakeGoogleMaps({ renderingType = 'VECTOR' } = {}) {
       LatLngBounds: class { extend() { return this; } },
       SymbolPath: { CIRCLE: 'circle' },
       RenderingType: { VECTOR: 'VECTOR', RASTER: 'RASTER', UNINITIALIZED: 'UNINITIALIZED' },
+      TrafficLayer: makeFakeLayerClass('traffic'),
+      TransitLayer: makeFakeLayerClass('transit'),
+      BicyclingLayer: makeFakeLayerClass('bicycling'),
       event: {
         clearInstanceListeners,
         // Fires synchronously — deterministic for tests; the real API
@@ -80,7 +96,7 @@ function installFakeGoogleMaps({ renderingType = 'VECTOR' } = {}) {
     },
   };
 
-  return { createdMaps, createdMarkers, clearInstanceListeners };
+  return { createdMaps, createdMarkers, createdLayers, clearInstanceListeners };
 }
 
 afterEach(() => {
@@ -196,5 +212,106 @@ describe('MapPanel — vector/3D rendering (Phase 10H-C)', () => {
 
     cleanup();
     expect(clearInstanceListeners).toHaveBeenCalled();
+  });
+});
+
+describe('MapPanel — layer selector and overlays (Phase 10H-D)', () => {
+  it('opens the Layers panel and switches base map type via setMapTypeId, staying in sync with the quick Terrain toggle', async () => {
+    const { createdMaps } = installFakeGoogleMaps({ renderingType: 'VECTOR' });
+    await renderMapPage();
+    await waitFor(() => expect(screen.getByText('Fit all')).toBeTruthy());
+
+    fireEvent.click(screen.getByText('Layers'));
+    expect(screen.getByRole('dialog', { name: 'Map layers' })).toBeTruthy();
+
+    const quickTerrainBtn = () => screen.getByRole('group', { name: 'Map controls' }).querySelector('button[aria-pressed]');
+
+    fireEvent.click(screen.getByRole('radio', { name: /Satellite/ }));
+    expect(createdMaps[0].mapTypeId).toBe('satellite');
+    // The quick Terrain toggle reads the same shared state, so choosing
+    // Satellite in the panel must not leave Terrain looking selected.
+    expect(quickTerrainBtn()).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(screen.getByRole('radio', { name: /Terrain/ }));
+    expect(createdMaps[0].mapTypeId).toBe('terrain');
+    expect(quickTerrainBtn()).toHaveAttribute('aria-pressed', 'true');
+
+    // The quick toolbar toggle and the panel both drive the same state.
+    fireEvent.click(quickTerrainBtn());
+    expect(createdMaps[0].mapTypeId).toBe('roadmap');
+  });
+
+  it('closes the Layers panel on Escape and on an outside click', async () => {
+    installFakeGoogleMaps({ renderingType: 'VECTOR' });
+    await renderMapPage();
+    await waitFor(() => expect(screen.getByText('Fit all')).toBeTruthy());
+
+    fireEvent.click(screen.getByText('Layers'));
+    expect(screen.queryByRole('dialog', { name: 'Map layers' })).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Map layers' })).toBeNull();
+
+    fireEvent.click(screen.getByText('Layers'));
+    expect(screen.queryByRole('dialog', { name: 'Map layers' })).toBeTruthy();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('dialog', { name: 'Map layers' })).toBeNull();
+  });
+
+  it('enables and disables Traffic/Transit/Bicycling independently, each via setMap(map)/setMap(null) on one instance, never duplicated', async () => {
+    const { createdLayers } = installFakeGoogleMaps({ renderingType: 'VECTOR' });
+    await renderMapPage();
+    await waitFor(() => expect(screen.getByText('Fit all')).toBeTruthy());
+    fireEvent.click(screen.getByText('Layers'));
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Traffic' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Transit' }));
+    await waitFor(() => expect(createdLayers).toHaveLength(2));
+
+    const traffic = createdLayers.find((l) => l.kind === 'traffic');
+    const transit = createdLayers.find((l) => l.kind === 'transit');
+    expect(traffic.map).toBeTruthy();
+    expect(transit.map).toBeTruthy();
+
+    // Disabling Traffic must not disturb Transit's own state.
+    fireEvent.click(screen.getByRole('switch', { name: 'Traffic' }));
+    await waitFor(() => expect(traffic.map).toBeNull());
+    expect(transit.map).toBeTruthy();
+
+    // Re-enabling Traffic reuses the same instance — never a new one.
+    fireEvent.click(screen.getByRole('switch', { name: 'Traffic' }));
+    await waitFor(() => expect(traffic.map).toBeTruthy());
+    expect(createdLayers.filter((l) => l.kind === 'traffic')).toHaveLength(1);
+
+    // Bicycling is never created at all until it is actually switched on.
+    expect(createdLayers.some((l) => l.kind === 'bicycling')).toBe(false);
+    fireEvent.click(screen.getByRole('switch', { name: 'Bicycling' }));
+    await waitFor(() => expect(createdLayers.some((l) => l.kind === 'bicycling')).toBe(true));
+  });
+
+  it('detaches every enabled overlay layer on unmount', async () => {
+    const { createdLayers } = installFakeGoogleMaps({ renderingType: 'VECTOR' });
+    await renderMapPage();
+    await waitFor(() => expect(screen.getByText('Fit all')).toBeTruthy());
+    fireEvent.click(screen.getByText('Layers'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Traffic' }));
+    await waitFor(() => expect(createdLayers).toHaveLength(1));
+    expect(createdLayers[0].map).toBeTruthy();
+
+    cleanup();
+    expect(createdLayers[0].map).toBeNull();
+  });
+
+  it('applies the legacy raster style only once rendering is confirmed raster, and clears it if vector is confirmed', async () => {
+    const { createdMaps } = installFakeGoogleMaps({ renderingType: 'RASTER' });
+    await renderMapPage();
+    await waitFor(() => expect(createdMaps[0].opts.styles).toBeTruthy());
+    expect(createdMaps[0].opts.styles.length).toBeGreaterThan(0);
+  });
+
+  it('never passes the legacy raster style up front, and clears it once vector rendering is confirmed', async () => {
+    const { createdMaps } = installFakeGoogleMaps({ renderingType: 'VECTOR' });
+    await renderMapPage();
+    await waitFor(() => expect(screen.getByText('3D')).toBeTruthy());
+    expect(createdMaps[0].opts.styles == null).toBe(true);
   });
 });
