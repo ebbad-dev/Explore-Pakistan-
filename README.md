@@ -49,7 +49,7 @@ server-side — nothing account-related lives only in the browser.
 
 ### Backend
 
-- Node.js + Express 4, MongoDB via Mongoose 8
+- Node.js + Express 4, MongoDB via Mongoose 9
 - `express-session` with a MongoDB-backed store (`connect-mongo`) for
   authentication state; `argon2` for password hashing
 - `csrf-csrf` (double-submit cookie) for CSRF protection on every mutating
@@ -104,7 +104,8 @@ shape regardless of where it came from.
 
 ### Prerequisites
 
-- Node.js 18 or newer
+- Node.js 20.19.0 or newer (required by `mongoose` 9 / the underlying
+  `mongodb` driver 7.x — see `server/package.json`'s `engines` field)
 - A MongoDB instance reachable via a connection string (the included
   `docker-compose.yml` runs one locally)
 

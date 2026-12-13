@@ -185,3 +185,42 @@ export function rejectReview(id, reason, { signal } = {}) {
 export function deleteAdminReview(id, { signal } = {}) {
   return mutateWithCsrf(`/admin/reviews/${id}`, { method: 'DELETE', signal });
 }
+
+// --- Suppliers & source evidence (Phase 11A backend, Phase 11B frontend) ---
+// Every status field below (identityStatus, governmentRegistrationStatus,
+// licenceStatus, partnershipStatus, moderationState, isPublished) is set
+// only by an explicit admin choice sent here — never inferred client-side
+// from, say, officialWebsite being non-empty. See
+// server/src/modules/suppliers/supplier.model.js for the enforcement this
+// mirrors.
+
+export function listAdminSuppliers(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/suppliers${qs(params)}`, { signal });
+}
+
+export function getAdminSupplier(id, { signal } = {}) {
+  return apiFetch(`/admin/suppliers/${id}`, { signal });
+}
+
+export function createSupplier(body, { signal } = {}) {
+  return mutateWithCsrf('/admin/suppliers', { body, signal });
+}
+
+export function updateSupplier(id, body, { signal } = {}) {
+  return mutateWithCsrf(`/admin/suppliers/${id}`, { method: 'PATCH', body, signal });
+}
+
+// A separate call from updateSupplier on purpose — mirrors the server's
+// own separate /publish endpoint and schema, which is the only path that
+// can set isPublished (server/src/modules/suppliers/supplier.controller.js).
+export function setSupplierPublished(id, isPublished, { signal } = {}) {
+  return mutateWithCsrf(`/admin/suppliers/${id}/publish`, { method: 'PATCH', body: { isPublished }, signal });
+}
+
+export function attachSupplierEvidence(id, body, { signal } = {}) {
+  return mutateWithCsrf(`/admin/suppliers/${id}/evidence`, { body, signal });
+}
+
+export function detachSupplierEvidence(id, evidenceId, { signal } = {}) {
+  return mutateWithCsrf(`/admin/suppliers/${id}/evidence/${evidenceId}`, { method: 'DELETE', signal });
+}
