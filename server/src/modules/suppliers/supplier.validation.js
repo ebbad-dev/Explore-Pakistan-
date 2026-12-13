@@ -85,6 +85,14 @@ export const attachEvidenceSchema = z.object({
   { message: 'Provide exactly one of evidenceId or newEvidence.' },
 );
 
+export const listPublicSuppliersQuerySchema = z.object({
+  businessType: z.enum(BUSINESS_TYPE_IDS).optional(),
+  destination: z.string().trim().max(160).optional(), // matched against location.destinationSlug
+  q: z.string().trim().max(200).optional(),
+  page: z.coerce.number().int().min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(50).optional().default(20),
+});
+
 export const listAdminSuppliersQuerySchema = z.object({
   businessType: z.enum(BUSINESS_TYPE_IDS).optional(),
   identityStatus: z.enum(IDENTITY_STATUS_IDS).optional(),

@@ -15,7 +15,7 @@ import {
 import {
   AlertCircle, ArrowDown, ArrowRight, ArrowUp, Backpack, BadgeCheck, Bed, Bike, BookOpen, Bookmark,
   BookmarkCheck, Calendar, Camera, Car, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
-  Clock, Coins, Compass, Copy, Crown, ExternalLink, Eye, EyeOff, Footprints, Gem, Heart, HelpCircle,
+  Briefcase, Clock, Coins, Compass, Copy, Crown, ExternalLink, Eye, EyeOff, Footprints, Gem, Heart, HelpCircle,
   Info, Landmark, Layers, LayoutGrid, Leaf, List, Loader2, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned,
   Bell, Menu, Mountain, Navigation, Pause, Pencil, Play, Plus, Printer, Receipt, RotateCcw,
   Route as RouteIcon, Scale, Search, Send, Share2, Shield, SlidersHorizontal, Snowflake,
@@ -67,6 +67,7 @@ import * as bookingRequestsApi from './services/api/bookingRequests.js';
 import * as reviewsApi from './services/api/reviews.js';
 import * as notificationsApi from './services/api/notifications.js';
 import * as conciergeApi from './services/api/concierge.js';
+import * as suppliersApi from './services/api/suppliers.js';
 import { ApiError } from './services/api/client.js';
 import { AdminApp } from './admin/AdminApp.jsx';
 
@@ -1205,6 +1206,7 @@ function SiteFooter() {
               <li><Link to="/explore">All destinations</Link></li>
               <li><Link to="/map">Map</Link></li>
               <li><Link to="/stories">Stories</Link></li>
+              <li><Link to="/partners">Partners & suppliers</Link></li>
               <li><Link to="/quiz">Quiz me</Link></li>
             </ul>
           </div>
@@ -4364,6 +4366,152 @@ function StoryPage() {
   );
 }
 
+// Public, honest labels for Supplier's independent status fields (Phase
+// 12) — mirrors src/admin/pages/supplierEnums.js's label text exactly, so
+// a visitor and an admin see the same words for the same status, but kept
+// as its own small map here rather than importing the admin module, since
+// the admin pages folder is not meant to be a dependency of the public site.
+const PARTNER_BUSINESS_TYPE_LABEL = {
+  tour_operator: 'Tour operator', accommodation: 'Accommodation', restaurant: 'Restaurant',
+  travel_agency: 'Travel agency', transport: 'Transport', local_guide: 'Local guide', other: 'Other',
+};
+const PARTNER_IDENTITY_LABEL = {
+  not_independently_verified: 'Not independently verified', single_source_only: 'Single source only',
+  ambiguous_identity: 'Ambiguous identity', partially_corroborated: 'Partially corroborated',
+  strongly_corroborated: 'Strongly corroborated',
+};
+const PARTNER_GOVT_LABEL = {
+  not_checked: 'Government registration not checked', not_independently_verified: 'Government registration not independently verified',
+  government_record_confirmed_current: 'Government record confirmed current', government_record_expired: 'Government record expired',
+  government_record_found_current_status_unknown: 'Government record found, current status unknown',
+  government_source_inaccessible: 'Government source inaccessible',
+  government_record_not_found_in_accessible_register: 'Not found in accessible government register',
+  licence_identifier_discrepancy: 'Licence identifier discrepancy between sources',
+};
+const PARTNER_LICENCE_LABEL = {
+  not_checked: 'Licence not checked', not_independently_verified: 'Licence not independently verified',
+  current: 'Licence current', expired: 'Licence expired',
+};
+const PARTNER_PARTNERSHIP_LABEL = {
+  no_agreement: 'Listed — no partnership agreement with Explore Pakistan',
+  in_discussion: 'Partnership in discussion with Explore Pakistan',
+  partnered: 'Partnered with Explore Pakistan',
+};
+
+function PartnerCard({ supplier: s }) {
+  const phones = [...(s.publicContactMethods?.phone || []), ...(s.publicContactMethods?.whatsapp || [])];
+  return (
+    <div className="admin-card partner-card">
+      <div className="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+        <div>
+          <h3 className="mb-1">{s.canonicalName}</h3>
+          <p className="small muted mb-0">
+            {PARTNER_BUSINESS_TYPE_LABEL[s.businessType] || s.businessType}
+            {s.location?.locality ? ` · ${s.location.locality}` : ''}
+            {s.location?.district ? `, ${s.location.district}` : ''}
+          </p>
+        </div>
+        {s.partnershipStatus === 'partnered' && (
+          <span className="small d-inline-flex align-items-center gap-1" style={{ color: 'var(--accent, #1a7f5a)' }}>
+            <BadgeCheck size={14} aria-hidden="true" /> Partnered
+          </span>
+        )}
+      </div>
+      <p className="small muted mt-2 mb-1">{PARTNER_IDENTITY_LABEL[s.identityStatus]}</p>
+      <p className="small muted mb-1">{PARTNER_GOVT_LABEL[s.governmentRegistrationStatus]}</p>
+      <p className="small muted mb-1">{PARTNER_LICENCE_LABEL[s.licenceStatus]}</p>
+      <p className="small mb-2">{PARTNER_PARTNERSHIP_LABEL[s.partnershipStatus]}</p>
+      <div className="d-flex flex-wrap gap-3 small">
+        {s.officialWebsite && (
+          <a href={s.officialWebsite} target="_blank" rel="noopener noreferrer" className="link-arrow">
+            Visit website <ExternalLink size={13} aria-hidden="true" />
+          </a>
+        )}
+        {phones.length > 0 && <span className="muted">{phones[0]}</span>}
+      </div>
+      <p className="small muted mt-2 mb-0">
+        These statuses reflect what Explore Pakistan has (or has not yet) independently verified about this
+        business — not a guarantee of current pricing, licensing or availability. Always confirm directly with
+        the business before booking.
+      </p>
+    </div>
+  );
+}
+
+function PartnersPage() {
+  useDocumentTitle('Partners & suppliers');
+  const [params, setParams] = useSearchParams();
+  const businessType = params.get('type') || '';
+  const q = params.get('q') || '';
+  const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
+  const [items, setItems] = useState([]);
+  const [pagination, setPagination] = useState(null);
+  const [page, setPage] = useState(1);
+
+  const set = (k, v) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); setParams(p, { replace: true }); };
+
+  const load = useCallback((targetPage = 1) => {
+    setStatus('loading');
+    suppliersApi.listSuppliers({ businessType: businessType || undefined, q: q || undefined, page: targetPage, limit: 20 })
+      .then((data) => {
+        setItems((prev) => (targetPage === 1 ? data.items : [...prev, ...data.items]));
+        setPagination(data.pagination);
+        setPage(targetPage);
+        setStatus('ready');
+      })
+      .catch(() => setStatus('error'));
+  }, [businessType, q]);
+
+  useEffect(() => { load(1); }, [load]);
+
+  return (
+    <div className="page container-wide">
+      <header className="page-head page-head--plain">
+        <Eyebrow>Partners & suppliers</Eyebrow>
+        <h1>Businesses Explore Pakistan has researched and verified where possible</h1>
+        <p className="muted">
+          Every listing here shows exactly what we have — and have not — independently confirmed. A listing is
+          never an endorsement of current pricing or availability; it reflects research and, where marked,
+          an active partnership.
+        </p>
+        <div className="stories-tools">
+          <label className="visually-hidden" htmlFor="partner-q">Search partners</label>
+          <div className="autocomplete">
+            <Search size={18} aria-hidden="true" />
+            <input id="partner-q" type="search" className="form-control" placeholder="Search by name" value={q} onChange={(e) => set('q', e.target.value)} />
+          </div>
+        </div>
+        <div className="d-flex flex-wrap gap-2 mt-3" role="group" aria-label="Business type">
+          <ToggleChip pressed={!businessType} onClick={() => set('type', '')}>All</ToggleChip>
+          {Object.entries(PARTNER_BUSINESS_TYPE_LABEL).map(([id, label]) => (
+            <ToggleChip key={id} pressed={businessType === id} onClick={() => set('type', businessType === id ? '' : id)}>{label}</ToggleChip>
+          ))}
+        </div>
+      </header>
+
+      {status === 'loading' && items.length === 0 && <EmptyState level={4} icon={Loader2} title="Loading partners…" />}
+      {status === 'error' && (
+        <EmptyState level={4} icon={AlertCircle} title="Couldn’t load partners" actions={<button type="button" className="btn btn-ghost btn-sm" onClick={() => load(1)}>Try again</button>} />
+      )}
+      {status === 'ready' && items.length === 0 && (
+        <EmptyState icon={Briefcase} title="No partners match yet" actions={<button type="button" className="btn btn-primary" onClick={() => setParams({})}>Clear filters</button>}>
+          Try another category or a broader search.
+        </EmptyState>
+      )}
+      {items.length > 0 && (
+        <>
+          <div className="d-flex flex-column gap-3">{items.map((s) => <PartnerCard key={s._id} supplier={s} />)}</div>
+          {pagination && page < pagination.totalPages && (
+            <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => load(page + 1)} disabled={status === 'loading'}>
+              {status === 'loading' ? 'Loading…' : 'Load more'}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 // Travel toolkit
 function BudgetCalculator() {
   const [b, setB] = useState({ ...DEFAULT_BUDGET, roomRate: 8000, foodPerPersonPerDay: 2500, transport: 30000, activities: 5000 });
@@ -5720,6 +5868,7 @@ function AppShell() {
             <Route path="/compare" element={<ComparePage />} />
             <Route path="/saved" element={<SavedPage />} />
             <Route path="/stories" element={<StoriesPage />} />
+            <Route path="/partners" element={<PartnersPage />} />
             <Route path="/stories/:id" element={<StoryPage />} />
             <Route path="/toolkit" element={<ToolkitPage />} />
             <Route path="/membership" element={<MembershipPage />} />

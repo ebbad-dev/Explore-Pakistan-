@@ -112,9 +112,12 @@ adminRouter.delete('/reviews/:id', doubleCsrfProtection, validate(reviewIdParamS
 
 adminRouter.get('/audit-logs', validate(listAuditLogsQuerySchema, 'query'), listAuditLogs);
 
-// Phase 11A marketplace data foundation — admin-only, not yet exposed on
-// any public endpoint (brief §11B: "Do not expose the new supplier
-// dataset publicly during this milestone").
+// Phase 11A marketplace data foundation — these admin routes return every
+// supplier regardless of isPublished, full internalNotes included, so they
+// stay admin-only. Phase 12 added a separate, genuinely public read path
+// (GET /api/v1/suppliers, outside this router) that only ever returns
+// isPublished: true records with a safe, internalNotes-free projection —
+// see supplier.controller.js's toPublicSupplier.
 adminRouter.get('/suppliers', validate(listAdminSuppliersQuerySchema, 'query'), listAdminSuppliers);
 adminRouter.get('/suppliers/:id', validate(supplierIdParamSchema, 'params'), getAdminSupplier);
 adminRouter.post('/suppliers', doubleCsrfProtection, validate(createSupplierSchema, 'body'), createSupplier);

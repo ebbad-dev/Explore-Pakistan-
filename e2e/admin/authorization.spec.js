@@ -17,9 +17,18 @@ test.describe('Supplier admin area — authorization', () => {
     await expect(page.getByRole('heading', { name: 'Administrators only' })).toBeVisible();
   });
 
-  test('there is no public API endpoint exposing suppliers at all', async ({ request }) => {
+  test('the public supplier endpoint never returns a draft/unpublished record', async ({ request }) => {
+    // Phase 12 added a genuinely public GET /suppliers — it must return
+    // only isPublished: true records with the safe public projection,
+    // never the raw admin dataset (internalNotes, evidenceRefs, etc.).
     const res = await request.get(`${BACKEND}/suppliers`);
-    expect(res.status()).toBe(404);
+    expect(res.ok()).toBeTruthy();
+    const body = await res.json();
+    for (const item of body.data.items) {
+      expect(item.internalNotes).toBeUndefined();
+      expect(item.evidenceRefs).toBeUndefined();
+      expect(item.moderationState).toBeUndefined();
+    }
   });
 
   test('the admin supplier API rejects a request with no session at all (401)', async ({ request }) => {

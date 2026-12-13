@@ -23,6 +23,70 @@ function pickSupplierFields(body) {
   return picked;
 }
 
+// What a public visitor is shown, Phase 12's first public supplier read
+// path (none existed before — see the model's own isPublished comment).
+// Deliberately excludes internalNotes (admin-eyes-only by design),
+// moderationState/publicationEligibility (internal workflow states, not
+// consumer-facing), and evidenceRefs/licenceIdentifiers.evidenceRef (raw
+// SourceEvidence _ids, not public reading material). identityStatus,
+// governmentRegistrationStatus, licenceStatus and partnershipStatus ARE
+// shown — honestly reporting what is and isn't independently verified is
+// the entire point of this project's data-integrity model, not something
+// to hide from the person the honesty is for.
+function toPublicSupplier(doc) {
+  return {
+    _id: doc._id,
+    canonicalName: doc.canonicalName,
+    alternativeNames: doc.alternativeNames,
+    businessType: doc.businessType,
+    location: doc.location,
+    publicContactMethods: doc.publicContactMethods,
+    officialWebsite: doc.officialWebsite,
+    // Only ever surfaces a social profile an admin has actually opened and
+    // confirmed belongs to this business — never one merely seen linked
+    // somewhere (see socialProfileSchema's own comment on this exact point).
+    publicSocialProfiles: (doc.publicSocialProfiles || []).filter((p) => p.independentlyVerified),
+    identityStatus: doc.identityStatus,
+    governmentRegistrationStatus: doc.governmentRegistrationStatus,
+    licenceStatus: doc.licenceStatus,
+    licenceIdentifiers: (doc.licenceIdentifiers || []).map((li) => ({ value: li.value, sourceLabel: li.sourceLabel })),
+    partnershipStatus: doc.partnershipStatus,
+  };
+}
+
+export const listPublicSuppliers = asyncHandler(async (req, res) => {
+  const { businessType, destination, q, page, limit } = req.query;
+
+  const filter = { isPublished: true };
+  if (businessType) filter.businessType = businessType;
+  if (destination) filter['location.destinationSlug'] = destination;
+  if (q) {
+    filter.$or = [
+      { canonicalName: { $regex: q, $options: 'i' } },
+      { alternativeNames: { $regex: q, $options: 'i' } },
+    ];
+  }
+
+  const [docs, total] = await Promise.all([
+    Supplier.find(filter).sort({ canonicalName: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Supplier.countDocuments(filter),
+  ]);
+
+  ok(res, {
+    items: docs.map(toPublicSupplier),
+    pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+  });
+});
+
+export const getPublicSupplier = asyncHandler(async (req, res) => {
+  const doc = await Supplier.findOne({ _id: req.params.id, isPublished: true }).lean();
+  // Same shape as getPackageBySlug: a draft/unpublished id and a
+  // genuinely nonexistent one both produce a plain 404, never leaking
+  // whether an unpublished record exists at all.
+  if (!doc) throw new ApiError(404, 'Supplier not found.');
+  ok(res, toPublicSupplier(doc));
+});
+
 export const listAdminSuppliers = asyncHandler(async (req, res) => {
   const {
     businessType, identityStatus, governmentRegistrationStatus, partnershipStatus, isPublished, q, page, limit,

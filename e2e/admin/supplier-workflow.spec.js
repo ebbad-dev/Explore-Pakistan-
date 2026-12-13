@@ -123,17 +123,28 @@ test.describe('Supplier admin workflow (real browser, real backend, isolated DB)
     await expect(statusCard.getByText('Yes', { exact: true })).toBeVisible();
   });
 
-  test('a published supplier still never appears on any public endpoint, and still cannot be read by a non-admin', async ({ request }) => {
+  test('a published supplier appears on the public endpoint (safely) but the admin API still requires auth', async ({ request }) => {
     // Uses the `request` fixture (a fresh, cookie-less context) rather
     // than adminPage.request, deliberately — this must be a genuinely
     // unauthenticated check, not one riding the admin's own session.
-    const noPublicRoute = await request.get(`${BACKEND}/suppliers`);
-    expect(noPublicRoute.status()).toBe(404);
+    // Phase 12 added a real public read path for exactly this case: once
+    // approved and published, a supplier is meant to become publicly
+    // visible — but only through the safe, internalNotes-free projection.
+    const publicRes = await request.get(`${BACKEND}/suppliers`, { params: { q: supplierName } });
+    expect(publicRes.ok()).toBeTruthy();
+    const publicBody = await publicRes.json();
+    const publicEntry = publicBody.data.items.find((it) => it.canonicalName === supplierName);
+    expect(publicEntry).toBeTruthy();
+    expect(publicEntry.internalNotes).toBeUndefined();
+    expect(publicEntry.moderationState).toBeUndefined();
+    expect(publicEntry.evidenceRefs).toBeUndefined();
 
     const unauthed = await request.get(`${BACKEND}/admin/suppliers`);
     expect(unauthed.status()).toBe(401);
 
-    // Even the public site's own pages never surface it.
+    // The public site's own pages still never surface it directly (no
+    // homepage/search integration exists yet — only the dedicated
+    // /partners page and its API, checked above and in partners.spec.js).
     await adminPage.goto('/');
     await expect(adminPage.getByText(supplierName)).toHaveCount(0);
   });
