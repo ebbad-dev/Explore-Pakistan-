@@ -1,14 +1,22 @@
 // Small controlled-input helpers shared by DestinationFormPage and
 // PackageFormPage, so both forms look and behave consistently without
 // each reimplementing label/hint/error markup.
+import { Children, cloneElement, useId } from 'react';
 
-export function Field({ label, hint, error, required, children }) {
+export function Field({ label, hint, error, required, children, id }) {
+  // Links the <label> to its input via htmlFor/id (mirrors main.jsx's own
+  // Field) so getByLabel/getByLabelText queries resolve the real input,
+  // not just adjacent text — found missing when writing real Playwright
+  // E2E tests against these admin forms.
+  const autoId = useId();
+  const fieldId = id || autoId;
+  const child = Children.only(children);
   return (
     <div className="admin-field">
-      <label className="admin-field-label">
+      <label className="admin-field-label" htmlFor={fieldId}>
         {label}{required ? <span className="admin-field-required" aria-hidden="true"> *</span> : null}
       </label>
-      {children}
+      {cloneElement(child, { id: fieldId })}
       {hint ? <div className="admin-field-hint">{hint}</div> : null}
       {error ? <div className="admin-field-error">{error}</div> : null}
     </div>

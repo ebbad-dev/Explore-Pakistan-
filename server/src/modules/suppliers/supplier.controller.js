@@ -133,7 +133,10 @@ export const attachSupplierEvidence = asyncHandler(async (req, res) => {
     summary: `Attached evidence "${evidence.sourceName}" to supplier "${supplier.canonicalName}".`,
     metadata: { evidenceId: evidence._id },
   });
-  ok(res, { supplier: supplier.toObject(), evidence: evidence.toObject() }, 'Evidence attached.', alreadyLinked ? 200 : 201);
+  // Without this, the response's evidenceRefs are raw ObjectIds, not the
+  // evidence documents the admin UI's evidence list renders fields from.
+  const populated = await Supplier.findById(supplier._id).populate('evidenceRefs');
+  ok(res, { supplier: populated.toObject(), evidence: evidence.toObject() }, 'Evidence attached.', alreadyLinked ? 200 : 201);
 });
 
 // Detaches the reference only — the SourceEvidence document itself is
@@ -153,5 +156,8 @@ export const detachSupplierEvidence = asyncHandler(async (req, res) => {
     summary: `Detached evidence from supplier "${supplier.canonicalName}".`,
     metadata: { evidenceId: req.params.evidenceId },
   });
-  ok(res, supplier.toObject(), 'Evidence detached.');
+  // Same reason as attachSupplierEvidence above: the UI's evidence list
+  // needs populated documents, not raw ObjectIds, for its remaining refs.
+  const populated = await Supplier.findById(supplier._id).populate('evidenceRefs');
+  ok(res, populated.toObject(), 'Evidence detached.');
 });
