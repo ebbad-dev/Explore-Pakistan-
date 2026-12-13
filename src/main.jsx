@@ -56,6 +56,7 @@ import { PACKING_RULES, FAQ_ITEMS, SEASON_GUIDE, CURATED_ROUTES, HERO_MEDIA } fr
 import { pkrFormatter, formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel } from './utils/format.js';
 
 import { PRICE_BASIS_LABEL, EMPTY_FILTERS, FILTER_KEYS, DEFAULT_BUDGET, getDestination, getPackage, getStory, getPlan, packagesFor, lowestPrice, mapsSearchUrl, mapsDirectionsUrl, mapsRouteUrl, haversineKm, matchesQuery, filterDestinations, sortDestinations, filtersFromParams, filtersToParams, buildSearchResults, rankDestinations, calculateBudget, memberPrice, newDay, newTrip, tripDestinationIds, tripBudget, moveItem, buildPackingList, parseConciergeMessage, buildItinerary } from './utils/domain.js';
+import { TRANSPORT_MODES, getTransportMode, estimateTripTransport } from './utils/transport.js';
 import { STORAGE_PREFIX, storage, isStringArray, isObject, validTrips, validCollections } from './utils/storage.js';
 import { usePersistentState } from './hooks/usePersistentState.js';
 import { MEDIA_DESTINATIONS, destinationMedia, extraMedia, allCreditedMedia, hasLicenceUrl } from './utils/media.js';
@@ -3524,6 +3525,108 @@ function ConfirmDialog({ open, title, children, confirmLabel, onConfirm, onClose
   );
 }
 
+// Road distance / fuel-cost estimator (Phase 11E) — lets the traveller turn
+// their own itinerary into an estimated road distance, travel time and fuel
+// cost, using their own fuel price and vehicle assumptions. Never invents a
+// fuel price, a consumption rate or a measured road distance — every number
+// here is either computed from real destination coordinates (haversine,
+// scaled by a documented terrain factor — see src/utils/transport.js) or
+// supplied by the traveller themselves.
+function TransportEstimator({ trip, onApply }) {
+  const [mode, setMode] = useState('car');
+  const modeConfig = getTransportMode(mode);
+  const [fuelPrice, setFuelPrice] = useState('');
+  const [consumption, setConsumption] = useState(modeConfig.defaultConsumptionLPer100Km ?? '');
+  const [speed, setSpeed] = useState(modeConfig.defaultAvgSpeedKmh ?? '');
+
+  const changeMode = (id) => {
+    const next = getTransportMode(id);
+    setMode(id);
+    setConsumption(next.defaultConsumptionLPer100Km ?? '');
+    setSpeed(next.defaultAvgSpeedKmh ?? '');
+  };
+
+  const points = useMemo(() => {
+    const originCity = CITIES.find((c) => c.name === trip.startCity);
+    const origin = originCity ? { id: originCity.id, label: originCity.name, lat: originCity.lat, lng: originCity.lng } : null;
+    const stops = trip.days.flatMap((d) => d.stops.map((s) => {
+      const dest = getDestination(s.destinationId);
+      return dest ? { id: dest.id, label: dest.name, lat: dest.coords.lat, lng: dest.coords.lng } : { id: s.destinationId, label: 'Unknown stop' };
+    }));
+    return origin ? [origin, ...stops] : stops;
+  }, [trip.startCity, trip.days]);
+
+  const result = useMemo(() => estimateTripTransport(points, {
+    mode,
+    fuelPricePerLitre: toNumber(fuelPrice) || undefined,
+    consumptionLPer100Km: toNumber(consumption) || undefined,
+    avgSpeedKmh: toNumber(speed) || undefined,
+  }), [points, mode, fuelPrice, consumption, speed]);
+
+  if (points.length < 2) {
+    return (
+      <div className="transport-estimator mt-3">
+        <h3 className="h-xs">Estimate transport cost</h3>
+        <p className="muted small">Add a starting city and at least one stop to your itinerary to estimate road distance and fuel cost.</p>
+      </div>
+    );
+  }
+
+  return (
+    <details className="transport-estimator mt-3">
+      <summary><Car size={16} aria-hidden="true" /> Estimate transport cost from your itinerary</summary>
+      <p className="muted small">
+        Road distance is estimated from straight-line distance between stops, not a measured route — actual roads
+        are longer and may be closed or seasonal. Enter your own fuel price; prices change often and this project
+        never invents one. Check {' '}
+        <ExternalA href="https://ogra.org.pk/price-publications" className="d-inline">OGRA's current price publications</ExternalA>.
+      </p>
+      {!modeConfig.supportsRoadEstimate && (
+        <p className="status-pill status-pill--over">Road-distance estimation isn't available for flights — enter your own transport estimate above instead.</p>
+      )}
+      <div className="row g-2">
+        <div className="col-6">
+          <Field label="Transport mode">
+            <select className="form-select" value={mode} onChange={(e) => changeMode(e.target.value)}>
+              {TRANSPORT_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          </Field>
+        </div>
+        <div className="col-6"><Field label="Fuel price (PKR / litre)" hint="Your own current rate"><NumberInput step={1} value={fuelPrice} onChange={setFuelPrice} /></Field></div>
+        {modeConfig.supportsRoadEstimate && (
+          <>
+            <div className="col-6"><Field label="Consumption (L / 100km)" hint="Typical, adjust for your vehicle"><NumberInput step={0.5} value={consumption} onChange={setConsumption} /></Field></div>
+            <div className="col-6"><Field label="Average speed (km/h)" hint="Typical, adjust for conditions"><NumberInput step={5} value={speed} onChange={setSpeed} /></Field></div>
+          </>
+        )}
+      </div>
+      {result.supported && (
+        <>
+          <ul className="transport-estimator__legs">
+            {result.legs.map((leg, i) => (
+              <li key={i}>
+                {leg.from?.label || 'Unknown'} → {leg.to?.label || 'Unknown'}:{' '}
+                {leg.unavailable ? <span className="muted">distance unavailable (no sourced coordinates)</span> : <>~{Math.round(leg.roadDistanceKm)} km (estimated)</>}
+              </li>
+            ))}
+          </ul>
+          <p>
+            <strong>Estimated total: ~{Math.round(result.totalRoadDistanceKm)} km</strong>
+            {result.totalTimeHours != null && <> · ~{result.totalTimeHours.toFixed(1)} hours driving</>}
+            {result.totalFuelCost != null && <> · ~{formatPkr(Math.round(result.totalFuelCost))} fuel</>}
+          </p>
+          {result.hasUnavailableLegs && <p className="muted small">Some legs couldn't be estimated — a stop in this itinerary has no sourced coordinates.</p>}
+          {result.totalFuelCost != null && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => onApply(Math.round(result.totalFuelCost))}>
+              Use {formatPkr(Math.round(result.totalFuelCost))} as transport total
+            </button>
+          )}
+        </>
+      )}
+    </details>
+  );
+}
+
 // Trip editor
 function TripEditor({ tripId }) {
   const app = useApp();
@@ -3684,6 +3787,7 @@ function TripEditor({ tripId }) {
                 <div className="col-6"><Field label="Other (estimate)"><NumberInput step={500} value={trip.costs.other} onChange={(v) => setCost('other', v)} /></Field></div>
                 <div className="col-6"><Field label="Contingency %"><NumberInput min={0} value={trip.costs.contingencyPct} onChange={(v) => setCost('contingencyPct', v)} /></Field></div>
               </div>
+              <TransportEstimator trip={trip} onApply={(amount) => setCost('transport', amount)} />
               <h3 className="h-xs mt-3">Sourced package rates</h3>
               {trip.packages.length === 0 && <p className="muted small">None added. Add one below if you’re considering an organised tour.</p>}
               <ul className="pkg-lines">
