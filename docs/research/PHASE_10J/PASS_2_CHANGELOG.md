@@ -2,13 +2,15 @@
 
 Supplier Research Expansion, Data Validation & Market Verification. Research-only.
 
-**Publication status (updated — see Pass 2.1 section below for the current, accurate statement):**
-Pass 2 itself stopped with all work as local, uncommitted file changes, per its own stop condition
-at the time this changelog was first written. The user subsequently reviewed and published the
-eight intended Pass 2 research files in commit `ad13412ed6b1c0da60fb547dc388bbd1bea5f91e` on
-`origin/main`. The corrections recorded in the "Pass 2.1" section below were made **after** that
-publication, as a separate, subsequent corrective change — they were not part of, and should not
-be read as having been included in, commit `ad13412`.
+**Publication status (updated — see the "Pass 2.2" section below for the current, accurate
+historical sequence):** Pass 2 itself stopped with all work as local, uncommitted file changes, per
+its own stop condition at the time this changelog was first written. The user subsequently reviewed
+and published the eight intended Pass 2 research files in commit
+`ad13412ed6b1c0da60fb547dc388bbd1bea5f91e` on `origin/main`. Pass 2.1's corrections were made
+**after** that publication and were themselves subsequently reviewed and published separately in
+commit `2fa18040b3ab76ede82340a398570e16d88cbfad`. Pass 2.2's corrections (recorded in the section
+below) were made after that, as a further, separate, subsequent change — none of these later
+corrections are part of, or should be read as having been included in, either earlier commit.
 
 Date of research: 2026-12-12. Baseline: `origin/main` at commit `df85a218b8cef9926bf74c65a9f6bc38809e8614` (unchanged by Pass 2 itself).
 
@@ -185,3 +187,89 @@ Both `docs/PHASE_10J_RESEARCH.md` and this changelog previously stated, uncondit
 - Most `destination_coverage.csv` rows outside Hunza/Skardu — not re-verified against Pass 2/2.1 findings.
 
 No additional file beyond the eight already in this phase's permitted scope was required to make any of the above corrections; nothing triggered a scope-expansion stop.
+
+---
+
+# Pass 2.2 — Final structured-data hygiene corrections
+
+Performed after a second independent review of the published Pass 2.1 deliverables (commit `2fa18040b3ab76ede82340a398570e16d88cbfad`). This is a **small data-hygiene pass**, not a new supplier-research campaign — it does not start PATO re-verification and does not reopen SUP-001 through SUP-009. Date: 2026-12-13.
+
+**Historical sequence, for the record:** Pass 2 originally stopped uncommitted → published as `ad13412ed6b1c0da60fb547dc388bbd1bea5f91e` → Pass 2.1 corrections published separately as `2fa18040b3ab76ede82340a398570e16d88cbfad` → Pass 2.2 (this section) is the next separate corrective change, made after that.
+
+## 1. Clean canonical name for SUP-010
+
+**Problem:** `canonical_business_name` contained explanatory prose ("Hunza Serena Hotel (PASS 2.1 CORRECTION: this is the official name, confirmed directly from...)") — an invalid structured-data value for a name field.
+
+**Fix:** corrected to exactly `Hunza Serena Hotel`. The explanation (official name vs. the Apricot Tours/OTA alias "Hunza Serena Inn") was moved into `confidence_and_limitations`. Preserved facts: official name is Hunza Serena Hotel; "Hunza Serena Inn" is the alias used by Apricot Tours and some OTA listings; both refer to the same property; supplier ID remains `SUP-010`; no second property record created.
+
+## 2. Clean source-specific property names in `accommodation_rates.csv`
+
+**Fix:** ACC-001 through ACC-005 (Apricot Tours/OTA observations) now carry the clean source-specific name `Hunza Serena Inn` in `property_name` — the alias explanation was moved into `publication_eligibility`. ACC-006 (the property's own official rate, still `price_not_found`) carries the clean official name `Hunza Serena Hotel`, with its own alias note moved into its existing notes field. Nothing else about these six rows was altered: rate amounts, currency, occupancy, room types, rate basis, source URLs, rate classifications, availability statuses, confidence levels, and rate IDs are all unchanged. The core distinction is unchanged: ACC-001–004 are Apricot Tours' operator-published observations, ACC-005 is a third-party OTA observation, ACC-006 is the hotel's own official rate — not found. No observation was upgraded to an official rate.
+
+## 3. SRC-020 added to SUP-010's source references
+
+SUP-010 relied on the property's official Instagram profile, which already had its own source-register entry (`SRC-020`, added in Pass 2), but did not cite it. Added `SRC-020` to `SUP-010.source_references`, alongside the pre-existing SRC-014, SRC-017, and SRC-018 — all preserved unchanged. The supplier record continues to distinguish the official property website, the official property Instagram, the official reservation engine, operator-published rates, and OTA rate observations as separate evidence categories.
+
+## 4. Trip Tasia's (SUP-011) social-profile field corrected
+
+**Problem:** `public_social_profile` held `https://www.instagram.com/explore/tags/hunzavalley/` — an Instagram hashtag discovery page, not Trip Tasia's own business profile. The account handle `triptasiatravel` was observed authoring the top post on that hashtag page, but the actual profile page was never independently opened or verified.
+
+**Fix:** `public_social_profile` corrected to `not-independently-verified-profile`. The discovered-but-unverified handle is preserved in `identity_evidence`, with an explicit statement that the hashtag discovery URL must not be treated as Trip Tasia's verified profile and that no direct profile URL was assumed to work. `SRC-019` (the actual discovery evidence — the hashtag page) and `SRC-021` (the business's own website) remain referenced in `source_references`, unchanged. Trip Tasia remains classified as an Islamabad-based general travel agency that markets Northern Pakistan destinations, not a GB-based operator. Location, district, destination identifier and contact information were left unchanged — no concrete inconsistency was found in them this pass.
+
+## 5. Cafe De Hunza added to the source register
+
+Cafe De Hunza appears in four real restaurant records (`RST-001-1` through `RST-001-4`, IDs and content unchanged) but its official website (`https://cafedehunza.com/`) had no dedicated source-register entry. Reopened and reconfirmed live (title "Cafe De Hunza – Café and Shop in Karimabad, Hunza"). Added `SRC-022` (`official_business_website`), describing: business identity and history; real address/phone/hours shown on the site; the three real, currently-published PKR shop-product prices; and the dine-in menu's explicit absence of published prices — without inferring that shop-product prices are restaurant meal prices, and without claiming the website establishes current dine-in availability. `restaurant_menus.csv`'s NOTE row was updated to reference `SRC-022`. No new restaurant identifier or business record was invented to accommodate this provenance addition.
+
+## 6. Hunza/Skardu/Gilgit operator-count correction and methodology
+
+**Problem:** `destination_coverage.csv`'s Hunza row reported `operators_found = 4` while its own notes field listed five supplier IDs (SUP-001, SUP-003, SUP-004, SUP-002, SUP-005) — an internal inconsistency, and the notes further contained confusing wording suggesting Skardu-addressed operators were somehow counted under the Hunza row.
+
+**Fix — counting rule adopted and documented:** `operators_found` is defined as the number of unique supplier records whose **recorded primary business locality/address** belongs to that coverage row. A supplier is not counted merely because it serves, markets, or operates tours to a destination; each supplier is assigned to its primary recorded locality exactly once. Applying this rule to the actual supplier records (SUP-001 Gilgit; SUP-002 Skardu; SUP-003 Gilgit; SUP-004 Karimabad, Hunza; SUP-005 through SUP-009 Skardu):
+
+| Row | Corrected `operators_found` | Supplier IDs |
+|---|---|---|
+| Hunza / Karimabad | **1** (was 4) | SUP-004 |
+| Skardu | **6** (unchanged) | SUP-002, SUP-005, SUP-006, SUP-007, SUP-008, SUP-009 |
+| Gilgit (city) | **2** (unchanged) | SUP-001, SUP-003 |
+
+The contradictory wording in the Hunza row was removed and replaced with an explicit statement of the counting rule. This correction does **not** claim these operators serve only their recorded locality — their actual service areas remain unestablished by this research, and the notes for all three rows now say so explicitly.
+
+## 7. SUP-010's registration-status assumption corrected
+
+**Problem:** `government_registration_evidence` read `not-applicable-for-a-well-known-chain-property` and `licence_status` read `not-applicable` — an unsupported legal assumption that a well-known chain's affiliation exempts a specific property from government registration/licensing requirements, without any independently verified legal basis for that exemption.
+
+**Fix:** both corrected to `not-independently-verified` / `not-checked`. The property is **not** asserted to be either licensed or unlicensed — only that its registration status was not independently checked in any pass. No new legal analysis or inference about statutory exemptions was performed, per the brief's explicit instruction. The property's strong identity corroboration and official contact details (confirmed in Pass 2) are unaffected.
+
+## 8. Validation results
+
+All seven CSV files re-parsed with Python's `csv` module:
+
+- **Field-count check:** 0 mismatches across all seven files (one new mismatch was introduced and immediately caught/fixed during this pass's own edits — an unquoted comma in the new `SRC-022` row's `source_owner` field — re-validated to 0 afterward).
+- **Duplicate-ID check:** 0 duplicates in `supplier_leads.csv` (11 rows), `source_register.csv` (22 rows), `accommodation_rates.csv` (6 rows).
+- **NOTE-row exclusion:** confirmed `restaurant_menus.csv` has exactly 4 real business rows (`RST-001-1`–`RST-001-4`) plus exactly 1 `NOTE` row.
+- **Reference resolution:** every supplier's `source_references` resolves to an existing `source_register.csv` ID; every `accommodation_rates.csv` `property_identifier` resolves to an existing supplier ID or the `price_not_found` sentinel.
+- **Specific reference checks:** confirmed SUP-010 now references SRC-020; confirmed SUP-011 references both SRC-019 and SRC-021; confirmed Cafe De Hunza's URL (`https://cafedehunza.com/`) is registered under SRC-022.
+- **Clean-name check:** confirmed programmatically that every `property_name` in `accommodation_rates.csv` and the `canonical_business_name` for SUP-010/SUP-011 in `supplier_leads.csv` contain short, clean names only (16–18 characters), not explanatory paragraphs.
+- **Operator-count reproducibility:** confirmed the Hunza (1), Skardu (6), and Gilgit (2) counts are directly reproducible from the supplier records' recorded localities under the documented counting rule.
+
+## 9. Final counts after Pass 2.2
+
+- Supplier leads: **11**.
+- Source-register records: **22**.
+- Restaurant records: **4** real records across one business (Cafe De Hunza), plus **1** explanatory NOTE.
+- Accommodation-rate records: **6**.
+- Competitor matrix rows: **9**.
+- Tour quotations: **0** actual quotations, plus **1** explanatory NOTE (unchanged — out of scope for Pass 2.2).
+- Competitor platforms visited: **5** (unchanged — out of scope for Pass 2.2).
+
+## 10. Unresolved issues (honestly reported, not started or resolved)
+
+- Whether TripMarshals itself collects payment past its sign-in wall — unchanged from Pass 2.1, not investigated further.
+- SUP-006/SUP-007 possible-duplicate relationship — **not investigated**; PATO re-verification is explicitly out of scope for Pass 2.2 and is the next, separate pass.
+- SUP-009's website/name mismatch — **not investigated**, same reason.
+- The ten named GB e-tourism lead properties — remain unverified.
+- Tour-quotation capture — not performed.
+- Restaurant research outside Gilgit-Baltistan — not performed.
+- Most `destination_coverage.csv` rows outside Hunza/Skardu/Gilgit — not re-verified.
+
+No file outside this pass's eight-file permitted scope was required for any of these corrections; `tour_quotations.csv` was inspected but found to need no change and was left untouched.
