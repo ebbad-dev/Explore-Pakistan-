@@ -69,6 +69,7 @@ import * as reviewsApi from './services/api/reviews.js';
 import * as notificationsApi from './services/api/notifications.js';
 import * as conciergeApi from './services/api/concierge.js';
 import * as suppliersApi from './services/api/suppliers.js';
+import * as supplierEnquiriesApi from './services/api/supplierEnquiries.js';
 import { ApiError } from './services/api/client.js';
 import { AdminApp } from './admin/AdminApp.jsx';
 
@@ -1536,6 +1537,139 @@ function BookingInquiryForm({ pkg }) {
       <p className="small muted">We&rsquo;ll contact you as {profile.name} at {profile.email}.</p>
       <button type="submit" className="btn btn-primary" disabled={submitting}>
         {submitting ? 'Sending…' : <><Send size={16} aria-hidden="true" /> Submit Travel Inquiry</>}
+      </button>
+    </form>
+  );
+}
+
+// Supplier-enquiry form (Phase 12) — mirrors BookingInquiryForm's shape and
+// safeguards exactly, for a Supplier (public /partners listing, or a
+// relevant stop in the trip planner) instead of a Package. There is no
+// price or availability to show here — suppliers in this system have
+// neither — and the submitted-state copy never calls this a booking.
+function SupplierEnquiryForm({ supplier, sourceTripId, sourceDestinationSlug, onSent }) {
+  const { profile, notify } = useApp();
+  const [form, setForm] = useState({
+    startDate: '', endDate: '', travelerCount: 2, flexibleDates: false,
+    customerPhone: '', preferredContactMethod: 'email', serviceRequirements: '',
+  });
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState(null);
+  const idempotencyKeyRef = useRef(supplierEnquiriesApi.newIdempotencyKey());
+
+  if (!profile.signedIn) {
+    return (
+      <div className="callout">
+        <Send size={18} aria-hidden="true" />
+        <div>
+          <strong>Send an enquiry</strong>
+          <p>Sign in to send an enquiry to this supplier — we&rsquo;ll use your account name and verified email to follow up.</p>
+          <Link to="/account" className="btn btn-primary btn-sm">Sign in to continue</Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (result) {
+    return (
+      <div className="callout">
+        <CheckCircle2 size={18} aria-hidden="true" />
+        <div>
+          <strong>Enquiry sent — reference {result.enquiryNumber}</strong>
+          <p>
+            This is not a confirmed booking. Explore Pakistan doesn&rsquo;t take bookings or payments on a
+            supplier&rsquo;s behalf — we&rsquo;ll pass this along and keep you updated.
+          </p>
+          <Link to="/account" className="btn btn-sm btn-primary">View my enquiries</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const err = {};
+    if (!form.startDate) err.startDate = 'Choose a start date.';
+    if (!form.endDate) err.endDate = 'Choose an end date.';
+    if (form.startDate && form.endDate && form.startDate > form.endDate) err.endDate = 'End date must be on or after the start date.';
+    if (!Number(form.travelerCount) || Number(form.travelerCount) < 1) err.travelerCount = 'Enter at least 1 traveler.';
+    if (form.preferredContactMethod !== 'email' && !form.customerPhone.trim()) err.customerPhone = 'A phone number is required for this contact method.';
+    if (!form.serviceRequirements.trim()) err.serviceRequirements = 'Describe what you need from this supplier.';
+    setErrors(err);
+    if (Object.keys(err).length) return;
+
+    setSubmitting(true);
+    try {
+      const created = await supplierEnquiriesApi.createSupplierEnquiry(
+        {
+          supplierId: supplier._id,
+          startDate: form.startDate,
+          endDate: form.endDate,
+          travelerCount: Number(form.travelerCount),
+          flexibleDates: form.flexibleDates,
+          customerPhone: form.customerPhone.trim(),
+          preferredContactMethod: form.preferredContactMethod,
+          serviceRequirements: form.serviceRequirements.trim(),
+          ...(sourceTripId ? { tripId: sourceTripId } : {}),
+          ...(sourceDestinationSlug ? { destinationSlug: sourceDestinationSlug } : {}),
+        },
+        { idempotencyKey: idempotencyKeyRef.current },
+      );
+      setResult(created);
+      notify('Enquiry sent.');
+      onSent?.(created);
+    } catch (err2) {
+      notify(err2 instanceof ApiError ? err2.message : 'Could not send your enquiry. Please try again.', { tone: 'warn' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form className="booking-inquiry-form" onSubmit={submit} noValidate>
+      <h4>Send an enquiry to {supplier.canonicalName}</h4>
+      <p className="small muted">
+        This sends your enquiry to Explore Pakistan to review and pass along — not an instant booking.
+        Explore Pakistan does not take bookings or payments on this supplier&rsquo;s behalf.
+      </p>
+      <div className="row g-2">
+        <div className="col-sm-6">
+          <Field label="Start date" error={errors.startDate}>
+            <input type="date" value={form.startDate} onChange={set('startDate')} />
+          </Field>
+        </div>
+        <div className="col-sm-6">
+          <Field label="End date" error={errors.endDate}>
+            <input type="date" value={form.endDate} onChange={set('endDate')} />
+          </Field>
+        </div>
+      </div>
+      <Field label="Number of travelers" error={errors.travelerCount}>
+        <input type="number" min={1} max={50} value={form.travelerCount} onChange={set('travelerCount')} />
+      </Field>
+      <div className="form-check mb-3">
+        <input type="checkbox" className="form-check-input" id="enquiry-flexible" checked={form.flexibleDates} onChange={(e) => setForm((f) => ({ ...f, flexibleDates: e.target.checked }))} />
+        <label className="form-check-label" htmlFor="enquiry-flexible">My dates are flexible</label>
+      </div>
+      <Field label="Preferred contact method">
+        <select value={form.preferredContactMethod} onChange={set('preferredContactMethod')}>
+          <option value="email">Email</option>
+          <option value="phone">Phone</option>
+          <option value="whatsapp">WhatsApp</option>
+        </select>
+      </Field>
+      <Field label="Contact phone" error={errors.customerPhone} hint={form.preferredContactMethod === 'email' ? 'Optional' : 'Required for this contact method'}>
+        <input type="tel" value={form.customerPhone} onChange={set('customerPhone')} />
+      </Field>
+      <Field label="What do you need from this supplier?" error={errors.serviceRequirements}>
+        <textarea rows={3} maxLength={1000} value={form.serviceRequirements} onChange={set('serviceRequirements')} placeholder="e.g. A 3-day guided trek for 2 people, with a local driver." />
+      </Field>
+      <p className="small muted">We&rsquo;ll contact you as {profile.name} at {profile.email}.</p>
+      <button type="submit" className="btn btn-primary" disabled={submitting}>
+        {submitting ? 'Sending…' : <><Send size={16} aria-hidden="true" /> Send enquiry</>}
       </button>
     </form>
   );
@@ -3627,6 +3761,74 @@ function TransportEstimator({ trip, onApply }) {
   );
 }
 
+// Suppliers relevant to this trip's own itinerary (Phase 12) — only ever
+// published, approved suppliers (the same public GET /api/v1/suppliers
+// path the /partners directory uses), matched by the destinations the
+// traveller has actually added as stops. Never invents a supplier for a
+// destination that has none; shows nothing rather than a fabricated list.
+function TripSuppliersPanel({ trip, destinations }) {
+  const [status, setStatus] = useState('idle'); // 'idle' | 'loading' | 'ready' | 'error'
+  const [suppliers, setSuppliers] = useState([]);
+  const [enquiring, setEnquiring] = useState(null); // { supplier, destinationSlug }
+  const slugs = useMemo(() => [...new Set(destinations.map((d) => d.id))], [destinations]);
+
+  useEffect(() => {
+    if (!slugs.length) { setSuppliers([]); setStatus('idle'); return; }
+    let active = true;
+    setStatus('loading');
+    Promise.all(slugs.map((slug) => suppliersApi.listSuppliers({ destination: slug, limit: 5 }).then((r) => r.items.map((s) => ({ ...s, _matchedSlug: slug })))))
+      .then((results) => {
+        if (!active) return;
+        const byId = new Map();
+        results.flat().forEach((s) => { if (!byId.has(s._id)) byId.set(s._id, s); });
+        setSuppliers([...byId.values()]);
+        setStatus('ready');
+      })
+      .catch(() => { if (active) setStatus('error'); });
+    return () => { active = false; };
+  }, [slugs]);
+
+  if (status === 'idle') return null;
+  if (status === 'loading') return <section className="panel" aria-label="Suppliers for this trip"><p className="muted small">Looking for suppliers near your stops…</p></section>;
+  if (status === 'error') return null; // non-critical — the trip planner works fine without this panel
+  if (!suppliers.length) return null;
+
+  return (
+    <section className="panel" aria-labelledby="trip-suppliers-title">
+      <h2 id="trip-suppliers-title" className="h-sub"><Briefcase size={18} aria-hidden="true" /> Suppliers near your stops</h2>
+      <p className="muted small">From the public partners directory — not a guarantee of availability. <Link to="/partners">Browse all partners</Link>.</p>
+      <ul className="plain-list">
+        {suppliers.map((s) => (
+          <li key={s._id} className="d-flex justify-content-between align-items-start gap-2 py-2" style={{ borderBottom: '1px solid var(--line)' }}>
+            <div>
+              <strong>{s.canonicalName}</strong>
+              <div className="small muted">{PARTNER_BUSINESS_TYPE_LABEL[s.businessType] || s.businessType}</div>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEnquiring({ supplier: s, destinationSlug: s._matchedSlug })}>
+              <Send size={14} aria-hidden="true" /> Enquire
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Modal open={!!enquiring} onClose={() => setEnquiring(null)} title={enquiring ? `Enquire — ${enquiring.supplier.canonicalName}` : ''} variant="side">
+        {enquiring && (
+          <SupplierEnquiryForm
+            supplier={enquiring.supplier}
+            // A guest (not-yet-synced) trip's id is a local uid, not a real
+            // Mongo id — the backend only accepts a genuine ObjectId for
+            // tripId, so an unsynced trip's enquiry simply omits the
+            // provenance link rather than sending something that would
+            // always 400.
+            sourceTripId={/^[0-9a-fA-F]{24}$/.test(trip.id) ? trip.id : undefined}
+            sourceDestinationSlug={enquiring.destinationSlug}
+            onSent={() => setEnquiring(null)}
+          />
+        )}
+      </Modal>
+    </section>
+  );
+}
+
 // Trip editor
 function TripEditor({ tripId }) {
   const app = useApp();
@@ -3819,6 +4021,7 @@ function TripEditor({ tripId }) {
             <section className="panel panel--flush" aria-label="Trip map">
               <MapPanel destinations={uniqueOrdered} selectedId={selectedStop} onSelect={setSelectedStop} ordered className="map-panel--short" />
             </section>
+            <TripSuppliersPanel trip={trip} destinations={uniqueOrdered} />
           </aside>
         </div>
       </div>
@@ -4504,6 +4707,7 @@ const PARTNER_PARTNERSHIP_LABEL = {
 
 function PartnerCard({ supplier: s }) {
   const phones = [...(s.publicContactMethods?.phone || []), ...(s.publicContactMethods?.whatsapp || [])];
+  const [enquiryOpen, setEnquiryOpen] = useState(false);
   return (
     <div className="admin-card partner-card">
       <div className="d-flex justify-content-between align-items-start gap-2 flex-wrap">
@@ -4525,19 +4729,25 @@ function PartnerCard({ supplier: s }) {
       <p className="small muted mb-1">{PARTNER_GOVT_LABEL[s.governmentRegistrationStatus]}</p>
       <p className="small muted mb-1">{PARTNER_LICENCE_LABEL[s.licenceStatus]}</p>
       <p className="small mb-2">{PARTNER_PARTNERSHIP_LABEL[s.partnershipStatus]}</p>
-      <div className="d-flex flex-wrap gap-3 small">
+      <div className="d-flex flex-wrap gap-3 small align-items-center">
         {s.officialWebsite && (
           <a href={s.officialWebsite} target="_blank" rel="noopener noreferrer" className="link-arrow">
             Visit website <ExternalLink size={13} aria-hidden="true" />
           </a>
         )}
         {phones.length > 0 && <span className="muted">{phones[0]}</span>}
+        <button type="button" className="btn btn-primary btn-sm ms-auto" onClick={() => setEnquiryOpen(true)}>
+          <Send size={14} aria-hidden="true" /> Send enquiry
+        </button>
       </div>
       <p className="small muted mt-2 mb-0">
         These statuses reflect what Explore Pakistan has (or has not yet) independently verified about this
         business — not a guarantee of current pricing, licensing or availability. Always confirm directly with
         the business before booking.
       </p>
+      <Modal open={enquiryOpen} onClose={() => setEnquiryOpen(false)} title={`Enquire — ${s.canonicalName}`} variant="side">
+        <SupplierEnquiryForm supplier={s} onSent={() => {}} />
+      </Modal>
     </div>
   );
 }
@@ -5295,6 +5505,10 @@ function AccountPage() {
         <h2 className="h-sub"><Send size={18} aria-hidden="true" /> My travel inquiries</h2>
         <MyInquiriesPanel />
       </div>
+      <div className="panel mt-4">
+        <h2 className="h-sub"><Briefcase size={18} aria-hidden="true" /> My supplier enquiries</h2>
+        <MySupplierEnquiriesPanel />
+      </div>
       <div className="panel mt-4" id="my-reviews">
         <h2 className="h-sub"><Star size={18} aria-hidden="true" /> My reviews</h2>
         <MyReviewsPanel />
@@ -5422,6 +5636,124 @@ function InquiryDetail({ request, onCancelled }) {
         <p className="small muted">
           {request.status === 'confirmed' ? 'This inquiry has been confirmed by the operator — contact Explore Pakistan if you need to cancel.' : 'This inquiry is no longer eligible for self-service cancellation.'}
         </p>
+      )}
+    </div>
+  );
+}
+
+const SUPPLIER_ENQUIRY_STATUS_LABELS = {
+  pending: 'Pending', acknowledged: 'Acknowledged', supplier_contacted: 'Supplier contacted',
+  closed: 'Closed', cancelled: 'Cancelled',
+};
+const SUPPLIER_ENQUIRY_CANCELLABLE_STATUSES = ['pending', 'acknowledged', 'supplier_contacted'];
+
+// "My supplier enquiries" (Phase 12) — mirrors MyInquiriesPanel exactly,
+// for SupplierEnquiry instead of BookingRequest. Never shows adminNotes or
+// supplierNotifications — the API never returns either to this endpoint.
+function MySupplierEnquiriesPanel() {
+  const { notify } = useApp();
+  const [status, setStatus] = useState('loading');
+  const [items, setItems] = useState([]);
+  const [selected, setSelected] = useState(null);
+
+  const load = useCallback(() => {
+    setStatus('loading');
+    supplierEnquiriesApi.listMySupplierEnquiries({ page: 1, limit: 20 })
+      .then((data) => { setItems(data.items); setStatus('ready'); })
+      .catch(() => setStatus('error'));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const openDetail = (summary) => {
+    supplierEnquiriesApi.getMySupplierEnquiry(summary._id)
+      .then((full) => setSelected(full))
+      .catch((err) => notify(err instanceof ApiError ? err.message : 'Could not load this enquiry.', { tone: 'warn' }));
+  };
+
+  if (status === 'loading') return <EmptyState level={4} icon={Loader2} title="Loading your enquiries…" />;
+  if (status === 'error') {
+    return <EmptyState level={4} icon={AlertCircle} title="Couldn’t load your enquiries" actions={<button type="button" className="btn btn-ghost btn-sm" onClick={load}>Try again</button>} />;
+  }
+  if (!items.length) {
+    return <p className="muted small">You haven’t sent any supplier enquiries yet — look for “Send enquiry” on a supplier’s partner listing.</p>;
+  }
+
+  return (
+    <>
+      <ul className="plain-list">
+        {items.map((r) => {
+          const latest = r.statusHistory?.[r.statusHistory.length - 1];
+          return (
+            <li key={r._id} className="d-flex flex-wrap justify-content-between align-items-start gap-2 py-2" style={{ borderBottom: '1px solid var(--line)' }}>
+              <div>
+                <strong>{r.supplierSnapshot.canonicalName}</strong>
+                <div className="small muted">
+                  {r.enquiryNumber} · {formatDate(r.startDate)}–{formatDate(r.endDate)} · {r.travelerCount} traveler{r.travelerCount === 1 ? '' : 's'}
+                </div>
+                <div className="small">{SUPPLIER_ENQUIRY_STATUS_LABELS[r.status] || r.status}{latest?.message ? ` — ${latest.message}` : ''}</div>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => openDetail(r)}>View</button>
+            </li>
+          );
+        })}
+      </ul>
+      <Modal open={!!selected} onClose={() => setSelected(null)} title={selected ? `Enquiry ${selected.enquiryNumber}` : ''} variant="side">
+        {selected && <SupplierEnquiryDetail enquiry={selected} onCancelled={(updated) => { setSelected(updated); load(); }} />}
+      </Modal>
+    </>
+  );
+}
+
+function SupplierEnquiryDetail({ enquiry, onCancelled }) {
+  const { notify } = useApp();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const cancellable = SUPPLIER_ENQUIRY_CANCELLABLE_STATUSES.includes(enquiry.status);
+
+  const cancel = async () => {
+    setCancelling(true);
+    try {
+      const updated = await supplierEnquiriesApi.cancelMySupplierEnquiry(enquiry._id, '');
+      notify('Enquiry cancelled.');
+      setConfirmOpen(false);
+      onCancelled(updated);
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Could not cancel this enquiry.', { tone: 'warn' });
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  return (
+    <div>
+      <p className="eyebrow">{PARTNER_BUSINESS_TYPE_LABEL[enquiry.supplierSnapshot.businessType] || enquiry.supplierSnapshot.businessType}</p>
+      <h3>{enquiry.supplierSnapshot.canonicalName}</h3>
+      <dl className="detail-list">
+        <div><dt>Status</dt><dd>{SUPPLIER_ENQUIRY_STATUS_LABELS[enquiry.status] || enquiry.status}</dd></div>
+        <div><dt>Dates</dt><dd>{formatDate(enquiry.startDate)} – {formatDate(enquiry.endDate)}{enquiry.flexibleDates ? ' (flexible)' : ''}</dd></div>
+        <div><dt>Travelers</dt><dd>{enquiry.travelerCount}</dd></div>
+        <div><dt>Submitted</dt><dd>{formatDate(enquiry.createdAt)}</dd></div>
+        <div><dt>What you asked for</dt><dd>{enquiry.serviceRequirements}</dd></div>
+      </dl>
+      <p className="small muted">This is not a confirmed booking — Explore Pakistan does not take bookings or payments on this supplier’s behalf.</p>
+      <h4>Status history</h4>
+      <ul className="plain-list">
+        {enquiry.statusHistory.map((h, i) => (
+          <li key={i} className="py-1">
+            <strong>{SUPPLIER_ENQUIRY_STATUS_LABELS[h.toStatus] || h.toStatus}</strong>
+            <div className="small muted">{formatDate(h.createdAt)}{h.message ? ` — ${h.message}` : ''}</div>
+          </li>
+        ))}
+      </ul>
+      {cancellable ? (
+        <>
+          <button type="button" className="btn btn-ghost text-danger-soft" onClick={() => setConfirmOpen(true)}><X size={16} aria-hidden="true" /> Cancel enquiry</button>
+          <ConfirmDialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Cancel this enquiry?" confirmLabel={cancelling ? 'Cancelling…' : 'Cancel enquiry'} danger onConfirm={cancel}>
+            This withdraws your enquiry. You can send a new one at any time.
+          </ConfirmDialog>
+        </>
+      ) : (
+        <p className="small muted">This enquiry is no longer eligible for self-service cancellation.</p>
       )}
     </div>
   );

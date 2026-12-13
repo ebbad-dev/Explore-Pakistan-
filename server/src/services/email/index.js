@@ -36,4 +36,10 @@ export const emailService = {
     send({ to, ...templates.bookingConfirmationEmail({ name, packageTitle, bookingId, statusUrl }) }),
   sendBookingStatusEmail: ({ to, name, packageTitle, bookingId, status, statusUrl }) =>
     send({ to, ...templates.bookingStatusEmail({ name, packageTitle, bookingId, status, statusUrl }) }),
+  sendSupplierEnquiryReceivedEmail: ({ to, name, supplierName, enquiryId, statusUrl }) =>
+    send({ to, ...templates.supplierEnquiryReceivedEmail({ name, supplierName, enquiryId, statusUrl }) }),
+  sendSupplierEnquiryStatusEmail: ({ to, name, supplierName, enquiryId, status, statusUrl }) =>
+    send({ to, ...templates.supplierEnquiryStatusEmail({ name, supplierName, enquiryId, status, statusUrl }) }),
+  sendSupplierNotificationEmail: ({ to, supplierName, enquiryId, startDate, endDate, travelerCount, serviceRequirements, customerContact }) =>
+    send({ to, ...templates.supplierNotificationEmail({ supplierName, enquiryId, startDate, endDate, travelerCount, serviceRequirements, customerContact }) }),
 };

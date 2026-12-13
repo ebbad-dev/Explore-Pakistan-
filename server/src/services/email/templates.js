@@ -62,6 +62,56 @@ export function bookingStatusEmail({ name, packageTitle, bookingId, status, stat
   };
 }
 
+export function supplierEnquiryReceivedEmail({ name, supplierName, enquiryId, statusUrl }) {
+  return {
+    subject: `We received your enquiry — ${supplierName}`,
+    html: wrap('Enquiry received', `
+      <p>Hi ${escapeHtml(name)},</p>
+      <p>We've received your enquiry for <strong>${escapeHtml(supplierName)}</strong> (reference ${escapeHtml(enquiryId)}).</p>
+      <p>This is <strong>not</strong> a confirmed booking. Explore Pakistan doesn't take bookings or payments on a supplier's behalf — we'll pass your enquiry along and keep you updated here.</p>
+      <p><a href="${statusUrl}">View enquiry status</a></p>
+    `),
+    text: `Hi ${name}, we received your enquiry for ${supplierName} (ref ${enquiryId}). This is not a confirmed booking. Status: ${statusUrl}`,
+  };
+}
+
+export function supplierEnquiryStatusEmail({ name, supplierName, enquiryId, status, statusUrl }) {
+  return {
+    subject: `Update on your enquiry — ${supplierName}`,
+    html: wrap('Enquiry status updated', `
+      <p>Hi ${escapeHtml(name)},</p>
+      <p>Your enquiry for <strong>${escapeHtml(supplierName)}</strong> (reference ${escapeHtml(enquiryId)}) is now: <strong>${escapeHtml(status)}</strong>.</p>
+      <p><a href="${statusUrl}">View details</a></p>
+    `),
+    text: `Hi ${name}, enquiry ${enquiryId} for ${supplierName} is now: ${status}. Details: ${statusUrl}`,
+  };
+}
+
+// Sent only when an admin explicitly triggers it (see
+// supplierEnquiry.controller.js's notifySupplierForEnquiry) — to the
+// supplier's own sourced contact email, never auto-fired on enquiry
+// creation. Deliberately plain and factual: it forwards what the
+// traveller asked for and gives their own contact details back, and
+// states clearly that Explore Pakistan is not booking or committing
+// anything on either party's behalf.
+export function supplierNotificationEmail({ supplierName, enquiryId, startDate, endDate, travelerCount, serviceRequirements, customerContact }) {
+  return {
+    subject: `A traveller enquiry via Explore Pakistan — ${supplierName}`,
+    html: wrap('Traveller enquiry', `
+      <p>Hello,</p>
+      <p>A traveller used Explore Pakistan's directory to express interest in <strong>${escapeHtml(supplierName)}</strong> (reference ${escapeHtml(enquiryId)}).</p>
+      <ul>
+        <li>Dates: ${escapeHtml(startDate)} – ${escapeHtml(endDate)}</li>
+        <li>Travellers: ${escapeHtml(String(travelerCount))}</li>
+        <li>What they're looking for: ${escapeHtml(serviceRequirements)}</li>
+        <li>Their contact: ${escapeHtml(customerContact)}</li>
+      </ul>
+      <p>This is not a booking or a commitment of any kind — Explore Pakistan does not take bookings or payments on your behalf. If you're interested, please contact the traveller directly using the details above.</p>
+    `),
+    text: `Traveller enquiry via Explore Pakistan (ref ${enquiryId}) for ${supplierName}. Dates: ${startDate}-${endDate}. Travellers: ${travelerCount}. Needs: ${serviceRequirements}. Contact them at: ${customerContact}. This is not a booking or commitment.`,
+  };
+}
+
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }

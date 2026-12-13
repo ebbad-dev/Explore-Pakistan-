@@ -19,6 +19,8 @@ import { ReviewDetailPage } from './pages/ReviewDetailPage.jsx';
 import { SuppliersPage } from './pages/SuppliersPage.jsx';
 import { SupplierFormPage } from './pages/SupplierFormPage.jsx';
 import { SupplierDetailPage } from './pages/SupplierDetailPage.jsx';
+import { SupplierEnquiriesPage } from './pages/SupplierEnquiriesPage.jsx';
+import { SupplierEnquiryDetailPage } from './pages/SupplierEnquiryDetailPage.jsx';
 import './admin.css';
 
 // Frontend route protection is UX only — every admin API call this area
@@ -80,6 +82,8 @@ export function AdminApp({ profile }) {
             <Route path="/admin/suppliers" element={<SuppliersPage />} />
             <Route path="/admin/suppliers/new" element={<SupplierFormPage />} />
             <Route path="/admin/suppliers/:id" element={<SupplierDetailPage />} />
+            <Route path="/admin/supplier-enquiries" element={<SupplierEnquiriesPage />} />
+            <Route path="/admin/supplier-enquiries/:id" element={<SupplierEnquiryDetailPage />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </AdminLayout>

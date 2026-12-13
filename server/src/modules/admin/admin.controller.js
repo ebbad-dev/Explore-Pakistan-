@@ -3,6 +3,7 @@ import { Destination } from '../destinations/destination.model.js';
 import { Package } from '../packages/package.model.js';
 import { Story } from '../stories/story.model.js';
 import { BookingRequest, BOOKING_STATUS_IDS } from '../booking-requests/bookingRequest.model.js';
+import { SupplierEnquiry, SUPPLIER_ENQUIRY_STATUS_IDS } from '../supplier-enquiries/supplierEnquiry.model.js';
 import { Review, REVIEW_STATUS_IDS } from '../reviews/review.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { ok } from '../../utils/apiResponse.js';
@@ -22,6 +23,7 @@ export const getDashboard = asyncHandler(async (req, res) => {
     totalPackages, publishedPackages,
     totalStories, publishedStories,
     bookingStatusCounts, recentBookingRequests,
+    supplierEnquiryStatusCounts, recentSupplierEnquiries,
     reviewStatusCounts,
     recentActivity,
   ] = await Promise.all([
@@ -36,6 +38,8 @@ export const getDashboard = asyncHandler(async (req, res) => {
     Story.countDocuments({ isPublished: true }),
     BookingRequest.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     BookingRequest.find({}).sort({ createdAt: -1 }).limit(5).select('requestNumber packageSnapshot.title status createdAt').lean(),
+    SupplierEnquiry.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    SupplierEnquiry.find({}).sort({ createdAt: -1 }).limit(5).select('enquiryNumber supplierSnapshot.canonicalName status createdAt').lean(),
     // One aggregation across the whole Review collection rather than three
     // separate countDocuments calls (plus a fourth for the total) — same
     // single-pass-per-status-group pattern as bookingStatusCounts above.
@@ -56,6 +60,13 @@ export const getDashboard = asyncHandler(async (req, res) => {
   // (server/src/modules/reviews/review.model.js), so totalReviews here is
   // always exactly the sum of the three — never a fourth, independently
   // queried number that could drift out of sync with them.
+  const supplierEnquiryCountsByStatus = Object.fromEntries(SUPPLIER_ENQUIRY_STATUS_IDS.map((s) => [s, 0]));
+  let totalSupplierEnquiries = 0;
+  for (const { _id: statusId, count } of supplierEnquiryStatusCounts) {
+    supplierEnquiryCountsByStatus[statusId] = count;
+    totalSupplierEnquiries += count;
+  }
+
   const reviewCountsByStatus = Object.fromEntries(REVIEW_STATUS_IDS.map((s) => [s, 0]));
   let totalReviews = 0;
   for (const { _id: statusId, count } of reviewStatusCounts) {
@@ -79,6 +90,17 @@ export const getDashboard = asyncHandler(async (req, res) => {
       cancelled: bookingCountsByStatus.cancelled,
       recent: recentBookingRequests.map((r) => ({
         id: r._id, requestNumber: r.requestNumber, packageTitle: r.packageSnapshot.title, status: r.status, createdAt: r.createdAt,
+      })),
+    },
+    supplierEnquiries: {
+      total: totalSupplierEnquiries,
+      pending: supplierEnquiryCountsByStatus.pending,
+      acknowledged: supplierEnquiryCountsByStatus.acknowledged,
+      supplierContacted: supplierEnquiryCountsByStatus.supplier_contacted,
+      closed: supplierEnquiryCountsByStatus.closed,
+      cancelled: supplierEnquiryCountsByStatus.cancelled,
+      recent: recentSupplierEnquiries.map((r) => ({
+        id: r._id, enquiryNumber: r.enquiryNumber, supplierName: r.supplierSnapshot.canonicalName, status: r.status, createdAt: r.createdAt,
       })),
     },
     reviews: {

@@ -22,7 +22,7 @@ export function DashboardPage() {
     return <AdminState icon={AlertCircle} title="Couldn't load the dashboard">Check your connection and try again.</AdminState>;
   }
 
-  const { users, destinations, packages, stories, bookingRequests, reviews, recentActivity } = data;
+  const { users, destinations, packages, stories, bookingRequests, supplierEnquiries, reviews, recentActivity } = data;
 
   return (
     <div className="admin-page">
@@ -33,6 +33,15 @@ export function DashboardPage() {
         <StatCard icon={Package} label="Tour packages" value={packages.total} meta={`${packages.published} published · ${packages.unpublished} unpublished`} to="/admin/packages" />
         <StatCard icon={BookOpen} label="Stories" value={stories.total} meta={`${stories.published} published · ${stories.unpublished} unpublished`} />
         <StatCard icon={Send} label="Booking inquiries" value={bookingRequests.total} meta={`${bookingRequests.pending} pending · ${bookingRequests.confirmed} confirmed`} to="/admin/booking-requests" />
+        {supplierEnquiries ? (
+          <StatCard
+            icon={Send}
+            label="Supplier enquiries"
+            value={supplierEnquiries.total}
+            meta={`${supplierEnquiries.pending} pending · ${supplierEnquiries.supplierContacted} supplier contacted`}
+            to="/admin/supplier-enquiries"
+          />
+        ) : null}
         {/* Missing/failed review statistics never break the rest of the
             dashboard — this card simply doesn't render rather than reading
             undefined fields or showing a fabricated zero. */}
@@ -65,6 +74,27 @@ export function DashboardPage() {
           </ul>
         )}
       </section>
+
+      {supplierEnquiries ? (
+        <section className="admin-card" style={{ marginBottom: '1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <h2>Recent supplier enquiries</h2>
+            <Link to="/admin/supplier-enquiries" className="btn-link-plain">View all</Link>
+          </div>
+          {supplierEnquiries.recent.length === 0 ? (
+            <p className="admin-muted">No supplier enquiries have been submitted yet.</p>
+          ) : (
+            <ul className="admin-activity-list">
+              {supplierEnquiries.recent.map((r) => (
+                <li key={r.id}>
+                  <span className="admin-activity-summary">{r.enquiryNumber} — {r.supplierName}</span>
+                  <span className="admin-activity-meta">{r.status} · {new Date(r.createdAt).toLocaleString()}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       <section className="admin-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>

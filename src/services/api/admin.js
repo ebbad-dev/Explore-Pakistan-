@@ -160,6 +160,31 @@ export function addBookingRequestNote(id, note, { signal } = {}) {
   return mutateWithCsrf(`/admin/booking-requests/${id}/notes`, { body: { note }, signal });
 }
 
+// --- Supplier enquiries (Phase 12) ---
+
+export function listAdminSupplierEnquiries(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/supplier-enquiries${qs(params)}`, { signal });
+}
+
+export function getAdminSupplierEnquiry(id, { signal } = {}) {
+  return apiFetch(`/admin/supplier-enquiries/${id}`, { signal });
+}
+
+export function updateSupplierEnquiryStatus(id, body, { signal } = {}) {
+  return mutateWithCsrf(`/admin/supplier-enquiries/${id}/status`, { method: 'PATCH', body, signal });
+}
+
+export function addSupplierEnquiryNote(id, note, { signal } = {}) {
+  return mutateWithCsrf(`/admin/supplier-enquiries/${id}/notes`, { body: { note }, signal });
+}
+
+// Deliberate, explicit, admin-only action — see
+// server/src/modules/supplier-enquiries/supplierEnquiry.controller.js's
+// notifySupplierForEnquiry for why this is never triggered automatically.
+export function notifySupplierForEnquiry(id, { signal } = {}) {
+  return mutateWithCsrf(`/admin/supplier-enquiries/${id}/notify-supplier`, { body: {}, signal });
+}
+
 // --- Reviews (Phase 9D backend, Phase 9F frontend) ---
 
 export function listAdminReviews(params = {}, { signal } = {}) {

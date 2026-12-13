@@ -12,6 +12,9 @@ export const NOTIFICATION_TYPE_IDS = [
   'booking.received', 'booking.under_review', 'booking.operator_contacted',
   'booking.awaiting_customer', 'booking.confirmed', 'booking.declined', 'booking.cancelled',
   'review.published', 'review.rejected',
+  // Phase 12 — supplier enquiries. Deliberately no 'confirmed' type here,
+  // matching supplierEnquiry.model.js having no 'confirmed' status at all.
+  'enquiry.received', 'enquiry.acknowledged', 'enquiry.supplier_contacted', 'enquiry.closed', 'enquiry.cancelled',
 ];
 
 const notificationSchema = new Schema(

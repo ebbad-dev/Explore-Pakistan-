@@ -46,6 +46,14 @@ import {
   listAdminSuppliersQuerySchema, supplierIdParamSchema, supplierEvidenceParamSchema,
   createSupplierSchema, updateSupplierSchema, publishSupplierSchema, attachEvidenceSchema,
 } from '../suppliers/supplier.validation.js';
+import {
+  listAdminSupplierEnquiries, getAdminSupplierEnquiry, updateSupplierEnquiryStatus,
+  addSupplierEnquiryNote, notifySupplierForEnquiry,
+} from '../supplier-enquiries/supplierEnquiry.controller.js';
+import {
+  listAdminSupplierEnquiriesQuerySchema, supplierEnquiryIdParamSchema,
+  updateSupplierEnquiryStatusSchema, addSupplierEnquiryNoteSchema,
+} from '../supplier-enquiries/supplierEnquiry.validation.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -141,4 +149,30 @@ adminRouter.delete(
   doubleCsrfProtection,
   validate(supplierEvidenceParamSchema, 'params'),
   detachSupplierEvidence,
+);
+
+adminRouter.get('/supplier-enquiries', validate(listAdminSupplierEnquiriesQuerySchema, 'query'), listAdminSupplierEnquiries);
+adminRouter.get('/supplier-enquiries/:id', validate(supplierEnquiryIdParamSchema, 'params'), getAdminSupplierEnquiry);
+adminRouter.patch(
+  '/supplier-enquiries/:id/status',
+  doubleCsrfProtection,
+  validate(supplierEnquiryIdParamSchema, 'params'),
+  validate(updateSupplierEnquiryStatusSchema, 'body'),
+  updateSupplierEnquiryStatus,
+);
+adminRouter.post(
+  '/supplier-enquiries/:id/notes',
+  doubleCsrfProtection,
+  validate(supplierEnquiryIdParamSchema, 'params'),
+  validate(addSupplierEnquiryNoteSchema, 'body'),
+  addSupplierEnquiryNote,
+);
+// Deliberate, explicit, one-at-a-time action — see
+// supplierEnquiry.controller.js's notifySupplierForEnquiry comment for why
+// this is never triggered automatically.
+adminRouter.post(
+  '/supplier-enquiries/:id/notify-supplier',
+  doubleCsrfProtection,
+  validate(supplierEnquiryIdParamSchema, 'params'),
+  notifySupplierForEnquiry,
 );

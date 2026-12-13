@@ -75,10 +75,10 @@ describe('PACKING_RULES', () => {
 });
 
 describe('FAQ_ITEMS', () => {
-  it('has 9 FAQ entries with unique ids', () => {
-    expect(FAQ_ITEMS).toHaveLength(9);
+  it('has 11 FAQ entries with unique ids', () => {
+    expect(FAQ_ITEMS).toHaveLength(11);
     const ids = FAQ_ITEMS.map((f) => f.id);
-    expect(new Set(ids).size).toBe(9);
+    expect(new Set(ids).size).toBe(11);
   });
 });
 

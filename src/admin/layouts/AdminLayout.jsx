@@ -11,6 +11,7 @@ const NAV = [
   { to: '/admin/stories', label: 'Stories', icon: BookOpen },
   { to: '/admin/suppliers', label: 'Suppliers', icon: Briefcase },
   { to: '/admin/booking-requests', label: 'Booking inquiries', icon: Send },
+  { to: '/admin/supplier-enquiries', label: 'Supplier enquiries', icon: Send },
   { to: '/admin/reviews', label: 'Reviews', icon: Star },
   { to: '/admin/users', label: 'Users', icon: Users },
   { to: '/admin/audit-logs', label: 'Audit logs', icon: History },
