@@ -70,11 +70,12 @@ reviewSchema.index({ status: 1, createdAt: -1 });
 // must be present at all once status is 'rejected'. A 'pending' or
 // 'published' review is never required to carry one, so ordinary creates/
 // updates that don't touch moderation are never obstructed by this check.
-reviewSchema.pre('validate', function enforceModerationForRejected(next) {
+// Mongoose 9: pre hooks no longer take a next() callback — throwing
+// synchronously is how a hook now rejects validation.
+reviewSchema.pre('validate', function enforceModerationForRejected() {
   if (this.status === 'rejected' && !this.moderation) {
-    return next(new Error('A rejected review must include moderation metadata (moderatedByAdminId and moderatedAt).'));
+    throw new Error('A rejected review must include moderation metadata (moderatedByAdminId and moderatedAt).');
   }
-  next();
 });
 
 export const Review = mongoose.model('Review', reviewSchema);

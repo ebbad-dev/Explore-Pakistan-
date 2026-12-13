@@ -38,6 +38,14 @@ import {
 import {
   listAdminReviewsQuerySchema, reviewIdParamSchema, updateReviewModerationStatusSchema,
 } from '../reviews/review.validation.js';
+import {
+  listAdminSuppliers, getAdminSupplier, createSupplier, updateSupplier, publishSupplier,
+  attachSupplierEvidence, detachSupplierEvidence,
+} from '../suppliers/supplier.controller.js';
+import {
+  listAdminSuppliersQuerySchema, supplierIdParamSchema, supplierEvidenceParamSchema,
+  createSupplierSchema, updateSupplierSchema, publishSupplierSchema, attachEvidenceSchema,
+} from '../suppliers/supplier.validation.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -103,3 +111,31 @@ adminRouter.patch(
 adminRouter.delete('/reviews/:id', doubleCsrfProtection, validate(reviewIdParamSchema, 'params'), deleteAdminReview);
 
 adminRouter.get('/audit-logs', validate(listAuditLogsQuerySchema, 'query'), listAuditLogs);
+
+// Phase 11A marketplace data foundation — admin-only, not yet exposed on
+// any public endpoint (brief §11B: "Do not expose the new supplier
+// dataset publicly during this milestone").
+adminRouter.get('/suppliers', validate(listAdminSuppliersQuerySchema, 'query'), listAdminSuppliers);
+adminRouter.get('/suppliers/:id', validate(supplierIdParamSchema, 'params'), getAdminSupplier);
+adminRouter.post('/suppliers', doubleCsrfProtection, validate(createSupplierSchema, 'body'), createSupplier);
+adminRouter.patch('/suppliers/:id', doubleCsrfProtection, validate(supplierIdParamSchema, 'params'), validate(updateSupplierSchema, 'body'), updateSupplier);
+adminRouter.patch(
+  '/suppliers/:id/publish',
+  doubleCsrfProtection,
+  validate(supplierIdParamSchema, 'params'),
+  validate(publishSupplierSchema, 'body'),
+  publishSupplier,
+);
+adminRouter.post(
+  '/suppliers/:id/evidence',
+  doubleCsrfProtection,
+  validate(supplierIdParamSchema, 'params'),
+  validate(attachEvidenceSchema, 'body'),
+  attachSupplierEvidence,
+);
+adminRouter.delete(
+  '/suppliers/:id/evidence/:evidenceId',
+  doubleCsrfProtection,
+  validate(supplierEvidenceParamSchema, 'params'),
+  detachSupplierEvidence,
+);

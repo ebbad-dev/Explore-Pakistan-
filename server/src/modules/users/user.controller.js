@@ -31,7 +31,7 @@ export const updateMe = asyncHandler(async (req, res) => {
     }
   }
 
-  const updated = await User.findByIdAndUpdate(req.user._id, { $set: update }, { new: true, runValidators: true });
+  const updated = await User.findByIdAndUpdate(req.user._id, { $set: update }, { returnDocument: 'after', runValidators: true });
   ok(res, updated.toJSON(), 'Profile updated.');
 });
 

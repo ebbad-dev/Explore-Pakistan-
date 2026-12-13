@@ -116,7 +116,7 @@ async function upsertAll(Model, docs, slugKey = 'slug') {
     await Model.findOneAndUpdate(
       { [slugKey]: doc[slugKey] },
       { $set: doc },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true },
     );
     report.slugs.push(doc[slugKey]);
     if (!existing) report.inserted += 1;

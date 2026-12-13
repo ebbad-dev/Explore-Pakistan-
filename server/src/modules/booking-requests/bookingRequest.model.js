@@ -144,11 +144,12 @@ bookingRequestSchema.index({ status: 1, createdAt: -1 });
 bookingRequestSchema.index({ packageId: 1 });
 bookingRequestSchema.index({ customerEmail: 'text', customerName: 'text', requestNumber: 'text' });
 
-bookingRequestSchema.pre('validate', function enforceDateOrder(next) {
+// Mongoose 9: pre hooks no longer take a next() callback — throwing
+// synchronously is how a hook now rejects validation.
+bookingRequestSchema.pre('validate', function enforceDateOrder() {
   if (this.startDate && this.endDate && this.startDate > this.endDate) {
-    return next(new Error('startDate cannot be after endDate'));
+    throw new Error('startDate cannot be after endDate');
   }
-  next();
 });
 
 export const BookingRequest = mongoose.model('BookingRequest', bookingRequestSchema);

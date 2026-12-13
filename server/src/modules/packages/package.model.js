@@ -52,11 +52,12 @@ packageSchema.index({ destinationSlugs: 1 });
 packageSchema.index({ isPublished: 1 });
 packageSchema.index({ priceAmount: 1 });
 
-packageSchema.pre('validate', function enforceDurationOrder(next) {
+// Mongoose 9: pre hooks no longer take a next() callback — throwing
+// synchronously is how a hook now rejects validation.
+packageSchema.pre('validate', function enforceDurationOrder() {
   if (this.duration && this.duration.minDays > this.duration.maxDays) {
-    return next(new Error('duration.minDays cannot exceed maxDays'));
+    throw new Error('duration.minDays cannot exceed maxDays');
   }
-  next();
 });
 
 export const Package = mongoose.model('Package', packageSchema);

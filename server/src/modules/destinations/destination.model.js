@@ -69,11 +69,12 @@ destinationSchema.index({ categories: 1 });
 destinationSchema.index({ featured: 1, isPublished: 1 });
 destinationSchema.index({ name: 'text', tagline: 'text', description: 'text' });
 
-destinationSchema.pre('validate', function enforceDurationOrder(next) {
+// Mongoose 9: pre hooks no longer take a next() callback — throwing
+// synchronously is how a hook now rejects validation.
+destinationSchema.pre('validate', function enforceDurationOrder() {
   if (this.estimatedDuration && this.estimatedDuration.minDays > this.estimatedDuration.maxDays) {
-    return next(new Error('estimatedDuration.minDays cannot exceed maxDays'));
+    throw new Error('estimatedDuration.minDays cannot exceed maxDays');
   }
-  next();
 });
 
 export const Destination = mongoose.model('Destination', destinationSchema);
