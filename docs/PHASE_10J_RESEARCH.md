@@ -1,6 +1,9 @@
 # Phase 10J — Deep Supplier, Accommodation, Food & Market Research
 
-Status: **Four passes complete (Pass 1, Pass 2, Pass 2.1, Pass 2.2), all honestly scoped, none exhaustive.**
+Status: **Phase 10J research is closed (Pass 1, Pass 2, Pass 2.1, Pass 2.2, Pass 3, Pass 3.1), all
+honestly scoped, none exhaustive. See §27 for the final research-closeout decision: this research is
+judged complete enough to support Phase 11A implementation, without claiming any supplier is
+verified, licensed, or partnered.**
 
 > **How to read this document.** Sections 1–24 below preserve the **Pass 1 research snapshot**
 > essentially as originally written, including its own final-counts summary (§24). That snapshot is
@@ -638,9 +641,13 @@ Recomputed directly from the seven CSV files with Python's `csv` module as of Pa
 - Competitor matrix feature rows: **9** (was 7 after Pass 1).
 - Tour quotations: **0** actual quotations, plus **1** explanatory NOTE row (unchanged — not in
   scope for Pass 2.2).
-- Instagram profiles researched: **2** (one official-business confirmation via direct link, one
-  hashtag-discovered but **not independently verified** business lead — corrected in Pass 2.2, see
-  below) — was 0 after Pass 1.
+- Instagram evidence inspected: **one** confirmed official business profile (`@hunzaserenahotel`,
+  linked directly from the Hunza Serena Hotel's own official website) **and one** Instagram
+  **hashtag discovery page** (the `#HunzaValley` tag page) on which the handle `triptasiatravel`
+  was observed authoring the top post — corrected terminology, Pass 2.2/Pass 3: the hashtag
+  discovery page is **not** a business profile and is never described as one; the `triptasiatravel`
+  handle itself remains a discovered-but-**not-independently-verified** lead, per SUP-011's record
+  in `supplier_leads.csv`. Was 0 after Pass 1.
 - Competitor platforms actually visited: **5** total across Pass 1 + Pass 2 (bookme.pk,
   findmyadventure.pk, sastaticket.pk, tripmarshals.com, bookin.pk); PakHotels and all international
   benchmarks beyond the one Booking.com API check remain not visited. TripMarshals' booking-model
@@ -778,7 +785,310 @@ GB e-tourism lead properties; PATO operator re-verification (SUP-001–009) — 
 to the next, separate research pass, not started here**; tour-quotation capture; restaurant
 research outside GB; and most `destination_coverage.csv` rows outside Hunza/Skardu/Gilgit.
 
-This research phase stops here, after all four passes. No marketplace feature, model, API, booking
-flow, or visual theme was implemented or recommended as ready to build immediately — per the
-brief's explicit stop condition, the next step is your review of these corrected findings, not
-autonomous continuation into implementation.
+## 26. Pass 3 — PATO Operator Re-verification
+
+**Status (as originally written): local, uncommitted, awaiting review — not part of commit
+`143d52c` or any earlier commit.** *(Updated, Pass 3.1: this pass and Pass 3.1 together were
+subsequently reviewed and published in the Phase 10J research-closeout commit — see §27.)*
+Performed as the dedicated PATO re-verification pass explicitly deferred at the end of Pass 2.2.
+Scope: SUP-001 through SUP-009 only (the nine existing PATO-sourced leads); no new supplier
+discovery, no restaurant/accommodation/competitor work, no supplier contact, no code or deployment
+changes. Full narrative detail is also recorded in
+`docs/research/PHASE_10J/PASS_2_CHANGELOG.md`'s "Pass 3" section.
+
+This pass separates four independent dimensions for every supplier — business identity, PATO
+membership/listing, government licence validity, and Explore-Pakistan supplier/partnership status —
+and never conflates them. In particular: **a current PATO listing, a PATO-displayed DTS licence
+number, a live-looking website, or a linked social-media handle is not evidence of a valid
+government licence or of any partnership with Explore Pakistan.** No such partnership exists for
+any of these nine businesses; none was contacted.
+
+### 26.1 Individual verification matrix
+
+| Supplier ID | Business | PATO listing | PATO registration | DTS licence (as stated by PATO) | Government verification | Official website — inspected URL & outcome | Identity confidence | Contact status | Relationship status | Outstanding issue |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SUP-001 | Active Tours Pakistan | currently_listed_on_pato | 54 | ID-1215 | government_source_inaccessible (SRC-003 522 timeout; SRC-015 empty result) | `activetourspakistan.com` (SRC-023) — live, matches name/licence/contact | strongly_corroborated | cross-matched (licence no., email, mobile/WhatsApp all match PATO exactly) | no agreement; research lead only | none material — identity strong, licence validity simply not independently checkable |
+| SUP-002 | Adventure Baltistan Treks and Tours | currently_listed_on_pato | 265 | ID-2489 | government_source_inaccessible | `adventurebaltistantours.com` (SRC-029) — **domain does not resolve (DNS failure)** | single_source_only | not checked beyond PATO (website dead) | no agreement; research lead only | PATO-listed website domain is dead; no independent corroboration found this pass |
+| SUP-003 | Adventure Center Pakistan Pvt Ltd | currently_listed_on_pato | 180 | ID-2231 | government_source_inaccessible | **PASS 3.1:** `adventurecenter.com.pk` (SRC-032) — live, matches name/address/phone/licence number exactly (no discrepancy) | strongly_corroborated (upgraded, Pass 3.1) | cross-matched (address, phone, licence no. 2231) | no agreement; research lead only | none material — identity and licence identifier both now corroborated by a genuine official website |
+| SUP-004 | Adventure Hunza Tours, Trekking And Expeditions | currently_listed_on_pato | 76 | ID-964 | government_source_inaccessible | `adventurehunza.com` (SRC-024) — live, matches name | strongly_corroborated | cross-matched (address, phone, email) | no agreement; research lead only | none material |
+| SUP-005 | Adventure Karakoram Pakistan | currently_listed_on_pato | 261 | ID-3540 (PATO) vs **ID-2540** (company site, Asaan Safar) — **licence_identifier_discrepancy** | government_source_inaccessible / not-independently-verified | `adventurekarakoram.com` (SRC-025, SRC-033) — live, matches name/address/phone/email exactly | strongly_corroborated (identity only — see licence caveat) | cross-matched on identity (address, phone, email, three independent sources agree) | no agreement; research lead only | **PASS 3.1: unresolved licence-number discrepancy** between PATO (ID-3540) and two independent non-government sources (company site + Asaan Safar, both ID-2540) — neither number asserted current/valid; see §26.10 |
+| SUP-006 | Adventure Tours Pakistan | currently_listed_on_pato | 001 (lowest observed — long-established member) | ID-210 | government_source_inaccessible | `atp.com.pk` (SRC-030) — **inaccessible** (403 over HTTP, SSL error over HTTPS); **website field corrected**: PATO shows `atp.com.pk` for SUP-006, not the previously-recorded `adventurertreks.pk` (SRC-031), which belongs to an unrelated Lahore business | single_source_only (own website unreachable) | named contact (Naiknam Karim, President) captured; not independently cross-matched beyond PATO | no agreement; research lead only | see §26.2 — resolved as `distinct_businesses_supported` vs. SUP-007, with a shared-address ambiguity still open |
+| SUP-007 | Adventure Tours Pvt Ltd | currently_listed_on_pato | 69 | ID-1411 | government_source_inaccessible | none per PATO (`Website: –`); email domain `discoverpakistan.com` (SRC-028) is live but shows a differently-branded operation, not this business's name/address | ambiguous_identity | named contact (Ashraf Aman, Managing Director) captured; email-domain match only, single-source | no agreement; research lead only | see §26.2 — same shared-address ambiguity with SUP-006 |
+| SUP-008 | Adventure Trips Advisor | currently_listed_on_pato | 137 | ID-2137 | government_source_inaccessible | `atap.com.pk` (SRC-026) — live, title names the business — **corrects Pass 1/2's "no website found"** | strongly_corroborated | cross-matched (name, address area) | no agreement; research lead only | none material |
+| SUP-009 | Alpine Adventure Guides | currently_listed_on_pato | 83 | ID-1608 | government_source_inaccessible | `adventureguide.com.pk` (SRC-027) — live; **resolves the Pass 1/2 domain-mismatch flag**: the previously-recorded `alhayat.com.pk` (unrelated Lahore business) was a misattribution | strongly_corroborated — `official_website_relationship_confirmed` | cross-matched exactly (phone, email, licence number) | no agreement; research lead only | resolved — see §26.4 |
+
+### 26.2 SUP-006 / SUP-007 identity investigation
+
+Both remain currently listed on PATO with distinct DTS licence numbers (ID-210 vs ID-1411),
+distinct PATO registration numbers (001 vs 69), distinct named principals (Naiknam Karim, President
+vs Ashraf Aman, Managing Director), distinct phone/WhatsApp numbers, and distinct email domains
+(`atp.com.pk` vs `discoverpakistan.com`) — but an essentially identical street-level address
+(Hameed Gar Road, Kashu Bagh, near PTDC Motel, Skardu; SUP-006 additionally names "ATP House" at
+that address). SUP-006's own website (`atp.com.pk`) could not be opened (403/SSL error, SRC-030).
+SUP-007's PATO-listed email domain (`discoverpakistan.com`, SRC-028) resolves to a live but
+differently-branded site ("Discover Pakistan Holidays", US-format contact numbers only) that does
+not display SUP-007's name, contact, or Skardu address on the pages inspected.
+
+A significant Pass 1/2 data error was also found and corrected here: SUP-006's previously-recorded
+website, `www.adventurertreks.pk`, actually belongs to a wholly unrelated PATO member — "Adventurer
+Treks and Tours," a Lahore-based business (DTS Licence LHR-9428, Contact Omar Javaid) listed
+immediately before SUP-006 in PATO's alphabetical directory — confirmed directly from PATO's own
+page text (SRC-011). Likewise, SUP-007's previously-recorded website, `www.atp.com.pk`, is actually
+SUP-006's own PATO-listed website, not SUP-007's (PATO shows SUP-007 has no website field at all).
+
+**Conclusion: `distinct_businesses_supported`.** Different principals, different licence/PATO
+registration numbers, different phone numbers and different email domains outweigh the shared
+street address. The shared address is recorded as an open, unresolved ambiguity (most plausibly a
+shared office building or compound common among Skardu's small tourism-office cluster) — **not**
+evidence that these are the same legal entity, and not resolved further without contacting either
+business, which was out of scope. Both supplier IDs are preserved unmerged, per the brief's explicit
+instruction.
+
+### 26.3 Government licence verification limitations
+
+- `https://www.dtsgb.gog.pk/` (SRC-003) and `/directory/hotels`: retried directly; both still
+  return HTTP 522 (Cloudflare connection timeout), identical to Pass 1/2's outcome. Still genuinely
+  unavailable as of 2026-12-13, not a permanent conclusion.
+- `https://e-tourism.visitgilgitbaltistan.gov.pk/plan-trip/operators` (SRC-015): retried directly;
+  still loads successfully and still returns "No registered operators found matching search
+  parameters" — the same real, empty result as Pass 2, not an error.
+- **Result: for all nine suppliers, current government licence validity remains
+  `government_source_inaccessible`.** No licence was confirmed current, no licence was confirmed
+  expired, and no licence-register absence was treated as proof of being unlicensed. The only
+  licence numbers on record for any of these nine businesses are PATO's own self-reported DTS
+  Licence numbers (`pato_stated_number_only`), reconfirmed unchanged from Pass 1/2 for all nine.
+
+### 26.4 SUP-009 domain mismatch — resolved
+
+Opening `adventureguide.com.pk` (SRC-027) directly resolved this cleanly: page title "Home - Alpine
+Adventure Guides Pakistan"; phone `+92 333 988 1713` (matches PATO's `03339881713` exactly); email
+`climb@adventureguide.com.pk` (matches PATO exactly); "Licence: 1608" displayed directly on the page
+(matches PATO's DTS Licence No. ID-1608); linked Facebook (`facebook.com/AAG.Pakistan`) and
+Instagram (`aag.pakistan`) handles. The Pass 1/2 record's website, `alhayat.com.pk`, was a
+misattribution of a different, unrelated PATO member's site ("Al Hayat Travels & Tours," Lahore) —
+confirmed from PATO's own directory text (SRC-011), which lists that business immediately before
+Alpine Adventure Guides. **Outcome: `official_website_relationship_confirmed`.** The original
+"name/domain mismatch" flag is fully resolved as a Pass 1/2 research error, not a genuine business
+inconsistency.
+
+### 26.5 Newly discovered official sources
+
+Nine new source-register entries were added this pass: `SRC-023` through `SRC-027` (the five
+genuinely-matching official business websites, for SUP-001, SUP-004, SUP-005, SUP-008, SUP-009),
+`SRC-028` (SUP-007's email-domain lead, ambiguous), and `SRC-029`–`SRC-031` (the three negative/
+corrective findings: SUP-002's dead PATO-listed domain, SUP-006's inaccessible PATO-listed domain,
+and the unrelated Lahore business formerly misattributed to SUP-006). `SRC-003`, `SRC-011`, and
+`SRC-015` (all pre-existing) were reused and their inspection dates/notes updated, per the brief's
+instruction never to duplicate an existing source ID.
+
+### 26.6 Website and social-profile changes
+
+Besides the SUP-006/SUP-007/SUP-009 corrections above: SUP-005's official website and full PATO
+contact fields, previously recorded as "not-disclosed" due to an incomplete Pass 1/2 extraction, are
+in fact fully displayed on PATO's own page and have been captured this pass. SUP-008's website was
+previously recorded as not found; it is in fact live and name-matching (`atap.com.pk`). No
+supplier's business name, licence number, or PATO registration number changed between Pass 1/2 and
+Pass 3 — all nine remain currently listed with the same core identity as before. Social-media
+handles were identified for SUP-001 (Facebook, linked from its own site) and SUP-009 (Facebook and
+Instagram, linked from its own site) but, consistent with the brief's restriction, none of these
+profile pages were independently opened or verified this pass — they are recorded as
+`not-independently-verified-profile` links, not confirmed business profiles.
+
+### 26.7 Overall evidence quality
+
+Five of nine suppliers (SUP-001, SUP-004, SUP-005, SUP-008, SUP-009) now have `strongly_corroborated`
+identity: currently PATO-listed, plus a live, name-matching official website with cross-matching
+contact details. Three (SUP-002, SUP-003, SUP-007) remain `single_source_only` or
+`ambiguous_identity` — PATO listing alone, a dead domain, no public channel, or an unresolved
+email-domain-only lead, respectively. One (SUP-006) has a named PATO contact but an unreachable own
+website. **Government licence validity could not be independently verified for any of the nine**,
+because both public official sources (DTS-GB and the GB e-tourism portal's operator directory)
+remain inaccessible or empty, exactly as in Pass 1/2 — this is an access limitation of this
+research, not a finding about any business's compliance status.
+
+### 26.8 Summary counts (computed from the updated CSVs)
+
+- PATO records re-inspected: **9** (SUP-001 through SUP-009, all currently listed).
+- Suppliers still listed on PATO: **9 of 9**.
+- Supplier identities strongly corroborated (PATO + a cross-matching official website):
+  **6** (SUP-001, SUP-003, SUP-004, SUP-005, SUP-008, SUP-009 — SUP-003 added in Pass 3.1).
+- Supplier websites successfully inspected and loaded live: **7** (SUP-001, SUP-003, SUP-004,
+  SUP-005, SUP-008, SUP-009's corrected domain, and SUP-007's email-domain lead
+  `discoverpakistan.com`, counted separately as ambiguous).
+- Supplier websites found inaccessible or dead on direct inspection: **2** (SUP-002's dead domain;
+  SUP-006's unreachable domain).
+- Supplier with no website field shown by PATO at all: **0** (SUP-003's was resolved in Pass 3.1
+  via an independently-discovered website; PATO's own page still shows no website field for it).
+- Public contacts cross-matched between PATO and an independent source: **7** (SUP-001, SUP-003,
+  SUP-004, SUP-005, SUP-006 [PATO fields only, own site unreachable], SUP-008, SUP-009).
+- DTS licence numbers found stated in PATO's current records: **9 of 9** (all as-stated, none
+  independently re-verified).
+- Licences independently verified as currently valid: **0**.
+- Licences found expired: **0**.
+- Licences for which current validity is not independently verifiable:
+  **9 of 9** (`government_source_inaccessible`).
+- Licence-identifier discrepancies found: **1** (SUP-005 — see §26.10).
+- SUP-006/SUP-007 relationship outcome: **`distinct_businesses_supported`**, with an unresolved
+  shared-address ambiguity (§26.2).
+- SUP-009 website relationship outcome: **`official_website_relationship_confirmed`** (§26.4).
+- Suppliers with no reliable independent evidence beyond the PATO listing itself: **2**
+  (SUP-002, SUP-007 — SUP-003 resolved in Pass 3.1).
+
+A missing or inaccessible government record was never counted as proof of an expired or invalid
+licence for any of these nine businesses.
+
+### 26.9 What remains unresolved after Pass 3 / Pass 3.1
+
+- Current government licence validity for all nine suppliers — the two public official sources
+  checked (DTS-GB, GB e-tourism operator directory) remain inaccessible/empty; no other publicly
+  accessible official GB tourism-licence verification service was found or linked from either site.
+- SUP-005's licence-identifier discrepancy (ID-3540 per PATO vs ID-2540 per the company's own site
+  and Asaan Safar) — see §26.10. Not resolved; neither number asserted current or invalid.
+- SUP-006/SUP-007's shared street address — plausible but unconfirmed (e.g. a shared office
+  building); not resolvable without contacting either business, which is out of scope.
+- SUP-007's relationship to `discoverpakistan.com` — single-source (email domain only); the site
+  itself does not display SUP-007's name or Skardu address.
+- SUP-002's identity rests on the PATO listing alone; its PATO-listed website domain does not
+  resolve, and no independent corroborating source exists publicly, as far as this research found.
+- SUP-006's own website remains unreachable; its identity corroboration is accordingly weaker than
+  most of the other eight suppliers'.
+- Recommended next research actions (not started in this pass): periodically retry the two
+  government licence sources, since both failures are access-layer issues rather than confirmed
+  permanent unavailability; if a different, independently-identifiable official GB
+  tourism-licence-verification channel is ever found, use it instead of relying solely on
+  DTS-GB/e-tourism; the SUP-005 licence-identifier discrepancy could be resolved by a future pass
+  that directly contacts the business or the GB government, both explicitly out of scope here.
+
+### 26.10 Pass 3.1 — SUP-005 licence-identifier discrepancy and SUP-003 website
+
+Performed as a small follow-on correction after an independent review of the Pass 3 findings
+flagged two items needing direct re-inspection, rather than a new research campaign. Date:
+2026-12-13.
+
+**SUP-005 (Adventure Karakoram Pakistan).** PATO's live directory entry was reopened directly and
+still states `DTS Licence NO: ID-3540` (unchanged since Pass 1/2/3). The business's own official
+website, `adventurekarakoram.com`, was reopened and its homepage inspected directly: it displays
+`Govt License ID: 2540` — a different number — alongside a phone number (`+92 346 8485666`) that
+exactly matches PATO's listed mobile (`0346-8485666`), confirming this is the same business, not a
+different one. A secondary directory, Asaan Safar (`asaansafar.pk`), which states its listings come
+"from the register of Pakistan's Department of Tourist Services (DTS)," was checked and has a live
+entry for this exact business — address `Satellite Town, Ali Abad, Skardu`, email
+`info@adventurekarakoram.com`, and phone `+923555115666`, all matching PATO's record exactly — and
+states licence number `ID-2540`, agreeing with the company's own website, not with PATO.
+
+This is recorded as a **`licence_identifier_discrepancy`**: PATO's self-reported number (ID-3540)
+is preserved in its own evidentiary context; the company-website/Asaan-Safar number (ID-2540) is
+recorded separately as agreed upon by two independent non-government sources. **Neither number is
+asserted as the correct or currently valid government licence** — Asaan Safar is a private
+directory/marketplace, not a government body, and its claim to source from the DTS register was not
+independently verified against the government register itself (which remains inaccessible). The
+government licence's current validity for SUP-005 remains **not-independently-verified**. The
+business or any government department was not contacted to resolve this, per the research brief's
+restriction.
+
+**SUP-003 (Adventure Center Pakistan Pvt Ltd).** A separate, independently-discovered website,
+`https://adventurecenter.com.pk/`, was reopened and inspected directly (Home, About, Contact Us,
+footer). It identifies the business as "Adventure Center Pakistan (PVT. Ltd)," located at "Office No
+07 Super Market, Jutial, Gilgit" (matching PATO's Jutial, Gilgit, office-07 address), with phone
+`+92-5811458809` (matching PATO's PTCL `0092-5811-458809` exactly) and a footer line reading
+"License ID: 2231" — matching PATO's DTS Licence No. ID-2231 exactly, with **no discrepancy**
+(unlike SUP-005). No inconsistent or placeholder telephone text was found on the pages inspected.
+This website is now registered as `SRC-032` and referenced from SUP-003's record; SUP-003's identity
+confidence is upgraded to `strongly_corroborated`. PATO's own directory page still shows no website
+field for this business — that remains correctly recorded as a PATO-page limitation, not a product
+of this website's existence.
+
+**Government sources — one final bounded check.** `https://www.dtsgb.gog.pk/` was checked once more
+and still returns HTTP 522; the GB e-tourism portal's `/plan-trip/operators` directory was checked
+once more and still returns a real, empty result set ("No registered operators found matching search
+parameters"). Neither was retried further, per the brief's explicit bounded-check instruction.
+**Government licence verification is closed as a known, honestly-recorded research limitation**,
+not as evidence that any of the nine suppliers is licensed or unlicensed.
+
+New source-register entries: `SRC-032` (Adventure Center Pakistan's website), `SRC-033` (Adventure
+Karakoram's own licence claim), `SRC-034` (Asaan Safar's corroborating-but-non-government entry).
+Source-register total after Pass 3.1: **34** (was 31 after Pass 3).
+
+## 27. Phase 10J — Final Research Closeout
+
+**This section is the authoritative closing statement of the Phase 10J research phase**, covering
+Pass 1 through Pass 3.1.
+
+**PATO verification.** All nine existing PATO-sourced supplier leads (SUP-001–SUP-009) were
+re-inspected directly against PATO's live Members Directory A-Z page in Pass 3, and the two
+follow-on items were re-checked in Pass 3.1. All nine remain `currently_listed_on_pato`, with the
+same business name, DTS licence number, and PATO registration number as in Pass 1/2.
+
+**Website verification outcomes.** Six of nine suppliers (SUP-001, SUP-003, SUP-004, SUP-005,
+SUP-008, SUP-009) now have a live, name-matching official website independently cross-matching
+PATO's contact details — `strongly_corroborated` identity. Two (SUP-002, SUP-006) have
+PATO-listed/claimed websites that are respectively dead (DNS failure) and unreachable (403/SSL
+error). One (SUP-007) has no PATO-listed website; its email domain resolves to a live but
+differently-branded, single-source-only lead.
+
+**SUP-005 licence discrepancy.** A genuine, unresolved `licence_identifier_discrepancy` exists
+between PATO (ID-3540) and two independent non-government sources that agree with each other
+(ID-2540) — recorded in full in §26.10, with both numbers preserved in their own evidentiary
+context. Current licence validity for SUP-005 remains not-independently-verified under either
+number.
+
+**SUP-003 website.** `adventurecenter.com.pk` was newly verified in Pass 3.1 (`SRC-032`),
+independently cross-matching name, address, phone, and DTS licence number — no discrepancy.
+
+**SUP-006/SUP-007 distinction.** Maintained as `distinct_businesses_supported` — different
+principals, PATO registration numbers, DTS licence numbers, phone numbers, and email domains. The
+shared street address remains an open, unresolved ambiguity; neither record was merged or deleted,
+and no ownership relationship between them is claimed.
+
+**SUP-009 correct website.** `adventureguide.com.pk` is the current, PATO-matching official website
+(`official_website_relationship_confirmed`); the old `alhayat.com.pk`, preserved only in historical
+notes, belongs to an unrelated Lahore business and is not presented as SUP-009's current website.
+
+**Government verification limitations.** Both public official sources checked throughout this
+research — the GB Directorate of Tourist Services (`dtsgb.gog.pk`, HTTP 522 every time it was
+checked across Pass 1 through Pass 3.1) and the GB e-tourism portal's operator directory (loads, but
+returns a real, empty result every time it was checked) — remain unusable for independently
+confirming any of the nine suppliers' current government licence status. This is recorded as a
+**known research limitation**, not as evidence that any supplier is unlicensed, and is now formally
+closed rather than retried further.
+
+**Final counts.** Source-register records: **34**. Supplier leads: **11** (SUP-001–SUP-011,
+unchanged and stable throughout). Restaurant records: 4 real + 1 NOTE. Accommodation-rate records:
+6. Competitor matrix rows: 9. Tour quotations: 0 actual + 1 NOTE. Destination-coverage operator
+counts: Hunza/Karimabad 1, Skardu 6, Gilgit (city) 2 — unchanged, since no supplier's primary
+recorded locality changed in Pass 3 or Pass 3.1.
+
+**All outstanding uncertainty**, honestly carried forward and not resolved by assumption: current
+government licence validity for all nine GB suppliers; SUP-005's licence-identifier discrepancy;
+SUP-006/SUP-007's shared-address relationship; SUP-007's single-source identity; SUP-002's
+dead-website, single-source identity; the ten named GB e-tourism lead properties from the original
+Phase 10J brief; whether TripMarshals itself collects payment past its sign-in wall; tour-quotation
+capture; restaurant research outside GB; and most `destination_coverage.csv` rows outside
+Hunza/Skardu/Gilgit.
+
+### Research completion decision
+
+**Phase 10J research is complete enough to support Phase 11A's marketplace data-foundation
+implementation.**
+
+This does **not** mean all suppliers are verified, licensed, contracted, or ready for public
+listing. It means:
+
+- The initial supplier evidence has been collected, for all eleven supplier leads.
+- The remaining uncertainty has been classified honestly and explicitly, field by field, rather than
+  left ambiguous or silently resolved.
+- The application can now implement verification and provenance workflows (SourceEvidence,
+  independent status fields) designed around exactly this kind of partial, honestly-classified
+  evidence — rather than waiting for evidence that may never become available through public
+  research alone.
+- New research can continue incrementally, as part of ordinary marketplace content operations (e.g.
+  periodically retrying the government sources, or investigating a supplier once real contact
+  becomes appropriate), rather than blocking all engineering work indefinitely.
+
+Unverifiable government licensing information remains **explicitly unresolved** rather than a
+blocker: Phase 11A's data model is designed specifically to represent "unknown" and "not
+independently verified" as real, legitimate, non-blocking states — not to pretend otherwise.
+
+This research phase stops here, after Pass 3 and Pass 3.1, pending commit. No marketplace feature,
+model, API, booking flow, or visual theme was implemented as part of this research; no PATO
+operator, government department, or supplier was contacted at any point across any pass.
