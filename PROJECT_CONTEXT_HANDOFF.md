@@ -1,7 +1,9 @@
 # Explore Pakistan — Project Context Handoff
 
-**Prepared**: 2026-12-14. **Purpose**: let another engineer, or ChatGPT acting as an
-engineering collaborator, pick up this project without the prior chat history.
+**Prepared**: 2026-12-14. **Last updated**: 2026-12-14 (after three post-handoff
+housekeeping/hardening commits — see §16). **Purpose**: let another engineer, or
+ChatGPT acting as an engineering collaborator, pick up this project without the prior
+chat history.
 
 **Labeling convention used throughout this document**:
 - **VERIFIED** — confirmed this session by reading the actual source, running a command,
@@ -305,7 +307,7 @@ note explains this). The genuine Phase 12 is "Supplier Enquiries & Booking Workf
 | 9 | Destination reviews and community features | Complete | `docs/PHASE_9_AUDIT.md` | `40695dc`, `1c42f3a` |
 | 10 (10A–10G) | AI concierge / LLM integration | Complete | `docs/PHASE_10_AUDIT.md` | `50eacf1`…`e5034f6` |
 | — | README update for MERN architecture | — | — | `9fd855b` |
-| 10H | Google Maps integration | Complete | `docs/PHASE_10H_AUDIT.md`, `docs/PHASE_10H_COMPLETE.md` | `cb3f4ce`, `a24289b`, `a27e01e` |
+| 10H | Google Maps integration | Complete | `docs/PHASE_10H_AUDIT.md`, `docs/PHASE_10H_COMPLETE.md` | `cb3f4ce`, `a24289b`, `a27e01e` (QA evidence committed later, see §16: `88d6fa9`) |
 | 10J | Supplier/marketplace research (CSVs) | Complete (research only) | `docs/PHASE_10J_RESEARCH.md` + 4 follow-up data-hygiene commits | `e6f6385`, `ad13412`, `2fa1804`, `10c1725` |
 | 10I | Full-system regression & readiness audit | Complete | `docs/PHASE_10I_AUDIT.md` | `df85a21` |
 | 11D | Marketplace supply & readiness (supplier model, evidence, admin supplier UI, mongoose upgrade) | Complete | `docs/PHASE_11D_AUDIT.md` | `e8d33b8`, `f132cda` |
@@ -450,7 +452,9 @@ counts):**
   single largest open engineering risk carried into any future phase that wants real
   membership payments to actually work.
 
-## 16. Git and working-tree state (VERIFIED at the moment of writing this document)
+## 16. Git and working-tree state
+
+### State as originally written (VERIFIED at Phase 13's completion, now historical)
 
 - **Current branch**: `master` (local name; pushes to the GitHub remote's `main`).
 - **Local HEAD**: `87673d1e83a9a2292d74e101716f4919bf34c3f6`
@@ -465,10 +469,49 @@ counts):**
     phases' docs, but were apparently never `git add`-ed in their own phase's commit).
   - **No other modified or staged files exist.** `git status --porcelain` returns only
     the four items above.
-- **Recommendation**: these three untracked audit docs should be committed (they are
-  real, referenced documentation, not drafts) in their own small housekeeping commit —
-  but that is a decision for whoever picks this up next, not something this audit
-  changed.
+- **Recommendation (as originally written)**: these three untracked audit docs should
+  be committed (they are real, referenced documentation, not drafts) in their own small
+  housekeeping commit — but that is a decision for whoever picks this up next, not
+  something this audit changed.
+
+**All four of the untracked items named above have since been resolved** — see the
+three commits below. This original state is preserved here as the historical record of
+what Phase 13 itself left behind; it no longer describes the repository's current
+state (see "Current verified state" at the end of this section).
+
+### Post-handoff housekeeping and hardening (VERIFIED, three follow-up commits)
+
+Three separate, focused passes followed this handoff, each its own commit, each
+reviewed and pushed only after explicit user authorization:
+
+| Commit | Title | What it resolved |
+|---|---|---|
+| `240ddb18274e36ba1ff6835d04b02f3090fcfeef` | fix(phase-13b): harden E2E tests and reconcile documentation | Root-caused and fixed the admin E2E suite's `supplierEnquiries.spec.js` instability (general `/api` rate limiter missing the test-environment skip every other limiter already had); corrected `docs/SECURITY.md`'s stale trip-limit claim; added Phase 13's `PAYFAST_*`/`SAFEPAY_*` vars to `docs/DEPLOYMENT.md`. Full detail: `docs/PHASE_13B_AUDIT.md`. |
+| `1e081698f6e2be6ee95e498ff8132a0969c28427` | docs: add missing Phase 9 and Phase 10 audit documents | Committed `docs/PHASE_9_AUDIT.md`, `docs/PHASE_10_AUDIT.md`, `docs/PHASE_10H_AUDIT.md` as pure additions (2,205 insertions, 0 modifications) — these were legitimate, complete, already-referenced documents that had simply never been `git add`-ed. |
+| `88d6fa962af83ac199d69cfda81f2b132d88b735` | docs(phase-10h): preserve Google Maps QA evidence | Committed the full `artifacts/` directory (29 PNG screenshots, ~14 MB, unchanged) — the historical Phase 10H browser-verification evidence that `docs/PHASE_10H_COMPLETE.md`'s verification table cites by exact filename for its Google Maps completion claims (base-map/overlay toggles, 3D perspective, fullscreen, destination selection, mobile layout, the auth-failure fallback). Decision basis and full inventory: `docs/ARTIFACTS_RETENTION_AUDIT.md` (itself deliberately left uncommitted — see below). GitHub: <https://github.com/ebbad-dev/Explore-Pakistan-/commit/88d6fa962af83ac199d69cfda81f2b132d88b735>. |
+
+**`artifacts/phase-10h-browser-verification/` (5 files) and `artifacts/phase-10h-map-
+layers/` (24 files) are now permanent, tracked, committed historical QA evidence** —
+not a local-only or external artifact. Anyone who clones this repository now has the
+same evidence `docs/PHASE_10H_COMPLETE.md` cites, rather than a document pointing at
+files that only existed in one working copy.
+
+### Current verified state (VERIFIED, this update)
+
+- **Current branch**: `master` (local name; tracks `origin/main` via a configured
+  upstream — confirmed with `git branch -vv`, not merely assumed from matching names).
+- **Local HEAD**: `88d6fa962af83ac199d69cfda81f2b132d88b735`
+- **Remote `origin/main`**: `88d6fa962af83ac199d69cfda81f2b132d88b735` — **identical to
+  local HEAD**, confirmed via a fresh `git fetch origin` immediately before this update.
+- **`artifacts/` is now tracked.** **`docs/PHASE_9_AUDIT.md`, `docs/PHASE_10_AUDIT.md`,
+  and `docs/PHASE_10H_AUDIT.md` are now tracked.** None of the four items the original
+  §16 named as untracked remain untracked today.
+- **The one remaining untracked file**: `docs/ARTIFACTS_RETENTION_AUDIT.md` — the
+  retention-decision report that justified committing `artifacts/` above. It was
+  **deliberately** left uncommitted and untouched per explicit instruction when it was
+  written, and remains so as of this update. `git status --porcelain` returns only this
+  one line.
+- No other modified, staged, or unexpected file exists in the working tree.
 
 ## 17. Test/build health (this session's own verification, Phase 13's regression pass)
 
@@ -504,7 +547,7 @@ backend 4410) and tear them down afterward.
 | ~~Investigate the full-suite E2E flake in `supplierEnquiries.spec.js` (§15)~~ | **Done in Phase 13B** — root cause was the general rate limiter; fixed. | — |
 | ~~Correct `docs/SECURITY.md`'s stale trip-limit claim (§15)~~ | **Done in Phase 13B.** | — |
 | ~~Add Phase 13's `PAYFAST_*`/`SAFEPAY_*` vars to `docs/DEPLOYMENT.md`'s table~~ | **Done in Phase 13B.** | — |
-| Commit the three untracked phase audit docs + decide fate of `artifacts/` (§16) | Repo hygiene — reassessed in `docs/PHASE_13B_AUDIT.md` §10, still not staged/committed (left for the project owner's decision, per that pass's explicit instruction) | Anyone |
+| ~~Commit the three untracked phase audit docs + decide fate of `artifacts/` (§16)~~ | **Done.** Phase 9/10 audit docs committed at `1e08169`; `artifacts/` (Phase 10H QA evidence) committed at `88d6fa9` after a dedicated retention audit (`docs/ARTIFACTS_RETENTION_AUDIT.md`, itself intentionally left uncommitted). | — |
 | Consider Linux CI for the backend suite, or pin an older `mongodb-memory-server` (F-2) | Test reliability | Backend engineer |
 | Frontend code-splitting (F-3) | Bundle size / load time | Frontend engineer |
 
@@ -570,4 +613,7 @@ unresolved prerequisites, not optional polish.
   uncommitted work without checking first.
 - **This document's own accuracy decays.** Before relying on any specific claim here for
   an implementation decision, re-verify it against the actual current source — this
-  handoff is a snapshot at commit `87673d1`, not a live-updating reference.
+  handoff was originally written at commit `87673d1` and has been updated in place
+  (not rewritten) as of commit `88d6fa9` (§16) to track three housekeeping/hardening
+  passes; it is still a snapshot, not a live-updating reference, so re-verify before
+  trusting any specific claim.
