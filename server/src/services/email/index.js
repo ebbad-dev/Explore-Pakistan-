@@ -42,4 +42,8 @@ export const emailService = {
     send({ to, ...templates.supplierEnquiryStatusEmail({ name, supplierName, enquiryId, status, statusUrl }) }),
   sendSupplierNotificationEmail: ({ to, supplierName, enquiryId, startDate, endDate, travelerCount, serviceRequirements, customerContact }) =>
     send({ to, ...templates.supplierNotificationEmail({ supplierName, enquiryId, startDate, endDate, travelerCount, serviceRequirements, customerContact }) }),
+  sendMembershipActivatedEmail: ({ to, name, planId, expiresAt, membershipUrl }) =>
+    send({ to, ...templates.membershipActivatedEmail({ name, planId, expiresAt, membershipUrl }) }),
+  sendMembershipRefundedEmail: ({ to, name, planId }) =>
+    send({ to, ...templates.membershipRefundedEmail({ name, planId }) }),
 };

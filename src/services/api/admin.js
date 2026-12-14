@@ -249,3 +249,26 @@ export function attachSupplierEvidence(id, body, { signal } = {}) {
 export function detachSupplierEvidence(id, evidenceId, { signal } = {}) {
   return mutateWithCsrf(`/admin/suppliers/${id}/evidence/${evidenceId}`, { method: 'DELETE', signal });
 }
+
+// --- Memberships & payments (Phase 13) ---
+
+export function listAdminMemberships(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/memberships${qs(params)}`, { signal });
+}
+
+export function listAdminPayments(params = {}, { signal } = {}) {
+  return apiFetch(`/admin/payments${qs(params)}`, { signal });
+}
+
+export function getAdminPayment(id, { signal } = {}) {
+  return apiFetch(`/admin/payments/${id}`, { signal });
+}
+
+// Records that a refund was issued elsewhere (the provider's own
+// dashboard/support channel) — see
+// server/src/modules/memberships/membership.controller.js's
+// recordPaymentRefund comment for why this never calls a provider refund
+// API itself.
+export function recordPaymentRefund(id, body, { signal } = {}) {
+  return mutateWithCsrf(`/admin/payments/${id}/refund`, { body, signal });
+}

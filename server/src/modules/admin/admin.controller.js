@@ -5,6 +5,8 @@ import { Story } from '../stories/story.model.js';
 import { BookingRequest, BOOKING_STATUS_IDS } from '../booking-requests/bookingRequest.model.js';
 import { SupplierEnquiry, SUPPLIER_ENQUIRY_STATUS_IDS } from '../supplier-enquiries/supplierEnquiry.model.js';
 import { Review, REVIEW_STATUS_IDS } from '../reviews/review.model.js';
+import { Membership, MEMBERSHIP_STATUS_IDS } from '../memberships/membership.model.js';
+import { Payment } from '../memberships/payment.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../middleware/errorHandler.js';
@@ -25,6 +27,8 @@ export const getDashboard = asyncHandler(async (req, res) => {
     bookingStatusCounts, recentBookingRequests,
     supplierEnquiryStatusCounts, recentSupplierEnquiries,
     reviewStatusCounts,
+    membershipStatusCounts,
+    completedPaymentsTotal,
     recentActivity,
   ] = await Promise.all([
     User.countDocuments({}),
@@ -46,6 +50,8 @@ export const getDashboard = asyncHandler(async (req, res) => {
     // Only a status + a count ever comes back; no review content or user
     // information is read here at all.
     Review.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    Membership.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    Payment.aggregate([{ $match: { status: 'completed' } }, { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } }]),
     AuditLog.find({}).sort({ createdAt: -1 }).limit(10).populate('actorUserId', 'name email').lean(),
   ]);
 
@@ -72,6 +78,13 @@ export const getDashboard = asyncHandler(async (req, res) => {
   for (const { _id: statusId, count } of reviewStatusCounts) {
     reviewCountsByStatus[statusId] = count;
     totalReviews += count;
+  }
+
+  const membershipCountsByStatus = Object.fromEntries(MEMBERSHIP_STATUS_IDS.map((s) => [s, 0]));
+  let totalMemberships = 0;
+  for (const { _id: statusId, count } of membershipStatusCounts) {
+    membershipCountsByStatus[statusId] = count;
+    totalMemberships += count;
   }
 
   ok(res, {
@@ -108,6 +121,14 @@ export const getDashboard = asyncHandler(async (req, res) => {
       pending: reviewCountsByStatus.pending,
       published: reviewCountsByStatus.published,
       rejected: reviewCountsByStatus.rejected,
+    },
+    memberships: {
+      total: totalMemberships,
+      active: membershipCountsByStatus.active,
+      expired: membershipCountsByStatus.expired,
+      cancelled: membershipCountsByStatus.cancelled,
+      completedPaymentsTotal: completedPaymentsTotal[0]?.total || 0,
+      completedPaymentsCount: completedPaymentsTotal[0]?.count || 0,
     },
     recentActivity: recentActivity.map((entry) => ({
       id: entry._id,

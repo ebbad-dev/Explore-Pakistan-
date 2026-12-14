@@ -70,6 +70,7 @@ import * as notificationsApi from './services/api/notifications.js';
 import * as conciergeApi from './services/api/concierge.js';
 import * as suppliersApi from './services/api/suppliers.js';
 import * as supplierEnquiriesApi from './services/api/supplierEnquiries.js';
+import * as membershipsApi from './services/api/memberships.js';
 import { ApiError } from './services/api/client.js';
 import { AdminApp } from './admin/AdminApp.jsx';
 
@@ -361,7 +362,7 @@ function ScrollToTop() {
 
 // Global Shell & Layout
 
-const DEFAULT_PROFILE = { signedIn: false, name: '', email: '', membership: 'explorer', joinedAt: null };
+const DEFAULT_PROFILE = { signedIn: false, name: '', email: '', joinedAt: null };
 const DEFAULT_PREFERENCES = { homeCity: 'islamabad', interests: [], pace: 'moderate' };
 const AppContext = createContext(null);
 // Exported so the admin area (src/admin/*), which lives outside this
@@ -396,11 +397,15 @@ function AppProvider({ children }) {
   const [comparisonRaw, setComparison] = usePersistentState('comparison', [], (v) => isStringArray(v) && v.length <= 3);
   const [visitedRaw, setVisited] = usePersistentState('visited', [], isStringArray);
   const [recentRaw, setRecent] = usePersistentState('recent', [], isStringArray);
-  // Membership (Explorer/paid tiers) is a local-only simulated feature, kept
-  // on this device same as before — Phase 5 did not add any real billing or
-  // server-side membership. It's separate from `authUser` below, which is
-  // the one piece of real, server-verified account state.
-  const [membership, setMembership] = usePersistentState('membership', 'explorer', (v) => typeof v === 'string');
+  // Membership (Phase 13) is real, account-bound, server-verified
+  // entitlement data — never anything stored on this device. A guest (no
+  // authUser) is always on the free Explorer plan; there is nothing to
+  // fetch and nothing to pay for without an account first ("Membership is
+  // attached to a profile," unchanged from the earlier simulated version's
+  // own copy). `membershipData` is null while loading or for a guest;
+  // once fetched for a signed-in user it's `{ plan, membership }` exactly
+  // as GET /api/v1/memberships/me returns it.
+  const [membershipData, setMembershipData] = useState(null);
   const [preferences, setPreferences] = usePersistentState('preferences', DEFAULT_PREFERENCES, isObject);
 
   // Real authentication state (Phase 5). authUser is the server's own
@@ -423,15 +428,31 @@ function AppProvider({ children }) {
     return () => controller.abort();
   }, []);
 
+  const refreshMembership = useCallback(() => {
+    if (!authUser) { setMembershipData(null); return Promise.resolve(null); }
+    return membershipsApi.getMyMembership()
+      .then((data) => { setMembershipData(data); return data; })
+      .catch((err) => { console.error('[Explore Pakistan] failed to load membership', err); return null; });
+  }, [authUser]);
+
+  useEffect(() => {
+    if (!authUser) { setMembershipData(null); return undefined; }
+    const controller = new AbortController();
+    membershipsApi.getMyMembership({ signal: controller.signal })
+      .then((data) => setMembershipData(data))
+      .catch((err) => { if (err.name !== 'AbortError') console.error('[Explore Pakistan] failed to load membership', err); });
+    return () => controller.abort();
+  }, [authUser]);
+
   // Derived, read-only view the rest of the app renders from — keeps the
   // existing `profile.signedIn / profile.name / profile.email` shape most
   // of the UI already expects, but every field now traces back to the
   // server session instead of anything stored in this browser.
   const profile = useMemo(() => (
     authUser
-      ? { signedIn: true, name: authUser.name, email: authUser.email, membership, joinedAt: authUser.createdAt, emailVerified: authUser.emailVerified, role: authUser.role }
-      : { ...DEFAULT_PROFILE, membership }
-  ), [authUser, membership]);
+      ? { signedIn: true, name: authUser.name, email: authUser.email, joinedAt: authUser.createdAt, emailVerified: authUser.emailVerified, role: authUser.role }
+      : { ...DEFAULT_PROFILE }
+  ), [authUser]);
 
   const signIn = useCallback(async (credentials) => {
     const user = await authApi.login(credentials);
@@ -482,8 +503,10 @@ function AppProvider({ children }) {
   const comparison = useMemo(() => known(comparisonRaw), [comparisonRaw]);
   const visited = useMemo(() => known(visitedRaw), [visitedRaw]);
   const recent = useMemo(() => known(recentRaw), [recentRaw]);
-  // Paid-plan benefits apply only while a local profile is signed in.
-  const plan = getPlan(profile.signedIn ? profile.membership : 'explorer');
+  // The real, server-verified plan — a guest, or a signed-in user whose
+  // membership fetch hasn't resolved yet, is Explorer until proven
+  // otherwise, never optimistically a paid tier.
+  const plan = getPlan(membershipData?.plan?.id || 'explorer');
 
   const notify = useCallback((text, opts = {}) => {
     const id = uid('toast');
@@ -793,8 +816,8 @@ function AppProvider({ children }) {
     favorites, toggleFavorite, comparison, toggleCompare, setComparison, visited, toggleVisited, recent, recordView,
     trips, tripsStatus, canCreateTrip, createTrip, updateTrip, deleteTrip, duplicateTrip, addStops, requestAddToTrip,
     collections, createCollection, renameCollection, deleteCollection, toggleInCollection, setCollectionPicker,
-    profile, authStatus, signIn, signOut, updateAuthProfile, setMembership,
-    preferences, setPreferences, plan, packing, setPacking, storyBookmarks, toggleStoryBookmark,
+    profile, authStatus, signIn, signOut, updateAuthProfile,
+    preferences, setPreferences, plan, membershipData, refreshMembership, packing, setPacking, storyBookmarks, toggleStoryBookmark,
     conversation, setConversation, conciergeOpen, setConciergeOpen, ambientPlaying, toggleAmbient, notify, storageAvailable: storage.available,
     importPrompt, importBusy, runGuestImport, skipGuestImport, guestImportHasFailedItems,
     guestTripsCount: localTrips.length, guestFavoritesCount: localFavoritesRaw.length,
@@ -5373,7 +5396,7 @@ function ChangePasswordPanel() {
 function AccountPage() {
   const app = useApp();
   const {
-    profile, signOut, updateAuthProfile, setMembership, preferences, setPreferences, plan, notify,
+    profile, signOut, updateAuthProfile, preferences, setPreferences, plan, membershipData, notify,
     guestImportHasFailedItems, guestTripsCount, guestFavoritesCount, importBusy, runGuestImport,
   } = app;
   useDocumentTitle(profile.signedIn ? 'Your account' : 'Sign in');
@@ -5446,7 +5469,7 @@ function AccountPage() {
         <p className="page-lead">Signed in on this device as {profile.email}.</p>
       </header>
       <div className="dash-grid">
-        <Link to="/membership" className={cx('dash-card dash-card--plan', `dash-card--${plan.id}`)}><Crown size={20} aria-hidden="true" /><span className="muted small">Membership</span><strong>{plan.name}</strong><span className="small">{plan.pricePkr ? `${formatPkr(plan.pricePkr)} / year` : 'Free'} · Change plan</span></Link>
+        <Link to="/membership" className={cx('dash-card dash-card--plan', `dash-card--${plan.id}`)}><Crown size={20} aria-hidden="true" /><span className="muted small">Membership</span><strong>{plan.name}</strong><span className="small">{membershipData?.membership ? `Active until ${formatDate(membershipData.membership.expiresAt)}` : plan.pricePkr ? `${formatPkr(plan.pricePkr)} / year · Upgrade` : 'Free · See plans'}</span></Link>
         <Link to="/plan" className="dash-card"><RouteIcon size={20} aria-hidden="true" /><span className="muted small">Trips</span><strong>{app.trips.length}</strong><span className="small">{Number.isFinite(plan.limits.trips) ? `of ${plan.limits.trips}` : 'Unlimited'}</span></Link>
         <Link to="/saved" className="dash-card"><Heart size={20} aria-hidden="true" /><span className="muted small">Favourites</span><strong>{app.favorites.length}</strong><span className="small">{app.collections.length} collection{app.collections.length === 1 ? '' : 's'}</span></Link>
         <Link to="/saved#passport" className="dash-card"><BadgeCheck size={20} aria-hidden="true" /><span className="muted small">Passport</span><strong>{app.visited.length}/{DESTINATIONS.length}</strong><span className="small">places stamped</span></Link>
@@ -5513,8 +5536,8 @@ function AccountPage() {
         <h2 className="h-sub"><Star size={18} aria-hidden="true" /> My reviews</h2>
         <MyReviewsPanel />
       </div>
-      <ConfirmDialog open={confirmRemove} onClose={() => setConfirmRemove(false)} title="Reset this device?" confirmLabel="Sign out and reset" danger onConfirm={async () => { await signOut(); setMembership('explorer'); setPreferences(DEFAULT_PREFERENCES); notify('Signed out and reset on this device'); }}>
-        This signs you out and clears your membership choice and preferences on this device. Your account itself isn’t deleted — trips and saved places are kept.
+      <ConfirmDialog open={confirmRemove} onClose={() => setConfirmRemove(false)} title="Reset this device?" confirmLabel="Sign out and reset" danger onConfirm={async () => { await signOut(); setPreferences(DEFAULT_PREFERENCES); notify('Signed out and reset on this device'); }}>
+        This signs you out and clears your preferences on this device. Your account itself isn’t deleted — trips, saved places and your membership are kept.
       </ConfirmDialog>
     </div>
   );
@@ -5876,18 +5899,94 @@ function ResetPasswordPage() {
   );
 }
 
+// A provider whose checkout session needs a form POST (rather than a
+// plain GET redirect) is reached by auto-submitting a real, briefly
+// invisible <form> — the standard way a browser is sent to a hosted
+// payment page with POST fields, used because a fetch/XHR response can't
+// itself navigate the browser.
+function submitPaymentRedirectForm(actionUrl, fields) {
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = actionUrl;
+  for (const [key, value] of Object.entries(fields || {})) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = key;
+    input.value = value;
+    form.appendChild(input);
+  }
+  document.body.appendChild(form);
+  form.submit();
+}
+
 function MembershipPage() {
   useDocumentTitle('Membership');
-  const { profile, setMembership, plan: current, notify } = useApp();
+  const { profile, plan: current, membershipData, refreshMembership, notify } = useApp();
+  const [searchParams] = useSearchParams();
   const [choosing, setChoosing] = useState(null);
-  const [confirmed, setConfirmed] = useState(null);
+  const [starting, setStarting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+  const idempotencyKeyRef = useRef(null);
   const eligible = TOUR_PACKAGES.filter((p) => p.membershipEligibility.length);
-  const select = (p) => { setConfirmed(null); setChoosing(p); };
-  const confirm = () => {
-    setMembership(choosing.id);
-    setConfirmed(choosing);
-    notify(`You’re now on ${choosing.name}`);
+  const select = (p) => { setCheckoutError(''); idempotencyKeyRef.current = null; setChoosing(p); };
+
+  // If the account already has an active paid membership with time
+  // remaining, Explore Pakistan has no proration policy for switching
+  // mid-year — selecting another paid plan would just start a fresh year
+  // from today on checkout (see membership.service.js's
+  // activateMembershipFromPayment). Explorer itself is never something
+  // to "check out" into; it's simply what you have once nothing paid is
+  // active.
+  const startCheckout = async () => {
+    if (!idempotencyKeyRef.current) idempotencyKeyRef.current = membershipsApi.newIdempotencyKey();
+    setStarting(true);
+    setCheckoutError('');
+    try {
+      const result = await membershipsApi.checkout(choosing.id, { idempotencyKey: idempotencyKeyRef.current });
+      if (result.method === 'POST' && result.formFields) {
+        submitPaymentRedirectForm(result.checkoutUrl, result.formFields);
+      } else {
+        window.location.assign(result.checkoutUrl);
+      }
+    } catch (err) {
+      setCheckoutError(err instanceof ApiError ? err.message : 'Could not start checkout. Please try again.');
+      setStarting(false);
+    }
   };
+
+  // After a provider redirects the browser back here (success, cancel or
+  // failure), never trust the query string by itself — ask the server
+  // what actually happened. If the payment is still 'pending' (a webhook
+  // hasn't arrived yet, or never will for a provider whose adapter
+  // doesn't implement webhook verification — see payfastProvider.js),
+  // explicitly trigger the server-to-server verify path once before
+  // settling, rather than only waiting passively.
+  const [returnBanner, setReturnBanner] = useState(null); // null | { status, planId }
+  useEffect(() => {
+    if (searchParams.get('checkout') !== 'return') return;
+    const paymentId = searchParams.get('paymentId');
+    if (!paymentId) return;
+    if (searchParams.get('cancelled') === '1') {
+      setReturnBanner({ status: 'cancelled' });
+      return;
+    }
+    (async () => {
+      setReturnBanner({ status: 'checking' });
+      try {
+        let payment = await membershipsApi.getPayment(paymentId);
+        if (payment.status === 'pending') {
+          const verified = await membershipsApi.verifyPayment(paymentId);
+          payment = { ...payment, status: verified.status };
+        }
+        if (payment.status === 'completed') await refreshMembership();
+        setReturnBanner({ status: payment.status, planId: payment.planId });
+      } catch {
+        setReturnBanner({ status: 'unknown' });
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   const benefitRows = [
     { label: 'Trip plans', get: (p) => (Number.isFinite(p.limits.trips) ? `Up to ${p.limits.trips}` : 'Unlimited') },
     { label: 'Collections', get: (p) => (Number.isFinite(p.limits.collections) ? `Up to ${p.limits.collections}` : 'Unlimited') },
@@ -5902,9 +6001,26 @@ function MembershipPage() {
         <h1>Choose how you travel with us</h1>
         <p className="page-lead">Explorer is free for everyone. Plan prices and benefits below are Explore Pakistan’s proposed programme terms — they are not tour operators’ rates or offers.</p>
       </header>
+      {returnBanner && (
+        <div className={cx('callout callout--plain mb-4', returnBanner.status === 'failed' && 'callout--warn')} role="status">
+          {returnBanner.status === 'checking' && <p>Checking your payment status…</p>}
+          {returnBanner.status === 'completed' && <p><strong>Payment received.</strong> Your {returnBanner.planId} membership is now active.</p>}
+          {returnBanner.status === 'pending' && <p>Your payment hasn’t been confirmed yet. This can take a short while — refresh this page shortly, or contact us if it doesn’t update.</p>}
+          {returnBanner.status === 'failed' && <p>This payment did not succeed. No membership was activated and nothing further was charged.</p>}
+          {returnBanner.status === 'cancelled' && <p>Checkout was cancelled. No charge was made.</p>}
+          {returnBanner.status === 'unknown' && <p>Could not confirm this payment's status right now. Check your account again shortly.</p>}
+        </div>
+      )}
       <div className="plan-grid">
         {MEMBERSHIP_PLANS.map((p) => {
           const isCurrent = current.id === p.id;
+          const isFree = p.pricePkr === 0;
+          // A free plan is never something to click into — it's just
+          // what you have once no paid plan is active. Disabled rather
+          // than hidden, so the comparison grid still shows its benefits
+          // for every plan.
+          const disabled = isCurrent || isFree;
+          const label = isCurrent ? 'Current plan' : isFree ? 'Included until a paid plan starts' : `Choose ${p.name}`;
           return (
             <article key={p.id} className={cx('plan-card', `plan-card--${p.id}`, isCurrent && 'is-current')}>
               {isCurrent && <span className="plan-card__badge">Your plan</span>}
@@ -5912,7 +6028,7 @@ function MembershipPage() {
               <p className="plan-card__price">{p.pricePkr ? <>{formatPkr(p.pricePkr)}<span> / year</span></> : 'Free'}</p>
               <p className="muted">{p.summary}</p>
               <ul className="tick-list">{p.benefits.map((b) => <li key={b}>{b}</li>)}</ul>
-              <button type="button" className={cx('btn w-100', isCurrent ? 'btn-ghost' : 'btn-primary')} disabled={isCurrent} onClick={() => select(p)}>{isCurrent ? 'Current plan' : `Choose ${p.name}`}</button>
+              <button type="button" className={cx('btn w-100', disabled ? 'btn-ghost' : 'btn-primary')} disabled={disabled} onClick={() => select(p)}>{label}</button>
             </article>
           );
         })}
@@ -5952,15 +6068,8 @@ function MembershipPage() {
         </div>
       </section>
 
-      <Modal open={Boolean(choosing)} onClose={() => setChoosing(null)} title={confirmed ? 'Plan updated' : `Switch to ${choosing?.name || ''}`}>
-        {choosing && (confirmed ? (
-          <div className="text-center">
-            <CheckCircle2 size={40} className="text-success-soft" aria-hidden="true" />
-            <p className="mt-2"><strong>You’re on {confirmed.name}.</strong></p>
-            <p className="muted">Your profile on this device has been updated. No payment details were collected and nothing has been charged.</p>
-            <button type="button" className="btn btn-primary" onClick={() => setChoosing(null)} data-autofocus>Done</button>
-          </div>
-        ) : !profile.signedIn ? (
+      <Modal open={Boolean(choosing)} onClose={() => { setChoosing(null); setStarting(false); }} title={`Upgrade to ${choosing?.name || ''}`}>
+        {choosing && (!profile.signedIn ? (
           <div>
             <p>Membership is attached to a profile. Create a free profile on this device first — it takes a few seconds.</p>
             <div className="d-flex gap-2 flex-wrap">
@@ -5972,13 +6081,14 @@ function MembershipPage() {
           <div>
             <dl className="detail-list">
               <div><dt>Plan</dt><dd>{choosing.name}</dd></div>
-              <div><dt>Price</dt><dd>{choosing.pricePkr ? `${formatPkr(choosing.pricePkr)} per year (proposed)` : 'Free'}</dd></div>
+              <div><dt>Price</dt><dd>{formatPkr(choosing.pricePkr)} per year, one-time — not a recurring charge</dd></div>
               <div><dt>Includes</dt><dd>{choosing.benefits.join('; ')}</dd></div>
             </dl>
-            <p className="muted small">Choosing a plan updates your profile on this device. We don’t collect card details and no charge is made.</p>
+            <p className="muted small">You’ll be sent to our payment provider to complete a real payment. Explore Pakistan never collects or stores your card or wallet details directly, and your membership activates only once the payment provider confirms the payment succeeded — never before.</p>
+            {checkoutError && <p className="form-error" role="alert">{checkoutError}</p>}
             <div className="d-flex gap-2 justify-content-end">
-              <button type="button" className="btn btn-ghost" onClick={() => setChoosing(null)}>Cancel</button>
-              <button type="button" className="btn btn-primary" onClick={confirm} data-autofocus>Confirm {choosing.name}</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setChoosing(null)} disabled={starting}>Cancel</button>
+              <button type="button" className="btn btn-primary" onClick={startCheckout} disabled={starting} data-autofocus>{starting ? 'Starting checkout…' : `Pay ${formatPkr(choosing.pricePkr)}`}</button>
             </div>
           </div>
         ))}

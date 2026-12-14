@@ -112,6 +112,30 @@ export function supplierNotificationEmail({ supplierName, enquiryId, startDate, 
   };
 }
 
+export function membershipActivatedEmail({ name, planId, expiresAt, membershipUrl }) {
+  const expiresLabel = new Date(expiresAt).toISOString().slice(0, 10);
+  return {
+    subject: `Your ${planId} membership is active`,
+    html: wrap('Membership activated', `
+      <p>Hi ${escapeHtml(name)},</p>
+      <p>Your <strong>${escapeHtml(planId)}</strong> membership is now active, through <strong>${escapeHtml(expiresLabel)}</strong>.</p>
+      <p><a href="${membershipUrl}">View your membership</a></p>
+    `),
+    text: `Hi ${name}, your ${planId} membership is now active through ${expiresLabel}. Details: ${membershipUrl}`,
+  };
+}
+
+export function membershipRefundedEmail({ name, planId }) {
+  return {
+    subject: 'Your membership payment was refunded',
+    html: wrap('Membership refunded', `
+      <p>Hi ${escapeHtml(name)},</p>
+      <p>Your payment for the <strong>${escapeHtml(planId)}</strong> membership was refunded, and your plan has reverted to the free Explorer tier.</p>
+    `),
+    text: `Hi ${name}, your ${planId} membership payment was refunded and your plan has reverted to Explorer.`,
+  };
+}
+
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }

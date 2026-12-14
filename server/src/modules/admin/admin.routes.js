@@ -54,6 +54,12 @@ import {
   listAdminSupplierEnquiriesQuerySchema, supplierEnquiryIdParamSchema,
   updateSupplierEnquiryStatusSchema, addSupplierEnquiryNoteSchema,
 } from '../supplier-enquiries/supplierEnquiry.validation.js';
+import {
+  listAdminMemberships, listAdminPayments, getAdminPayment, recordPaymentRefund,
+} from '../memberships/membership.controller.js';
+import {
+  listAdminMembershipsQuerySchema, listAdminPaymentsQuerySchema, paymentIdParamSchema, refundPaymentSchema,
+} from '../memberships/membership.validation.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -175,4 +181,19 @@ adminRouter.post(
   doubleCsrfProtection,
   validate(supplierEnquiryIdParamSchema, 'params'),
   notifySupplierForEnquiry,
+);
+
+adminRouter.get('/memberships', validate(listAdminMembershipsQuerySchema, 'query'), listAdminMemberships);
+adminRouter.get('/payments', validate(listAdminPaymentsQuerySchema, 'query'), listAdminPayments);
+adminRouter.get('/payments/:id', validate(paymentIdParamSchema, 'params'), getAdminPayment);
+// Records that a refund was issued elsewhere (the provider's own
+// dashboard/support channel) — see membership.controller.js's
+// recordPaymentRefund comment for why this never calls a provider refund
+// API itself.
+adminRouter.post(
+  '/payments/:id/refund',
+  doubleCsrfProtection,
+  validate(paymentIdParamSchema, 'params'),
+  validate(refundPaymentSchema, 'body'),
+  recordPaymentRefund,
 );

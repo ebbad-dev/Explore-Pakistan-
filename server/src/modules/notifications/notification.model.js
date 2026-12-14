@@ -15,6 +15,8 @@ export const NOTIFICATION_TYPE_IDS = [
   // Phase 12 — supplier enquiries. Deliberately no 'confirmed' type here,
   // matching supplierEnquiry.model.js having no 'confirmed' status at all.
   'enquiry.received', 'enquiry.acknowledged', 'enquiry.supplier_contacted', 'enquiry.closed', 'enquiry.cancelled',
+  // Phase 13 — membership/payments.
+  'membership.activated', 'membership.refunded',
 ];
 
 const notificationSchema = new Schema(

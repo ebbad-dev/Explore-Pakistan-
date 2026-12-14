@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, BookOpen, Loader2, MapPin, Package, Send, Star, Users } from 'lucide-react';
+import { AlertCircle, BookOpen, CreditCard, Loader2, MapPin, Package, Send, Star, Users } from 'lucide-react';
 import * as adminApi from '../../services/api/admin.js';
 import { AdminState } from '../components/AdminState.jsx';
 
@@ -22,7 +22,7 @@ export function DashboardPage() {
     return <AdminState icon={AlertCircle} title="Couldn't load the dashboard">Check your connection and try again.</AdminState>;
   }
 
-  const { users, destinations, packages, stories, bookingRequests, supplierEnquiries, reviews, recentActivity } = data;
+  const { users, destinations, packages, stories, bookingRequests, supplierEnquiries, reviews, memberships, recentActivity } = data;
 
   return (
     <div className="admin-page">
@@ -52,6 +52,15 @@ export function DashboardPage() {
             value={reviews.total}
             meta={`${reviews.pending} pending · ${reviews.published} published · ${reviews.rejected} rejected`}
             to="/admin/reviews?status=pending"
+          />
+        ) : null}
+        {memberships ? (
+          <StatCard
+            icon={CreditCard}
+            label="Active memberships"
+            value={memberships.active}
+            meta={`PKR ${memberships.completedPaymentsTotal.toLocaleString('en-PK')} from ${memberships.completedPaymentsCount} completed payment${memberships.completedPaymentsCount === 1 ? '' : 's'}`}
+            to="/admin/memberships"
           />
         ) : null}
       </div>

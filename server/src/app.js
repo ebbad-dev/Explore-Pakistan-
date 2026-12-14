@@ -23,6 +23,7 @@ import { reviewRouter } from './modules/reviews/review.routes.js';
 import { conciergeRouter } from './modules/concierge/concierge.routes.js';
 import { supplierRouter } from './modules/suppliers/supplier.routes.js';
 import { supplierEnquiryRouter } from './modules/supplier-enquiries/supplierEnquiry.routes.js';
+import { membershipRouter } from './modules/memberships/membership.routes.js';
 
 export function createApp() {
   const app = express();
@@ -43,7 +44,15 @@ export function createApp() {
       credentials: true,
     }),
   );
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({
+    limit: '1mb',
+    // Preserved verbatim on every request so a payment provider's
+    // webhook signature (computed over the exact raw bytes it sent,
+    // not a re-serialization of the parsed JSON) can be verified — see
+    // services/payments/safepayProvider.js's parseWebhookEvent. Cheap:
+    // just keeps the already-read Buffer around.
+    verify: (req, _res, buf) => { req.rawBody = buf; },
+  }));
   app.use(cookieParser()); // required by csrf-csrf to read req.cookies for the double-submit check
   app.use(createSessionMiddleware());
 
@@ -73,6 +82,7 @@ export function createApp() {
   app.use('/api/v1/concierge', conciergeRouter);
   app.use('/api/v1/suppliers', supplierRouter);
   app.use('/api/v1/supplier-enquiries', supplierEnquiryRouter);
+  app.use('/api/v1/memberships', membershipRouter);
 
   app.use(notFound);
   app.use(errorHandler);

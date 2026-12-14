@@ -3,6 +3,7 @@ import { Trip } from './trip.model.js';
 import { Destination } from '../destinations/destination.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
+import { assertTripLimit } from '../memberships/membership.service.js';
 
 const genId = (prefix) => `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 
@@ -56,6 +57,7 @@ export const listTrips = asyncHandler(async (req, res) => {
 });
 
 export const createTrip = asyncHandler(async (req, res) => {
+  await assertTripLimit(req.user._id, Trip);
   const fields = pickTripFields(req.body);
   const days = await resolveDays(req.body.days);
 
@@ -94,6 +96,7 @@ export const deleteTrip = asyncHandler(async (req, res) => {
 export const duplicateTrip = asyncHandler(async (req, res) => {
   const source = await Trip.findOne({ _id: req.params.id, userId: req.user._id }).lean();
   if (!source) throw new ApiError(404, 'Trip not found.');
+  await assertTripLimit(req.user._id, Trip);
 
   // Fresh ids throughout, and never copy _id/timestamps/sourceLocalId —
   // a duplicate is a brand-new trip that happens to start with the same
@@ -130,6 +133,12 @@ export const importTrips = asyncHandler(async (req, res) => {
         results.skipped.push({ sourceLocalId, tripId: existing._id, reason: 'Already imported.' });
         continue;
       }
+
+      // Checked per item (not once for the whole batch) so a plan's trip
+      // limit is respected exactly — the first N importable trips that
+      // fit succeed, and the rest are reported as individually failed
+      // rather than aborting the whole import.
+      await assertTripLimit(req.user._id, Trip);
 
       const picked = pickTripFields(fields);
       const days = await resolveDays(fields.days);
