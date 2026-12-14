@@ -343,11 +343,21 @@ everywhere one is looked up, changed, or removed:
   domains) is a deployment decision still open — see `docs/AUTHENTICATION.md`'s "Cookie and
   domain assumptions". Local development is unaffected (same registrable domain,
   different port).
-- (Phase 6) Membership trip-count limits (e.g. "Explorer plan: up to 3 trips") are
-  enforced only in the frontend, same as before this phase — there is no server-side cap
-  on how many trips an authenticated account can create. This is a deliberate scope
-  decision (the brief did not ask to make membership/billing itself real), not an
-  oversight, but it means the limit is purely a UX nudge, not a real quota.
+- (Phase 6, superseded by Phase 13) Membership trip-count limits (e.g. "Explorer plan:
+  up to 3 trips") were enforced only in the frontend through Phase 12 — there was no
+  server-side cap on how many trips an authenticated account could create. **As of
+  Phase 13, this is real, server-side enforcement**: `assertTripLimit` in
+  `server/src/modules/memberships/membership.service.js` is called from
+  `trip.controller.js`'s `createTrip`, `duplicateTrip`, and per-item inside
+  `importTrips`'s batch-import loop, against the account's actual current entitlement
+  (`getPlanForUser`, which treats a missing or lapsed `Membership` row as the free
+  Explorer plan, never a client-supplied value). A request that would exceed the plan's
+  trip limit is rejected with a `403`, not silently accepted and only hidden in the UI.
+  **Collection limits remain a frontend-only UX nudge** — collections have no
+  server-side persistence at all yet (still `usePersistentState`/localStorage only), so
+  there is nothing for a server-side collection-limit check to enforce against; this is
+  a deliberate, explicitly documented scope boundary (see `docs/PHASE_13_AUDIT.md`),
+  not an oversight.
 - (Phase 9) There is no site-wide notification entry point (e.g. a header bell) — the
   only place a signed-in customer sees their notifications, including
   `review.published`/`review.rejected`, is the Account page's own "Notifications"

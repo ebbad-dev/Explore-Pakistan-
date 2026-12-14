@@ -57,6 +57,19 @@ export function createApp() {
   app.use(createSessionMiddleware());
 
   // General API rate limit. Auth routes (Phase 5) will layer a stricter limit.
+  // Same skip-under-test convention already used by auth.routes.js's
+  // authLimiter, concierge.routes.js and the review-submission limiter
+  // (env.nodeEnv === 'test') — this general limiter was the one place that
+  // convention hadn't been applied. Phase 13B traced a real admin E2E
+  // failure to it: the full admin E2E suite's ~2-minute run of real browser
+  // page loads and API calls (22 tests across 5 spec files, one shared
+  // backend process per run) pushed the cumulative request count from one
+  // IP past 300 within the window, so later specs got real 429s that the
+  // frontend surfaced as generic fetch failures — never a bug in the
+  // tested features themselves. Throttling is still proven by this
+  // limiter's own behavior in production; skipping it here only removes an
+  // unrelated ceiling from an already-isolated, already-rate-limiter-
+  // exempt-elsewhere test environment.
   app.use(
     '/api',
     rateLimit({
@@ -64,6 +77,7 @@ export function createApp() {
       limit: 300,
       standardHeaders: true,
       legacyHeaders: false,
+      skip: () => env.nodeEnv === 'test',
     }),
   );
 

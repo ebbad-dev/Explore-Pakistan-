@@ -404,16 +404,17 @@ counts):**
 
 ## 15. Known bugs, limitations, technical debt and documentation contradictions
 
-- **Documentation/implementation contradiction (found this session)**: `docs/SECURITY.md`'s
+- ~~**Documentation/implementation contradiction (found this session)**: `docs/SECURITY.md`'s
   "Known limitations" section still says *"Membership trip-count limits... are enforced
-  only in the frontend... there is no server-side cap"* — **this is now false as of
-  Phase 13**; `trip.controller.js` does enforce it server-side via `assertTripLimit`.
-  `docs/SECURITY.md` was not updated when Phase 13 shipped and should be corrected in a
-  near-term pass.
-- **`docs/DEPLOYMENT.md`'s environment-variable table predates Phase 13** — it does not
-  list `PAYFAST_*`/`SAFEPAY_*` vars (which are documented correctly in
-  `server/.env.example` and `docs/PHASE_13_AUDIT.md`, just not yet reflected in
-  `DEPLOYMENT.md`'s own table).
+  only in the frontend... there is no server-side cap"*...~~ **CORRECTED in Phase 13B**
+  (`docs/PHASE_13B_AUDIT.md` §5) — the bullet now accurately describes
+  `assertTripLimit`'s real server-side enforcement, and explicitly states collection
+  limits remain frontend-only (no backend persistence exists for them).
+- ~~**`docs/DEPLOYMENT.md`'s environment-variable table predates Phase 13**...~~
+  **CORRECTED in Phase 13B** (`docs/PHASE_13B_AUDIT.md` §6) — the table now lists
+  `PAYFAST_*`/`SAFEPAY_*`, with a new section explaining provider selection,
+  production fallback behavior, and that neither adapter is verified against a real
+  sandbox.
 - **F-1 (Phase 10I, Critical) — vulnerable `mongodb` driver via old Mongoose** — **RESOLVED**:
   `mongoose` is now 9.13.4 (VERIFIED in `server/package.json`); `npm audit --omit=dev`
   in both workspaces returned **0 vulnerabilities** (VERIFIED this session, Phase 13's
@@ -424,14 +425,17 @@ counts):**
   file passes cleanly in isolation. Not a real test failure — a known Windows/
   `mongodb-memory-server` interaction. Not yet fixed by any phase; consider running
   backend CI on Linux as the more reliable source of truth.
-- **New flake-shaped finding this session, not yet root-caused**: running the *entire*
-  `playwright.admin.config.js` E2E suite together produced a failure (not a crash — an
-  element-not-found/timeout) in `e2e/admin/supplierEnquiries.spec.js`, reproduced twice
-  in a row; the same spec passes cleanly (2/2) run in isolation, and the new Phase 13
-  E2E spec (`e2e/admin/membership.spec.js`) also passes in isolation. This looks like
-  resource contention from the full suite's ~2-minute serialized runtime rather than a
-  regression, but **this was not confirmed before Phase 13 concluded** — worth
-  investigating before trusting a full combined E2E run as a release gate.
+- ~~**New flake-shaped finding this session, not yet root-caused**: running the
+  *entire* `playwright.admin.config.js` E2E suite together produced a failure (not a
+  crash — an element-not-found/timeout) in `e2e/admin/supplierEnquiries.spec.js`...~~
+  **RESOLVED in Phase 13B** (`docs/PHASE_13B_AUDIT.md`): root cause was the general
+  `/api` rate limiter in `server/src/app.js` (300 req/15 min) never having the
+  test-environment skip that every other rate limiter in this codebase already has —
+  confirmed directly via a temporary diagnostic log showing real `429`s on
+  `/auth/me`/`/destinations`/`/packages` right as the failing spec started. Fixed by
+  adding `skip: () => env.nodeEnv === 'test'`, consistent with the existing
+  `authLimiter`/concierge/review-limiter convention. Full admin E2E suite now passes
+  22/22 on two consecutive runs.
 - **F-3/F-4 (Phase 10I, low-severity, unresolved, non-blocking)**: no route-level
   code-splitting (frontend bundle is ~860 KB minified, confirmed again this session via
   `npx vite build`'s own warning); "featured destinations" query has no explicit
@@ -474,9 +478,18 @@ counts):**
 | Frontend unit/component (Vitest) | **337/337 passing** | `npx vitest run` |
 | Frontend production build | Clean; one chunk-size warning (~860 KB minified bundle, pre-existing, F-3) | `npx vite build` |
 | New Phase 13 E2E spec | **2/2 passing** in isolation | `npx playwright test --config=playwright.admin.config.js e2e/admin/membership.spec.js` |
-| Full admin E2E suite (all 7 specs) | 20/22 passing on two consecutive full runs — the 2 failures are in the pre-existing `supplierEnquiries.spec.js`, not reproduced in isolation (see §15) | `npx playwright test --config=playwright.admin.config.js` |
+| Full admin E2E suite (5 spec files, 22 tests) | 20/22 passing on two consecutive full runs at the time — **superseded, see Phase 13B addendum below** | `npx playwright test --config=playwright.admin.config.js` |
 | `npm audit --omit=dev` (root) | **0 vulnerabilities** | |
 | `npm audit --omit=dev` (`server/`) | **0 vulnerabilities** | |
+
+### Addendum — Phase 13B (2026-12-14)
+
+The full admin E2E suite row above is superseded: the root cause was found and fixed
+(see `docs/PHASE_13B_AUDIT.md`). Freshly re-run this pass: **22/22 passing**, twice in a
+row. Backend full suite also re-run clean this pass: **711/711 passing**, zero
+worker-crash flake. `docs/SECURITY.md` and `docs/DEPLOYMENT.md` were corrected — see
+`docs/PHASE_13B_AUDIT.md` for full detail. This addendum does not alter the historical
+record above it, which reflects Phase 13's own state at the time it was written.
 
 No test was run against a production or shared database — all backend tests use
 `mongodb-memory-server`; all E2E tests spin up their own ephemeral Mongo/backend/
@@ -488,10 +501,10 @@ backend 4410) and tear them down afterward.
 ### Pure engineering work (no external dependency)
 | Item | Why it matters | Suggested owner |
 |---|---|---|
-| Investigate the full-suite E2E flake in `supplierEnquiries.spec.js` (§15) | Release-gate reliability | Backend/E2E engineer |
-| Correct `docs/SECURITY.md`'s stale trip-limit claim (§15) | Documentation accuracy | Anyone, quick fix |
-| Add Phase 13's `PAYFAST_*`/`SAFEPAY_*` vars to `docs/DEPLOYMENT.md`'s table | Documentation completeness | Anyone, quick fix |
-| Commit the three untracked phase audit docs + decide fate of `artifacts/` (§16) | Repo hygiene | Anyone |
+| ~~Investigate the full-suite E2E flake in `supplierEnquiries.spec.js` (§15)~~ | **Done in Phase 13B** — root cause was the general rate limiter; fixed. | — |
+| ~~Correct `docs/SECURITY.md`'s stale trip-limit claim (§15)~~ | **Done in Phase 13B.** | — |
+| ~~Add Phase 13's `PAYFAST_*`/`SAFEPAY_*` vars to `docs/DEPLOYMENT.md`'s table~~ | **Done in Phase 13B.** | — |
+| Commit the three untracked phase audit docs + decide fate of `artifacts/` (§16) | Repo hygiene — reassessed in `docs/PHASE_13B_AUDIT.md` §10, still not staged/committed (left for the project owner's decision, per that pass's explicit instruction) | Anyone |
 | Consider Linux CI for the backend suite, or pin an older `mongodb-memory-server` (F-2) | Test reliability | Backend engineer |
 | Frontend code-splitting (F-3) | Bundle size / load time | Frontend engineer |
 
