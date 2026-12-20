@@ -77,8 +77,10 @@ describe('Admin reviews moderation queue', () => {
     window.history.pushState({}, '', '/admin/reviews?status=published');
     render(<App />);
 
-    await waitFor(() => expect(screen.getByLabelText('Filter reviews by status').value).toBe('published'));
-    expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'published', page: 1 }), expect.anything());
+    await waitFor(() => {
+      expect(screen.getByLabelText('Filter reviews by status').value).toBe('published');
+      expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'published', page: 1 }), expect.anything());
+    });
   });
 
   it('falls back to the pending default for an unrecognised status in the URL', async () => {
@@ -90,8 +92,10 @@ describe('Admin reviews moderation queue', () => {
     window.history.pushState({}, '', '/admin/reviews?status=not-a-real-status');
     render(<App />);
 
-    await waitFor(() => expect(screen.getByLabelText('Filter reviews by status').value).toBe('pending'));
-    expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }), expect.anything());
+    await waitFor(() => {
+      expect(screen.getByLabelText('Filter reviews by status').value).toBe('pending');
+      expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }), expect.anything());
+    });
   });
 
   it('switches to the published filter and resets to page one', async () => {

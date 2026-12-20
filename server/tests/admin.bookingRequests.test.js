@@ -180,6 +180,14 @@ describe('Admin booking-request management', () => {
       expect(withConfirmation.body.data.status).toBe('confirmed');
       expect(withConfirmation.body.data.confirmation.method).toBe('operator-email');
       expect(withConfirmation.body.data.confirmation.recordedByAdminId).toBe(String(admin._id));
+      expect(withConfirmation.body.data.confirmation).toEqual({
+        method: 'operator-email', reference: 'OP-REF-1', confirmedAt: '2026-06-01T00:00:00.000Z',
+        internalExplanation: 'Operator replied by email.', recordedByAdminId: String(admin._id),
+      });
+      const detail = await agent.get(`/api/v1/admin/booking-requests/${req._id}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.data.confirmation).toEqual(withConfirmation.body.data.confirmation);
+      expect(detail.body.data.statusHistory.at(-1).actorUserId).toBe(String(admin._id));
       expect(await AuditLog.countDocuments({ action: 'booking.confirm' })).toBe(1);
     });
 

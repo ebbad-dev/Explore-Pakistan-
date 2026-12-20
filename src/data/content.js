@@ -27,7 +27,7 @@ export const FAQ_ITEMS = [
   { id: 'prices', q: 'Where do the package prices come from?', a: 'Each price is a starting rate published by a named tour operator, with a link to the source page and the date we checked it. Rates change, so always confirm the final price, dates and inclusions with the operator before you pay.' },
   { id: 'booking', q: 'Can I book a tour or service here?', a: 'No. Explore Pakistan never takes bookings, holds availability or confirms a reservation on anyone’s behalf. You can submit a travel inquiry for a package, or send an enquiry to a listed supplier — either one is forwarded for a human to review, not an instant or confirmed booking. The actual booking, pricing and confirmation always happen directly with the tour operator or supplier.' },
   { id: 'enquiry-status', q: 'What happens after I send an inquiry or a supplier enquiry?', a: 'It’s saved to your account with a reference number, and you’ll see its status (for example “pending”, “acknowledged” or “supplier contacted”) update as our team reviews it. If you asked us to notify a supplier, we may email them the details you provided — this is never automatic, and it is never a confirmation that the supplier can take you on, has availability, or has agreed to anything. You can cancel an open inquiry or enquiry at any time from your account.' },
-  { id: 'saved', q: 'Where are my trips and saved places stored?', a: 'In this browser on this device. They stay after a refresh, but they won’t appear on another device, and clearing your browser data removes them.' },
+  { id: 'saved', q: 'Where are my trips and saved places stored?', a: 'As a guest, your trips and saved places are stored in this browser. When you sign in, trips and saved places are saved to your account and can be accessed on other devices. Guest items that fail to import remain in this browser until you retry. Collections, passport stamps, comparisons and packing lists stay in this browser even when you’re signed in. Clearing browser data removes local items.' },
   { id: 'concierge', q: 'How does the travel concierge make recommendations?', a: 'It matches what you tell it — days, budget, season, interests and starting city — against our curated destination guides and sourced package rates. It does not check live weather, road status or availability.' },
   { id: 'partners', q: 'Are the suppliers on the Partners page verified or vetted?', a: 'Only as far as we say so on each listing. Every supplier shows its own honest status for identity, government registration, licensing and partnership — most are “not checked” or “not independently verified” unless we state otherwise. A supplier appearing on Partners is never a claim that Explore Pakistan has vetted, endorsed or partnered with them.' },
   { id: 'membership', q: 'What does membership include?', a: 'Explorer is free, with no sign-up or payment. Explorer Plus and Trailblazer are a one-time annual payment that raises your account’s trip-plan limit (enforced on our server, not just in your browser) and adds proposed member savings on selected packages — Trailblazer also unlocks the passport regional challenges. These are Explore Pakistan’s own programme terms, not a tour operator’s offer.' },
@@ -56,14 +56,23 @@ export const CURATED_ROUTES = [
 ];
 
 
+const heroRecord = MEDIA.extras?.['home-hero'];
+const approvedPoster = heroRecord?.approved === true ? heroRecord : null;
+
 export const HERO_MEDIA = {
-  // Poster is a bundled local file; its author and licence live in the manifest and on /credits.
-  poster: MEDIA.extras?.['home-hero']?.path || '',
-  posterAlt: MEDIA.extras?.['home-hero']?.alt || 'Hunza Valley at golden hour, seen from Eagle’s Nest',
+  // The photograph and its caption share the approved manifest record.
+  poster: approvedPoster?.path || '',
+  posterAlt: approvedPoster?.alt || '',
+  posterCaption: approvedPoster?.caption || '',
+  posterWidth: approvedPoster?.width,
+  posterHeight: approvedPoster?.height,
+  posterThumb: approvedPoster?.thumb || '',
+  posterMobile: approvedPoster?.mobileVariant?.path || '',
+  posterThumbWidth: 640,
+  posterThumbHeight: 412,
   // Pexels clip (Pexels licence: free to use, attribution not required). Source kept as an internal record.
   video: 'https://videos.pexels.com/video-files/29278952/12628629_3840_2160_30fps.mp4',
   videoSource: 'https://www.pexels.com/video/stunning-aerial-view-of-mountain-road-in-pakistan-29278952/',
   audio: '/audio/nature-peaceful.m4a',
-  coords: '36.32° N · 74.66° E',
 };
 

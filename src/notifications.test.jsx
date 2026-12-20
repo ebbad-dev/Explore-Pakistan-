@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react';
 
 vi.mock('./services/api/hydrateAppData.js', () => ({
   hydrateAppData: () => Promise.resolve({ destinationCount: 0, packageCount: 0 }),
@@ -198,7 +198,10 @@ describe('Account notifications panel', () => {
     render(<App />);
 
     await screen.findByText('Couldn’t load notifications');
-    fireEvent.click(screen.getByText('Try again'));
+    const panel = screen.getByRole('heading', { name: 'Notifications' }).closest('.panel');
+    expect(panel).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.getByText('Your review was published')).toBeTruthy());
+    expect(attempt).toBe(2);
   });
 });

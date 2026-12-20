@@ -96,10 +96,16 @@ describe('Booking transactional emails', () => {
     let csrf = await getCsrf(agent);
     const created = await agent.post('/api/v1/booking-requests').set('x-csrf-token', csrf).send(validInquiry());
     const id = created.body.data._id;
+    expect(created.status).toBe(201);
+    expect(id).toMatch(/^[a-f0-9]{24}$/);
+    expect(String((await BookingRequest.findById(id))._id)).toBe(id);
     _resetEmailProviderForTests();
 
     csrf = await getCsrf(agent);
-    await agent.post(`/api/v1/booking-requests/${id}/cancel`).set('x-csrf-token', csrf).send({});
+    const cancelled = await agent.post(`/api/v1/booking-requests/${id}/cancel`).set('x-csrf-token', csrf).send({});
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.data._id).toBe(id);
+    expect(cancelled.body.data.requestNumber).toBe(created.body.data.requestNumber);
 
     const sent = getEmailProvider()._sent;
     expect(sent).toHaveLength(1);

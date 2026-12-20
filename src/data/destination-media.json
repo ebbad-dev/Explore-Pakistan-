@@ -2438,6 +2438,7 @@
       "id": "home-hero",
       "path": "/images/hero/hunza-eagles-nest.webp",
       "thumb": "/images/hero/hunza-eagles-nest.thumb.webp",
+      "mobileVariant": {"path":"/images/hero/hunza-eagles-nest.mobile.webp","width":960,"height":823,"bytes":131218,"crop":[200,0,1400,1029],"derivation":"Same approved mobile art-direction crop from original 1600x1029 photograph, WebP re-encoded for mobile transfer; no upscaling. Original author, source and CC BY-SA 4.0 apply.","sourceSha256":"4376e1f9cd768ebd970c2645370354400a9b4268bf04227571fe7325847c2e1e","sha256":"d685e9af56ec2452f793aac4e0aab2e083d41a1b4f6e524439db1481a6f935bc"},
       "width": 1600,
       "height": 1029,
       "title": "Hunza Valley from Eagle's Nest",

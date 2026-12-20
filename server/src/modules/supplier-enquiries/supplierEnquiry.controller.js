@@ -2,6 +2,7 @@ import {
   SupplierEnquiry, CUSTOMER_CANCELLABLE_STATUSES, SUPPLIER_ENQUIRY_STATUS_TRANSITIONS, generateEnquiryNumber,
 } from './supplierEnquiry.model.js';
 import { Supplier } from '../suppliers/supplier.model.js';
+import { toCustomerSupplierEnquiry } from './supplierEnquiry.dto.js';
 import { Trip } from '../trips/trip.model.js';
 import { IDEMPOTENCY_KEY_PATTERN } from './supplierEnquiry.validation.js';
 import { ok } from '../../utils/apiResponse.js';
@@ -34,16 +35,6 @@ const STATUS_NOTIFICATION_TITLES = {
   cancelled: 'Enquiry cancelled',
 };
 
-// Never includes adminNotes or supplierNotifications — same private/
-// customer-visible split bookingRequest.controller.js enforces once here
-// rather than trusting every call site to remember.
-function toCustomerView(doc) {
-  const obj = doc.toObject();
-  delete obj.adminNotes;
-  delete obj.supplierNotifications;
-  return obj;
-}
-
 // Deliberately the same safe shape as supplier.controller.js's
 // toPublicSupplier — an enquiry snapshot of a supplier is no less
 // sensitive than the public listing it was raised from.
@@ -71,7 +62,7 @@ export const createSupplierEnquiry = asyncHandler(async (req, res) => {
   if (idempotencyKey) {
     const existing = await SupplierEnquiry.findOne({ userId: req.user._id, idempotencyKey }).select('-adminNotes -supplierNotifications');
     if (existing) {
-      ok(res, toCustomerView(existing), 'Enquiry already received.', 200);
+      ok(res, toCustomerSupplierEnquiry(existing), 'Enquiry already received.', 200);
       return;
     }
   }
@@ -145,7 +136,7 @@ export const createSupplierEnquiry = asyncHandler(async (req, res) => {
     enquiryId: doc.enquiryNumber, statusUrl: `${env.appPublicUrl}/account`,
   }));
 
-  ok(res, toCustomerView(doc), 'Enquiry received.', 201);
+  ok(res, toCustomerSupplierEnquiry(doc), 'Enquiry received.', 201);
 });
 
 export const listMySupplierEnquiries = asyncHandler(async (req, res) => {
@@ -157,7 +148,7 @@ export const listMySupplierEnquiries = asyncHandler(async (req, res) => {
     SupplierEnquiry.countDocuments(filter),
   ]);
 
-  ok(res, { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
+  ok(res, { items: items.map(toCustomerSupplierEnquiry), pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
 });
 
 export const getMySupplierEnquiry = asyncHandler(async (req, res) => {
@@ -165,7 +156,7 @@ export const getMySupplierEnquiry = asyncHandler(async (req, res) => {
   // Same cross-user-isolation pattern as Trip/BookingRequest — a 404 either
   // way, never a 403 that would confirm the id exists.
   if (!doc) throw new ApiError(404, 'Supplier enquiry not found.');
-  ok(res, doc.toObject());
+  ok(res, toCustomerSupplierEnquiry(doc));
 });
 
 export const cancelMySupplierEnquiry = asyncHandler(async (req, res) => {
@@ -206,7 +197,7 @@ export const cancelMySupplierEnquiry = asyncHandler(async (req, res) => {
     enquiryId: doc.enquiryNumber, status: 'cancelled', statusUrl: `${env.appPublicUrl}/account`,
   }));
 
-  ok(res, toCustomerView(doc), 'Enquiry cancelled.');
+  ok(res, toCustomerSupplierEnquiry(doc), 'Enquiry cancelled.');
 });
 
 // --- Admin (authenticate + authorize('admin'), applied by the router) ---

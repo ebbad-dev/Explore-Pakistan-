@@ -31,6 +31,9 @@ export async function hydrateAppData({ signal } = {}) {
     throw new Error('The server returned no destinations or packages.');
   }
 
+  // A superseded route/retry must never publish a stale catalogue.
+  if (signal?.aborted) throw new DOMException('Catalogue request aborted', 'AbortError');
+
   replaceContents(DESTINATIONS, destinations);
   replaceContents(TOUR_PACKAGES, packages);
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent, within, act } from '@testing-library/react';
 
 function statGrid() {
   return within(document.querySelector('.admin-stat-grid'));
@@ -36,16 +36,17 @@ describe('Admin dashboard review statistics', () => {
   it('shows a loading state before the API resolves', async () => {
     vi.doMock('../../services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(ADMIN_USER) }));
     let resolveDashboard;
-    vi.doMock('../../services/api/admin.js', () => ({
-      getDashboard: () => new Promise((resolve) => { resolveDashboard = resolve; }),
-    }));
+    const dashboardPromise = new Promise((resolve) => { resolveDashboard = resolve; });
+    const getDashboard = vi.fn(() => dashboardPromise);
+    vi.doMock('../../services/api/admin.js', () => ({ getDashboard }));
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin');
     render(<App />);
 
-    await waitFor(() => expect(screen.getByText('Loading dashboard…')).toBeTruthy());
-    resolveDashboard(dashboardData());
+    await waitFor(() => expect(getDashboard).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Loading dashboard…')).toBeTruthy();
+    await act(async () => { resolveDashboard(dashboardData()); await dashboardPromise; });
     await waitFor(() => expect(statGrid().getByText('Reviews')).toBeTruthy());
   });
 

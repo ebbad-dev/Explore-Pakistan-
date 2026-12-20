@@ -3,6 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Compact home only: discover the approved responsive poster before the React entry loads. -->
+    <script>
+      if (location.pathname === "/" && matchMedia("(max-width: 767.98px), (max-height: 500px)").matches) {
+        const poster = document.createElement("link");
+        poster.rel = "preload"; poster.as = "image"; poster.type = "image/webp";
+        poster.href = "/images/hero/hunza-eagles-nest.mobile.webp"; poster.fetchPriority = "high";
+        document.head.appendChild(poster);
+      }
+    </script>
     <title>Explore Pakistan — Discover, plan and prepare</title>
     <meta name="description" content="Discover Pakistan's valleys, coastlines, cities and heritage. Compare places, read source-linked tour rates, and build an itinerary you can print." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

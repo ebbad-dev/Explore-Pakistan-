@@ -5,6 +5,7 @@ import { QUIZ_QUESTIONS } from './quiz.js';
 import { PACKING_RULES, FAQ_ITEMS, SEASON_GUIDE, CURATED_ROUTES, HERO_MEDIA } from './content.js';
 import { DESTINATIONS } from './destinations.js';
 import { SEASONS, CITIES, COMPANIONS } from './taxonomy.js';
+import MEDIA from './destination-media.json';
 
 const destinationIds = new Set(DESTINATIONS.map((d) => d.id));
 
@@ -101,9 +102,18 @@ describe('CURATED_ROUTES', () => {
 });
 
 describe('HERO_MEDIA', () => {
-  it('has a video, audio path and coordinate label', () => {
+  it('has a video, audio path and approved poster provenance', () => {
     expect(HERO_MEDIA.video).toMatch(/^https:\/\//);
     expect(HERO_MEDIA.audio).toMatch(/^\//);
-    expect(typeof HERO_MEDIA.coords).toBe('string');
+    const poster = MEDIA.extras['home-hero'];
+    expect(poster.approved).toBe(true);
+    expect(poster.caption.trim()).not.toBe('');
+    expect(HERO_MEDIA.poster).toBe(poster.path);
+    expect(HERO_MEDIA.posterAlt).toBe(poster.alt);
+    expect(HERO_MEDIA.posterCaption).toBe(poster.caption);
+    expect(HERO_MEDIA.posterWidth).toBe(poster.width);
+    expect(HERO_MEDIA.posterHeight).toBe(poster.height);
+    expect(HERO_MEDIA.posterThumb).toBe(poster.thumb);
+    expect(HERO_MEDIA).not.toHaveProperty('coords');
   });
 });

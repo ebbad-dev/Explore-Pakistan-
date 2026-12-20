@@ -1,5 +1,6 @@
 import { BookingRequest, CUSTOMER_CANCELLABLE_STATUSES, BOOKING_STATUS_TRANSITIONS, generateRequestNumber } from './bookingRequest.model.js';
 import { Package } from '../packages/package.model.js';
+import { toCustomerBookingRequest } from './bookingRequest.dto.js';
 import { IDEMPOTENCY_KEY_PATTERN } from './bookingRequest.validation.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
@@ -43,15 +44,6 @@ const STATUS_NOTIFICATION_TITLES = {
   cancelled: 'Inquiry cancelled',
 };
 
-// Never includes adminNotes — the private/customer-visible split is
-// enforced here, once, rather than trusting every call site to remember
-// to strip it. Used by every customer-facing response in this file.
-function toCustomerView(doc) {
-  const obj = doc.toObject();
-  delete obj.adminNotes;
-  return obj;
-}
-
 function buildPackageSnapshot(pkg) {
   return {
     slug: pkg.slug,
@@ -81,7 +73,7 @@ export const createBookingRequest = asyncHandler(async (req, res) => {
   if (idempotencyKey) {
     const existing = await BookingRequest.findOne({ userId: req.user._id, idempotencyKey }).select('-adminNotes');
     if (existing) {
-      ok(res, toCustomerView(existing), 'Inquiry already received.', 200);
+      ok(res, toCustomerBookingRequest(existing), 'Inquiry already received.', 200);
       return;
     }
   }
@@ -155,7 +147,7 @@ export const createBookingRequest = asyncHandler(async (req, res) => {
     bookingId: doc.requestNumber, statusUrl: `${env.appPublicUrl}/account`,
   }));
 
-  ok(res, toCustomerView(doc), 'Inquiry received.', 201);
+  ok(res, toCustomerBookingRequest(doc), 'Inquiry received.', 201);
 });
 
 export const listMyBookingRequests = asyncHandler(async (req, res) => {
@@ -167,7 +159,7 @@ export const listMyBookingRequests = asyncHandler(async (req, res) => {
     BookingRequest.countDocuments(filter),
   ]);
 
-  ok(res, { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
+  ok(res, { items: items.map(toCustomerBookingRequest), pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
 });
 
 export const getMyBookingRequest = asyncHandler(async (req, res) => {
@@ -176,7 +168,7 @@ export const getMyBookingRequest = asyncHandler(async (req, res) => {
   // same cross-user-isolation pattern as Trip/Favorite (never a 403, which
   // would confirm the id is valid and just not theirs).
   if (!doc) throw new ApiError(404, 'Booking request not found.');
-  ok(res, doc.toObject());
+  ok(res, toCustomerBookingRequest(doc));
 });
 
 export const cancelMyBookingRequest = asyncHandler(async (req, res) => {
@@ -217,7 +209,7 @@ export const cancelMyBookingRequest = asyncHandler(async (req, res) => {
     bookingId: doc.requestNumber, status: 'cancelled', statusUrl: `${env.appPublicUrl}/account`,
   }));
 
-  ok(res, toCustomerView(doc), 'Inquiry cancelled.');
+  ok(res, toCustomerBookingRequest(doc), 'Inquiry cancelled.');
 });
 
 // --- Admin (authenticate + authorize('admin'), applied by the router) ---

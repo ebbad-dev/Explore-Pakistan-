@@ -208,7 +208,7 @@ describe('Admin supplier-enquiry management', () => {
     });
 
     it('sends via the real email abstraction and records who/when/to whom — never pretends success on failure', async () => {
-      await createUser({ email: 'admin@example.com', role: 'admin' });
+      const admin = await createUser({ email: 'admin@example.com', role: 'admin' });
       const traveler = await createUser({ email: 'traveler@example.com' });
       const supplier = await makeSupplier({ publicContactMethods: { email: ['contact@hunzavalleytours.example.com'] } });
       const enquiry = await createEnquiry({ userId: traveler._id, supplierId: supplier._id });
@@ -221,6 +221,12 @@ describe('Admin supplier-enquiry management', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.supplierNotifications).toHaveLength(1);
       expect(res.body.data.supplierNotifications[0].sentTo).toBe('contact@hunzavalleytours.example.com');
+      const detail = await agent.get(`/api/v1/admin/supplier-enquiries/${enquiry._id}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.data.supplierNotifications).toEqual(res.body.data.supplierNotifications);
+      expect(detail.body.data.supplierNotifications[0].sentByAdminId).toBe(String(admin._id));
+      const stored = await SupplierEnquiry.findById(enquiry._id).lean();
+      expect(detail.body.data.supplierNotifications[0].sentAt).toBe(stored.supplierNotifications[0].sentAt.toISOString());
       expect(await AuditLog.countDocuments({ action: 'supplierEnquiry.notify-supplier' })).toBe(1);
 
       // A real send failure must surface to the admin as an error, not a

@@ -1,7 +1,7 @@
 // Explore Pakistan — Travel Guide & Trip Planner
 // Core Imports & App Constants
 import {
-  Children, cloneElement, Component, createContext, Fragment, useCallback,
+  Children, cloneElement, Component, createContext, Fragment, lazy, Suspense, useCallback,
   useContext, useEffect, useId, useMemo, useRef, useState,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -72,7 +72,8 @@ import * as suppliersApi from './services/api/suppliers.js';
 import * as supplierEnquiriesApi from './services/api/supplierEnquiries.js';
 import * as membershipsApi from './services/api/memberships.js';
 import { ApiError } from './services/api/client.js';
-import { AdminApp } from './admin/AdminApp.jsx';
+// The admin route has its own entry boundary; public routes must not download all admin pages.
+const AdminApp = lazy(() => import('./admin/AdminApp.jsx').then(({ AdminApp }) => ({ default: AdminApp })));
 
 // Motion tokens
 const MOTION = {
@@ -351,12 +352,58 @@ function NumberInput({ value, onChange, min = 0, step = 1, ...rest }) {
   );
 }
 
-/** Scroll to top on route change (respects anchors). */
-function ScrollToTop() {
-  const { pathname, hash } = useLocation();
+/** Move focus once per pathname change, leaving fragment navigation to its target. */
+export function ScrollToTop() {
+  const { pathname, hash, search } = useLocation();
+  const previousPath = useRef(pathname);
   useEffect(() => {
-    if (!hash) window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [pathname, hash]);
+    const changed = previousPath.current !== pathname;
+    previousPath.current = pathname;
+    if (!changed || hash) return;
+
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    const main = document.getElementById('main');
+    if (!main) return;
+    const dialogSelector = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
+    const hasDialog = () => Boolean(document.querySelector(dialogSelector));
+    if (hasDialog()) return;
+
+    let observer;
+    let timer;
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      observer?.disconnect();
+      window.clearTimeout(timer);
+      document.removeEventListener('focusin', stop, true);
+      document.removeEventListener('pointerdown', stop, true);
+      document.removeEventListener('keydown', stop, true);
+    };
+    const focusHeading = () => {
+      if (stopped || !main.isConnected || hasDialog()) {
+        stop();
+        return;
+      }
+      const heading = Array.from(main.querySelectorAll('h1')).find((node) => {
+        if (node.closest('[hidden], [inert], [aria-hidden="true"], [aria-busy="true"], dialog, [role="dialog"], [role="alertdialog"]')) return false;
+        const style = window.getComputedStyle(node);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      });
+      if (!heading) return;
+      stop();
+      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    };
+    focusHeading();
+    if (stopped) return;
+    observer = new MutationObserver(focusHeading);
+    observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'aria-hidden', 'aria-busy', 'class', 'style'] });
+    document.addEventListener('focusin', stop, true);
+    document.addEventListener('pointerdown', stop, true);
+    document.addEventListener('keydown', stop, true);
+    timer = window.setTimeout(stop, 5000);
+    return stop;
+  }, [pathname, hash, search]);
   return null;
 }
 
@@ -418,14 +465,24 @@ function AppProvider({ children }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    let active = true;
+    const finish = () => {
+      if (!active) return;
+      active = false;
+      window.clearTimeout(timeout);
+      setAuthStatus('ready');
+    };
+    // Keep the established guest fallback on a rejected or timed-out session
+    // probe; unknown/late session responses never grant signed-in UI access.
+    const timeout = window.setTimeout(() => { finish(); controller.abort(); }, 10000);
     authApi.getCurrentUser({ signal: controller.signal })
-      .then((user) => setAuthUser(user))
+      .then((user) => { if (active) setAuthUser(user); })
       .catch((err) => {
-        if (err.name === 'AbortError') return;
+        if (!active || controller.signal.aborted) return;
         console.error('[Explore Pakistan] failed to restore session', err);
       })
-      .finally(() => setAuthStatus('ready'));
-    return () => controller.abort();
+      .finally(finish);
+    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
   }, []);
 
   const refreshMembership = useCallback(() => {
@@ -1017,9 +1074,9 @@ function Wordmark() {
   );
 }
 
-function SiteHeader({ onSearch }) {
+function SiteHeader({ onSearch, catalogReady }) {
   const { pathname } = useLocation();
-  const { profile, comparison, ambientPlaying, toggleAmbient } = useApp();
+  const { profile, authStatus, comparison, ambientPlaying, toggleAmbient } = useApp();
   const scrolled = useScrolled();
   const [menuOpen, setMenuOpen] = useState(false);
   const overHero = pathname === '/' && !scrolled;
@@ -1033,13 +1090,13 @@ function SiteHeader({ onSearch }) {
           {NAV_LINKS.map((l) => <NavLink key={l.to} to={l.to} className="site-nav__link">{l.label}</NavLink>)}
         </nav>
         <div className="site-header__actions">
-          <button type="button" className="icon-btn" onClick={onSearch} aria-label="Search destinations and stories" title="Search ( / )"><Search size={20} aria-hidden="true" /></button>
-          {comparison.length > 0 && (
+          <button type="button" className="icon-btn" onClick={onSearch} disabled={!catalogReady} aria-label="Search destinations and stories" title="Search ( / )"><Search size={20} aria-hidden="true" /></button>
+          {catalogReady && comparison.length > 0 && (
             <Link to="/compare" className="icon-btn icon-btn--badge d-none d-md-inline-flex" aria-label={`Compare ${comparison.length} places`}>
               <Scale size={20} aria-hidden="true" /><span className="badge-dot">{comparison.length}</span>
             </Link>
           )}
-          <Link to="/account" className="icon-btn d-none d-md-inline-flex" aria-label={profile.signedIn ? `Account: ${profile.name}` : 'Sign in or create a profile'}>
+          <Link to="/account" className="icon-btn d-none d-md-inline-flex" aria-label={authStatus === 'loading' ? 'Account' : profile.signedIn ? `Account: ${profile.name}` : 'Sign in or create a profile'}>
             {profile.signedIn ? <span className="avatar-initial">{(profile.name || '?').slice(0, 1).toUpperCase()}</span> : <User size={20} aria-hidden="true" />}
           </Link>
           <button
@@ -1059,7 +1116,7 @@ function SiteHeader({ onSearch }) {
       <Modal open={menuOpen} onClose={closeMenu} title="Menu" variant="side" className="mobile-menu">
         <nav aria-label="Mobile">
           <ul className="mobile-menu__list">
-            {[{ to: '/', label: 'Home' }, ...NAV_LINKS, { to: '/plan', label: 'Plan a trip' }, { to: '/concierge', label: 'Travel concierge' }, { to: '/quiz', label: 'Quiz me' }, { to: '/saved', label: 'Saved & passport' }, { to: '/toolkit', label: 'Travel toolkit' }, { to: '/compare', label: `Compare${comparison.length ? ` (${comparison.length})` : ''}` }, { to: '/account', label: profile.signedIn ? 'Your account' : 'Sign in' }].map((l) => (
+            {[{ to: '/', label: 'Home' }, ...NAV_LINKS, { to: '/plan', label: 'Plan a trip' }, { to: '/concierge', label: 'Travel concierge' }, { to: '/quiz', label: 'Quiz me' }, { to: '/saved', label: 'Saved & passport' }, { to: '/toolkit', label: 'Travel toolkit' }, { to: '/compare', label: `Compare${comparison.length ? ` (${comparison.length})` : ''}` }, { to: '/account', label: authStatus === 'loading' ? 'Account' : profile.signedIn ? 'Your account' : 'Sign in' }].map((l) => (
               <li key={l.to}><NavLink to={l.to} end={l.to === '/'} onClick={closeMenu}>{l.label}<ChevronRight size={18} aria-hidden="true" /></NavLink></li>
             ))}
           </ul>
@@ -1077,9 +1134,9 @@ function SearchDialog({ open, onClose }) {
   const [active, setActive] = useState(0);
   const listId = useId();
   useEffect(() => { if (open) { setQuery(''); setActive(0); } }, [open]);
-  const results = useMemo(() => buildSearchResults(query), [query]);
+  const results = buildSearchResults(query);
   const suggestions = [
-    ...['hunza', 'lahore', 'fairy-meadows', 'makli-thatta'].map((id) => ({ type: 'Popular', id, label: getDestination(id).name, sub: regionName(getDestination(id).region), to: `/destinations/${id}` })),
+    ...['hunza', 'lahore', 'fairy-meadows', 'makli-thatta'].map(getDestination).filter(Boolean).map((d) => ({ type: 'Popular', id: d.id, label: d.name, sub: regionName(d.region), to: `/destinations/${d.id}` })),
     { type: 'Category', id: 'hidden', label: 'Hidden gems', sub: 'Lesser-known places', to: '/explore?hidden=1' },
     { type: 'Category', id: 'heritage', label: 'Heritage', sub: 'Forts, mosques and ancient cities', to: '/explore?category=heritage' },
   ];
@@ -1135,6 +1192,33 @@ function SearchDialog({ open, onClose }) {
   );
 }
 
+const COMPACT_QUERY = '(max-width: 767.98px), (max-height: 500px)';
+function useMediaQuery(query, fallback = false) {
+  const [matches, setMatches] = useState(() => typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : fallback);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const media = window.matchMedia(query);
+    const sync = () => setMatches(media.matches);
+    sync();
+    if (media.addEventListener) { media.addEventListener('change', sync); return () => media.removeEventListener('change', sync); }
+    media.addListener?.(sync);
+    return () => media.removeListener?.(sync);
+  }, [query]);
+  return matches;
+}
+function useSaveData() {
+  const [saveData, setSaveData] = useState(() => Boolean(navigator.connection?.saveData));
+  useEffect(() => {
+    const connection = navigator.connection;
+    if (!connection) return undefined;
+    const sync = () => setSaveData(Boolean(connection.saveData));
+    sync();
+    connection.addEventListener?.('change', sync);
+    return () => connection.removeEventListener?.('change', sync);
+  }, []);
+  return saveData;
+}
+
 // Footer observer
 function useFooterInView() {
   const [inView, setInView] = useState(false);
@@ -1149,26 +1233,28 @@ function useFooterInView() {
   return inView;
 }
 
-function ConciergeLauncher({ tucked }) {
+function ConciergeLauncher({ tucked, catalogReady }) {
   const { pathname } = useLocation();
   const { conciergeOpen, setConciergeOpen } = useApp();
+  const closeConcierge = useCallback(() => setConciergeOpen(false), [setConciergeOpen]);
   // Hidden on the concierge page itself and on form-focused pages, where it would cover fields on phones.
   if (['/concierge', '/account', '/contact'].some((p) => pathname.startsWith(p))) return null;
   return (
     <>
-      <button type="button" className={cx('concierge-launcher', tucked && 'is-tucked')} onClick={() => setConciergeOpen(true)} aria-label="Open the travel concierge" tabIndex={tucked ? -1 : 0} aria-hidden={tucked || undefined}>
+      <button type="button" className={cx('concierge-launcher', tucked && 'is-tucked')} onClick={() => setConciergeOpen(true)} aria-label="Ask the concierge — open the travel concierge" tabIndex={tucked ? -1 : 0} aria-hidden={tucked || undefined}>
         <Compass size={22} aria-hidden="true" />
         <span className="concierge-launcher__tip" aria-hidden="true">Ask the concierge</span>
       </button>
-      <Modal open={conciergeOpen} onClose={() => setConciergeOpen(false)} title="Travel concierge" variant="side" className="concierge-drawer">
-        <ConciergeChat compact onNavigate={() => setConciergeOpen(false)} />
+      <Modal open={conciergeOpen} onClose={closeConcierge} title="Travel concierge" variant="side" className="concierge-drawer">
+        <ConciergeChat compact catalogReady={catalogReady} onNavigate={() => setConciergeOpen(false)} />
       </Modal>
     </>
   );
 }
 
 function CompareTray({ tucked }) {
-  const { comparison } = useApp();
+  const { comparison: comparisonIds } = useApp();
+  const comparison = comparisonIds.filter((id) => getDestination(id));
   const { pathname } = useLocation();
   if (!comparison.length || pathname === '/compare') return null;
   return (
@@ -1191,11 +1277,13 @@ function FloatingWhatsApp({ tucked }) {
       target="_blank"
       rel="noopener noreferrer"
       className={cx('whatsapp-float', tucked && 'is-tucked')}
+      tabIndex={tucked ? -1 : undefined}
+      aria-hidden={tucked || undefined}
       aria-label="Chat with Explore Pakistan on WhatsApp (0313 7813498)"
       title={`WhatsApp: ${CONTACT_WHATSAPP_DISPLAY}`}
     >
       <WhatsAppMark size={24} />
-      <span className="whatsapp-float__tip" aria-hidden="true">WhatsApp: ${CONTACT_WHATSAPP_DISPLAY}</span>
+      <span className="whatsapp-float__tip" aria-hidden="true">WhatsApp: {CONTACT_WHATSAPP_DISPLAY}</span>
     </a>
   );
 }
@@ -1217,10 +1305,10 @@ function SiteFooter() {
               <span className="site-footer__contact-label">Explore Pakistan Support:</span>
               <div className="site-footer__contact-links">
                 <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="site-footer__contact-pill site-footer__contact-pill--whatsapp" title={`WhatsApp: ${CONTACT_WHATSAPP_DISPLAY}`}>
-                  <WhatsAppMark size={16} /> <span>${CONTACT_WHATSAPP_DISPLAY}</span>
+                  <WhatsAppMark size={16} /> <span>{CONTACT_WHATSAPP_DISPLAY}</span>
                 </a>
                 <a href={mailtoHref} className="site-footer__contact-pill site-footer__contact-pill--email" title={`Email: ${CONTACT_EMAIL}`}>
-                  <Mail size={16} /> <span>${CONTACT_EMAIL}</span>
+                  <Mail size={16} /> <span>{CONTACT_EMAIL}</span>
                 </a>
               </div>
             </div>
@@ -1267,9 +1355,9 @@ function SiteFooter() {
         <div className="site-footer__base">
           <span>© {new Date().getFullYear()} Explore Pakistan</span>
           <div className="site-footer__base-links">
-            <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="footer-contact-link"><WhatsAppMark size={14} /> ${CONTACT_WHATSAPP_DISPLAY}</a>
+            <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="footer-contact-link"><WhatsAppMark size={14} /> {CONTACT_WHATSAPP_DISPLAY}</a>
             <span aria-hidden="true">•</span>
-            <a href={mailtoHref} className="footer-contact-link"><Mail size={14} /> ${CONTACT_EMAIL}</a>
+            <a href={mailtoHref} className="footer-contact-link"><Mail size={14} /> {CONTACT_EMAIL}</a>
           </div>
         </div>
       </div>
@@ -1278,34 +1366,40 @@ function SiteFooter() {
 }
 
 /** Layout: header, routed page, footer, and global floating UI. */
-function Layout({ children }) {
+function Layout({ children, catalogReady, chromeReady }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const { pathname } = useLocation();
   const footerInView = useFooterInView();
+  const compactTools = useMediaQuery(COMPACT_QUERY, true);
+  const [toolsFocused, setToolsFocused] = useState(false);
+  const { conciergeOpen } = useApp();
+  const tuckTools = footerInView && !compactTools && !toolsFocused && !conciergeOpen;
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   useEffect(() => {
     const onKey = (e) => {
       const tag = (e.target.tagName || '').toLowerCase();
-      if (e.key === '/' && !['input', 'textarea', 'select'].includes(tag) && !e.target.isContentEditable) { e.preventDefault(); setSearchOpen(true); }
+      if (chromeReady && e.key === '/' && !['input', 'textarea', 'select'].includes(tag) && !e.target.isContentEditable) { e.preventDefault(); setSearchOpen(true); }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [chromeReady]);
   return (
     <>
       <ScrollToTop />
-      <SiteHeader onSearch={() => setSearchOpen(true)} />
+      <SiteHeader catalogReady={chromeReady} onSearch={() => setSearchOpen(true)} />
       <main id="main" tabIndex={-1}>
-        {/* Each route fades in with a short rise; no exit animation, so an outgoing page never blocks clicks. */}
-        <motion.div key={pathname} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: MOTION.base, ease: MOTION.ease }}>
+        {/* Keep the route visible from its first render. */}
+        <motion.div key={pathname} initial={false} animate={{ opacity: 1 }} transition={{ duration: MOTION.base, ease: MOTION.ease }}>
           {children}
         </motion.div>
       </main>
+      <div className="layout-tools no-print" onFocusCapture={() => setToolsFocused(true)} onBlurCapture={(e) => setToolsFocused(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))}>
+        {chromeReady && <CompareTray tucked={tuckTools} />}
+        <FloatingWhatsApp tucked={tuckTools} />
+        {chromeReady && <ConciergeLauncher tucked={tuckTools} catalogReady={catalogReady} />}
+      </div>
       <SiteFooter />
-      <CompareTray tucked={footerInView} />
-      <FloatingWhatsApp tucked={footerInView} />
-      <ConciergeLauncher tucked={footerInView} />
-      <SearchDialog open={searchOpen} onClose={closeSearch} />
+      {chromeReady && <SearchDialog open={searchOpen} onClose={closeSearch} />}
     </>
   );
 }
@@ -1699,28 +1793,76 @@ function SupplierEnquiryForm({ supplier, sourceTripId, sourceDestinationSlug, on
 }
 
 // Hero media
-function HeroMedia() {
-  const reduce = useReducedMotion();
-  const [videoOk, setVideoOk] = useState(false);
-  const [playing, setPlaying] = useState(true);
+function HeroMedia({ videoOk, setVideoOk }) {
+  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const compact = useMediaQuery(COMPACT_QUERY, true);
+  const saveData = useSaveData();
+  const eligible = isSupportedHeroVideo(HERO_MEDIA.video) && !compact && !saveData && !reduce;
+  const [playing, setPlaying] = useState(false);
   const videoRef = useRef(null);
+  const mediaRef = useRef(null);
+  const userPausedRef = useRef(false);
+  const autoPausedRef = useRef(false);
   const { scrollY } = useScroll();
   const y = useTransform(scrollY, [0, 900], [0, reduce ? 0 : 90]);
   useEffect(() => {
-    const wide = window.matchMedia('(min-width: 768px)').matches;
-    const saveData = navigator.connection?.saveData;
-    setVideoOk(Boolean(HERO_MEDIA.video) && wide && !saveData && !reduce);
-  }, [reduce]);
+    setPlaying(false);
+    setVideoOk(eligible);
+  }, [eligible, setVideoOk]);
+  // U2: pause while offscreen or tab hidden. Resume only a pause WE made and only if the user never paused.
+  useEffect(() => {
+    const root = mediaRef.current;
+    const v = videoRef.current;
+    if (!videoOk || !root || !v) return undefined;
+    let inView = false;
+    const sync = () => {
+      if (!inView || document.hidden) {
+        if (!v.paused) { autoPausedRef.current = true; v.pause(); }
+        return;
+      }
+      if (autoPausedRef.current && !userPausedRef.current) { autoPausedRef.current = false; v.play().catch(() => {}); }
+    };
+    const io = 'IntersectionObserver' in window
+      ? new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; sync(); }, { threshold: 0 })
+      : null;
+    if (!io) inView = true;
+    io?.observe(root);
+    const guardPlay = () => { if (!inView || document.hidden) { autoPausedRef.current = true; v.pause(); } };
+    v.addEventListener('play', guardPlay);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      io?.disconnect();
+      v.removeEventListener('play', guardPlay);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [videoOk]);
   const toggle = () => {
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused) { v.play().catch(() => {}); setPlaying(true); } else { v.pause(); setPlaying(false); }
+    if (v.paused) { userPausedRef.current = false; autoPausedRef.current = false; v.play().catch(() => {}); }
+    else { userPausedRef.current = true; v.pause(); }
   };
   return (
-    <div className="hero__media">
+    <div className="hero__media" ref={mediaRef}>
       <motion.div className="hero__parallax" style={{ y }}>
-        {HERO_MEDIA.poster && <img src={HERO_MEDIA.poster} alt={HERO_MEDIA.posterAlt} className="hero__poster" fetchpriority="high" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
-        {videoOk && <video ref={videoRef} className="hero__video" src={HERO_MEDIA.video} poster={HERO_MEDIA.poster || undefined} autoPlay muted loop playsInline preload="metadata" aria-hidden="true" onError={() => setVideoOk(false)} />}
+        {HERO_MEDIA.poster && (
+          <picture>
+            {HERO_MEDIA.posterMobile && <source media={COMPACT_QUERY} srcSet={HERO_MEDIA.posterMobile} />}
+          <img
+            src={HERO_MEDIA.poster}
+            srcSet={HERO_MEDIA.posterThumb ? `${HERO_MEDIA.posterThumb} ${HERO_MEDIA.posterThumbWidth}w, ${HERO_MEDIA.poster} ${HERO_MEDIA.posterWidth}w` : undefined}
+            sizes="100vw"
+            width={HERO_MEDIA.posterWidth}
+            height={HERO_MEDIA.posterHeight}
+            alt={videoOk ? '' : HERO_MEDIA.posterAlt}
+            className="hero__poster"
+            fetchpriority="high"
+            onLoad={(e) => { e.currentTarget.style.display = ''; }}
+            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+          />
+          </picture>
+        )}
+        {videoOk && <video ref={videoRef} className="hero__video" src={HERO_MEDIA.video} poster={HERO_MEDIA.poster || undefined} autoPlay muted loop playsInline preload="metadata" aria-hidden="true" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => { setPlaying(false); setVideoOk(false); }} />}
       </motion.div>
       {videoOk && (
         <button type="button" className="hero__video-toggle" onClick={toggle} aria-label={playing ? 'Pause background video' : 'Play background video'}>
@@ -1732,11 +1874,13 @@ function HeroMedia() {
   );
 }
 
-function Hero() {
+function Hero({ catalogReady }) {
+  const [videoOk, setVideoOk] = useState(false);
   const navigate = useNavigate();
   const { setConciergeOpen } = useApp();
   const [q, setQ] = useState('');
   const scrolled = useScrolled(80);
+  const spatial = useSpatialGate();
   const submit = (e) => {
     e.preventDefault();
     navigate(q.trim() ? `/explore?q=${encodeURIComponent(q.trim())}` : '/explore');
@@ -1749,15 +1893,18 @@ function Hero() {
   ];
   return (
     <section className="hero" aria-labelledby="hero-title">
-      <HeroMedia />
+      <HeroMedia videoOk={videoOk} setVideoOk={setVideoOk} />
       <div className="hero__shade" aria-hidden="true" />
+      {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /></div>}
       <div className="hero__content container-wide">
-        <motion.p className="hero__coords" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2, duration: 0.6 }}>
-          <MapPin size={14} aria-hidden="true" /> Hunza Valley, Gilgit-Baltistan <span className="coord">{HERO_MEDIA.coords}</span>
-        </motion.p>
-        <motion.h1 id="hero-title" className="hero__title" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.65, ease: [0.2, 0.75, 0.25, 1] }}>
+        {!videoOk && HERO_MEDIA.poster && HERO_MEDIA.posterCaption && (
+          <p className="hero__coords">
+            <MapPin size={14} aria-hidden="true" /> {HERO_MEDIA.posterCaption}
+          </p>
+        )}
+        <h1 id="hero-title" className="hero__title">
           Pakistan, beyond the expected.
-        </motion.h1>
+        </h1>
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25, duration: 0.55 }}>
           <p className="hero__lead">Glacial lakes, Mughal cities, desert forts and an empty coastline. Find the right place, see what tours really cost, and plan the journey.</p>
           <form className="hero-search" role="search" onSubmit={submit}>
@@ -1771,14 +1918,14 @@ function Hero() {
           </ul>
           <div className="hero__ctas">
             <Link to="/explore" className="btn btn-light-solid">Explore destinations</Link>
-            <button type="button" className="btn btn-outline-light-soft" onClick={() => setConciergeOpen(true)}><Compass size={16} aria-hidden="true" /> Plan with the concierge</button>
+            <button type="button" className="btn btn-outline-light-soft" disabled={!catalogReady} onClick={() => setConciergeOpen(true)}><Compass size={16} aria-hidden="true" /> Plan with the concierge</button>
           </div>
         </motion.div>
       </div>
       <a href="#featured" className={cx('hero__scroll', scrolled && 'is-hidden')} aria-label="Scroll to featured destinations">
         <ArrowDown size={18} aria-hidden="true" />
       </a>
-      <Link to="/credits" className="hero__credit">Image credits</Link>
+      <Link to="/credits" className="hero__credit">Image credits<span className="hero__crop-credit"> · cropped for mobile</span></Link>
     </section>
   );
 }
@@ -1808,8 +1955,9 @@ function SchematicMap({ highlight }) {
   ];
 
   return (
-    <div className="schematic-map">
+    <div className="schematic-map" role="group" aria-label="Illustrative connections">
       <ContourArt className="schematic-map__contours" tone="dark" />
+      <span className="schematic-map__notice">Illustrative connections · Lines do not show actual routes</span>
       <svg className="schematic-map__route-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id="schematicRouteGrad" x1="50%" y1="0%" x2="50%" y2="100%">
@@ -1850,27 +1998,255 @@ function SchematicMap({ highlight }) {
   );
 }
 
-function HomePage() {
+// U2:BEGIN
+const ALBUM_SETTLE_MS = 350;
+const SWIPE_MIN_PX = 48;
+const SWIPE_AXIS_RATIO = 1.5;
+const SWIPE_CLICK_GUARD_MS = 400;
+const SPATIAL_QUERY = '(min-width: 1024px) and (min-height: 601px)';
+const U2_FOCUSABLE = 'a[href], button:not([disabled])';
+
+export function isSupportedHeroVideo(value) { return value === 'https://videos.pexels.com/video-files/29278952/12628629_3840_2160_30fps.mp4' || (typeof value === 'string' && /^\/(?!\/)[a-zA-Z0-9/_-]+\.(mp4|webm)$/.test(value)); }
+
+function albumFlagOn() {
+  const v = String(import.meta.env.VITE_FLAG_ALBUM ?? '').trim().toLowerCase();
+  return v === '1' || v === 'true';
+}
+/** 1 = next, -1 = previous, 0 = not a deliberate horizontal swipe (vertical pans never navigate). */
+function swipeIntent(dx, dy) {
+  const ax = Math.abs(dx);
+  return ax >= SWIPE_MIN_PX && ax > Math.abs(dy) * SWIPE_AXIS_RATIO ? (dx < 0 ? 1 : -1) : 0;
+}
+
+/** Native-scroll spatial layer: flag + wide + motion allowed + not saveData + scroll timelines supported. */
+function useSpatialGate() {
+  const wide = useMediaQuery(SPATIAL_QUERY);
+  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const compact = useMediaQuery(COMPACT_QUERY, true);
+  const saveData = useSaveData();
+  const supported = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('animation-timeline: view()');
+  return albumFlagOn() && wide && !reduce && !compact && !saveData && supported;
+}
+
+/** True only after window load AND idle, so decorative imagery never competes with the LCP poster. */
+function useIdleReady(enabled) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!enabled) { setReady(false); return undefined; }
+    const ric = window.requestIdleCallback;
+    const cic = window.cancelIdleCallback;
+    let id = 0;
+    const start = () => { id = ric ? ric(() => setReady(true), { timeout: 2500 }) : window.setTimeout(() => setReady(true), 1200); };
+    if (document.readyState === 'complete') start(); else window.addEventListener('load', start, { once: true });
+    return () => {
+      window.removeEventListener('load', start);
+      if (id) { if (ric) cic?.(id); else window.clearTimeout(id); }
+    };
+  }, [enabled]);
+  return enabled && ready;
+}
+
+/** Decorative scroll passage between hero and catalogue. Stage is aria-hidden; caption is real, focusable content. */
+function HeroPassage() {
+  const spatial = useSpatialGate();
+  const ready = useIdleReady(spatial);
+  const d = getDestination('hunza');
+  if (!spatial || !d) return null;
+  const hero = destinationMedia(d.id)?.hero ?? null;
+  return (
+    <section className="u2-passage" aria-label={`${d.name} chapter`}>
+      <div className="u2-passage__stage" aria-hidden="true">
+        {ready && <MediaImage image={hero} alt="" className="u2-passage__photo" sizes="100vw" />}
+        <ContourArt className="u2-passage__contours" tone="dark" />
+        <span className="u2-passage__ridge" />
+        <span className="u2-passage__scrim" />
+      </div>
+      <div className="u2-passage__caption container-wide">
+        <p className="u2-passage__eyebrow">{regionName(d.region)} · <span className="coord">{formatCoords(d.coords)}</span></p>
+        <p className="u2-passage__line">{d.name}: {d.tagline}</p>
+        <div className="u2-passage__actions">
+          <Link to={`/destinations/${d.id}`} className="btn btn-light-solid">Open the {d.name} guide</Link>
+          <a href="#featured" className="link-arrow">See featured places <ArrowDown size={16} aria-hidden="true" /></a>
+        </div>
+        <p className="u2-passage__note">Layered photograph and contour illustration · not a map{hero ? ' · ' : ''}{hero && <MediaCredit image={hero} compact />}</p>
+      </div>
+    </section>
+  );
+}
+
+/** Any render error falls back to the existing featured grid; the album is never the only path. */
+class FeaturedAlbumBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) { if (import.meta.env.DEV) console.warn('[album] fell back to grid', error); }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
+/** Decorative neighbour: aria-hidden, no focusables, thumb only, none under saveData. */
+function AlbumPeek({ destination, side, thumbs }) {
+  const thumb = thumbs ? destinationMedia(destination.id)?.hero?.thumb : null;
+  return (
+    <div className={cx('u2-album__peek', `u2-album__peek--${side}`)} aria-hidden="true">
+      {thumb && <img src={thumb} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+    </div>
+  );
+}
+
+function FeaturedAlbum({ items, renderCard }) {
+  const list = useMemo(() => (Array.isArray(items) ? items.filter((d) => d && d.id) : []), [items]);
+  const count = list.length;
+  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const saveData = useSaveData();
+  const [index, setIndex] = useState(0);
+  const [nav, setNav] = useState(0);
+  const [announce, setAnnounce] = useState('');
+  const stageRef = useRef(null);
+  const dirRef = useRef(0);
+  const gestureRef = useRef(null);
+  const guardRef = useRef(0);
+  const focusRef = useRef(-1);
+  const at = Math.min(Math.max(index, 0), Math.max(count - 1, 0));
+  const current = list[at];
+  const snap = useRef({ current, at, count });
+  snap.current = { current, at, count };
+
+  const go = useCallback((delta) => {
+    focusRef.current = -1;
+    const stage = stageRef.current;
+    const active = document.activeElement;
+    if (stage && active && stage.contains(active)) focusRef.current = [...stage.querySelectorAll(U2_FOCUSABLE)].indexOf(active);
+    dirRef.current = delta > 0 ? 1 : -1;
+    setIndex((i) => Math.min(Math.max(i + delta, 0), count - 1)); // functional: rapid input never skips or overshoots
+    setNav((n) => n + 1); // counts every input, including presses at either end
+  }, [count]);
+
+  // Keep keyboard focus on the equivalent control after the keyed card swaps.
+  useEffect(() => {
+    const k = focusRef.current;
+    if (k < 0) return;
+    focusRef.current = -1;
+    const nodes = stageRef.current?.querySelectorAll(U2_FOCUSABLE);
+    nodes?.[Math.min(k, nodes.length - 1)]?.focus({ preventScroll: true });
+  }, [current?.id]);
+
+  // Settled announcement: clear on every input, fill 350ms after the last one. Never on mount.
+  useEffect(() => {
+    if (!nav) return undefined;
+    setAnnounce('');
+    const t = window.setTimeout(() => {
+      const { current: c, at: a, count: n } = snap.current;
+      if (!c) return;
+      const edge = a === 0 ? ' First destination.' : a === n - 1 ? ' Last destination.' : '';
+      setAnnounce(`${c.name}, ${regionName(c.region)}. ${a + 1} of ${n}.${edge}`);
+    }, ALBUM_SETTLE_MS);
+    return () => window.clearTimeout(t);
+  }, [nav]);
+  useEffect(() => () => window.clearTimeout(guardRef.current), []);
+
+  if (!current) return null; // 0 records: the caller renders the grid instead
+
+  const multi = count > 1;
+  const prev = list[at - 1];
+  const next = list[at + 1];
+
+  const onPointerDown = (e) => {
+    window.clearTimeout(guardRef.current); guardRef.current = 0;
+    if (!multi || !e.isPrimary || e.pointerType === 'mouse') return;
+    gestureRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  };
+  const onPointerUp = (e) => {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    if (!g || g.id !== e.pointerId) return;
+    const dir = swipeIntent(e.clientX - g.x, e.clientY - g.y);
+    if (!dir) return;
+    window.clearTimeout(guardRef.current);
+    guardRef.current = window.setTimeout(() => { guardRef.current = 0; }, SWIPE_CLICK_GUARD_MS);
+    go(dir);
+  };
+  const onPointerCancel = () => { gestureRef.current = null; }; // browser took over a vertical pan
+  const onClickCapture = (e) => { // swallow ONLY the click a swipe generated, once
+    if (!guardRef.current || e.detail === 0) return;
+    window.clearTimeout(guardRef.current);
+    guardRef.current = 0;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const onBarKeyDown = (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+  };
+
+  return (
+    <div className="u2-album" role="group" aria-roledescription="carousel" aria-label="Featured destinations">
+      <div className="u2-album__relief" aria-hidden="true"><ContourArt tone="light" /></div>
+      <div ref={stageRef} className="u2-album__stage" onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClickCapture={onClickCapture}>
+        <div className="u2-album__stack">
+          {prev && <AlbumPeek destination={prev} side="prev" thumbs={!saveData} />}
+          {next && <AlbumPeek destination={next} side="next" thumbs={!saveData} />}
+          <motion.div
+            key={current.id}
+            className="u2-album__card"
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${at + 1} of ${count}`}
+            initial={dirRef.current && !reduce ? { opacity: 0, x: dirRef.current * 28 } : false}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: reduce ? 0 : MOTION.base, ease: MOTION.ease }}
+          >
+            {renderCard ? renderCard(current, at) : <DestinationCard destination={current} variant="feature" index={at + 1} />}
+          </motion.div>
+        </div>
+      </div>
+      {multi && (
+        <div className="u2-album__bar" onKeyDown={onBarKeyDown}>
+          <p className="u2-album__count"><strong>{String(at + 1).padStart(2, '0')}</strong> / {String(count).padStart(2, '0')} <span>{regionName(current.region)}</span></p>
+          <span className="u2-album__progress" aria-hidden="true"><span style={{ width: `${((at + 1) / count) * 100}%` }} /></span>
+          <div className="u2-album__nav">
+            <button type="button" className="u2-album__btn" aria-disabled={!prev} aria-label={prev ? `Previous destination: ${prev.name}` : 'Previous destination (first reached)'} onClick={() => go(-1)}><ChevronLeft size={20} aria-hidden="true" /></button>
+            <button type="button" className="u2-album__btn" aria-disabled={!next} aria-label={next ? `Next destination: ${next.name}` : 'Next destination (last reached)'} onClick={() => go(1)}><ChevronRight size={20} aria-hidden="true" /></button>
+          </div>
+        </div>
+      )}
+      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{announce}</p>
+      <p className="u2-album__credit"><Link to="/credits">Image credits</Link></p>
+    </div>
+  );
+}
+export { FeaturedAlbum, FeaturedAlbumBoundary };
+// U2:END
+
+function HomePage({ catalogReady, chromeReady, pending }) {
   useDocumentTitle('');
-  const featured = ['hunza', 'fairy-meadows', 'lahore', 'makli-thatta', 'deosai'].map(getDestination);
+  return <><Hero catalogReady={chromeReady} />{catalogReady ? <HomeCatalog /> : <section id="featured" className="section container-wide" aria-label="Catalogue status">{pending(2)}</section>}</>;
+}
+
+function HomeCatalog() {
+  const featured = ['hunza', 'fairy-meadows', 'lahore', 'makli-thatta', 'deosai'].map(getDestination).filter(Boolean);
+  const albumOn = albumFlagOn();
+  const featuredGrid = (
+    <div className="featured-grid">
+      {featured.map((d, i) => <Reveal key={d.id} className="featured-cell" delay={i * 0.06}><DestinationCard destination={d} variant={i === 0 ? 'feature' : 'grid'} index={i + 1} eager={i === 0} /></Reveal>)}
+    </div>
+  );
   const [season, setSeason] = useState('autumn');
   const homePackages = ['tt-hunza', 'tt-skardu', 'tt-naran', 'ptt-lahore'].map(getPackage);
   const homeStories = [STORIES[0], STORIES[2], STORIES[5]];
   return (
     <>
-      <Hero />
-
+      <HeroPassage />
       <section className="value-line container-wide" aria-label="What Explore Pakistan offers">
         <p><Compass size={18} aria-hidden="true" /> {DESTINATIONS.length} curated guides across all {REGIONS.length} provinces and territories</p>
         <p><Receipt size={18} aria-hidden="true" /> Tour rates linked to the operator’s own page</p>
-        <p><Bookmark size={18} aria-hidden="true" /> Trips and saved places kept in your browser</p>
+        <p><Bookmark size={18} aria-hidden="true" /> Trips and saved places stay in this browser for guests or in your account when signed in</p>
       </section>
 
       <section id="featured" className="section container-wide" aria-labelledby="featured-title">
-        <SectionHeading id="featured-title" eyebrow="Start here" title="Five places that change how you see Pakistan" action={<Link to="/explore" className="link-arrow">All destinations <ArrowRight size={16} aria-hidden="true" /></Link>} />
-        <div className="featured-grid">
-          {featured.map((d, i) => <Reveal key={d.id} className="featured-cell" delay={i * 0.06}><DestinationCard destination={d} variant={i === 0 ? 'feature' : 'grid'} index={i + 1} eager={i === 0} /></Reveal>)}
-        </div>
+        <SectionHeading id="featured-title" eyebrow="Start here" title={featured.length === 5 ? 'Five places that change how you see Pakistan' : 'Places that change how you see Pakistan'} action={<Link to="/explore" className="link-arrow">All destinations <ArrowRight size={16} aria-hidden="true" /></Link>} />
+        {albumOn && featured.length > 0
+          ? <FeaturedAlbumBoundary fallback={featuredGrid}><FeaturedAlbum items={featured} /></FeaturedAlbumBoundary>
+          : featuredGrid}
       </section>
 
       <section className="section section--stone" aria-labelledby="regions-title">
@@ -2012,7 +2388,7 @@ function HomePage() {
               <span className="contact-method__icon"><WhatsAppMark size={24} /></span>
               <span className="contact-method__copy">
                 <strong>Explore Pakistan on WhatsApp</strong>
-                <span>${CONTACT_WHATSAPP_DISPLAY}</span>
+                <span>{CONTACT_WHATSAPP_DISPLAY}</span>
                 <small>Usually the quickest way to reach us</small>
               </span>
               <ArrowRight size={18} aria-hidden="true" className="contact-method__arrow" />
@@ -2026,7 +2402,7 @@ function HomePage() {
               <span className="contact-method__icon"><Mail size={22} aria-hidden="true" /></span>
               <span className="contact-method__copy">
                 <strong>Email Us Directly</strong>
-                <span>${CONTACT_EMAIL}</span>
+                <span>{CONTACT_EMAIL}</span>
                 <small>For detailed inquiries, corrections, and feedback</small>
               </span>
               <ArrowRight size={18} aria-hidden="true" className="contact-method__arrow" />
@@ -2579,9 +2955,13 @@ function ReviewsSection({ destinationSlug, destinationName }) {
   const [summary, setSummary] = useState(null);
   const [page, setPage] = useState(1);
 
-  const [ownReview, setOwnReview] = useState(null);
-  const [ownStatus, setOwnStatus] = useState('idle'); // idle | loading | ready | error
+  // The lookup must belong to this traveler and destination before a form is shown.
+  const ownKey = profile.signedIn ? JSON.stringify([destinationSlug, profile.email]) : null;
+  const [ownLookup, setOwnLookup] = useState({ key: null, status: 'idle', review: null });
+  const [ownReloadToken, setOwnReloadToken] = useState(0);
   const [editingOwn, setEditingOwn] = useState(false);
+  const ownStatus = ownKey !== null && ownLookup.key === ownKey ? ownLookup.status : 'idle';
+  const ownReview = ownStatus === 'ready' ? ownLookup.review : null;
 
   // Resets and refetches whenever the destination or the chosen sort
   // changes — never lets a page-1 response from a *previous* destination
@@ -2606,17 +2986,28 @@ function ReviewsSection({ destinationSlug, destinationName }) {
     return () => { active = false; controller.abort(); };
   }, [destinationSlug, sort]);
 
-  const loadOwnReview = useCallback(() => {
-    if (!profile.signedIn) { setOwnReview(null); setOwnStatus('idle'); return undefined; }
+  useEffect(() => {
+    setEditingOwn(false);
+    if (ownKey === null) {
+      setOwnLookup({ key: null, status: 'idle', review: null });
+      return undefined;
+    }
     let active = true;
-    setOwnStatus('loading');
-    reviewsApi.findMyReviewForDestination(destinationSlug)
-      .then((review) => { if (active) { setOwnReview(review); setOwnStatus('ready'); } })
-      .catch(() => { if (active) setOwnStatus('error'); });
-    return () => { active = false; };
-  }, [destinationSlug, profile.signedIn]);
+    const controller = new AbortController();
+    setOwnLookup({ key: ownKey, status: 'loading', review: null });
+    reviewsApi.findMyReviewForDestination(destinationSlug, { signal: controller.signal })
+      .then((review) => { if (active) setOwnLookup({ key: ownKey, status: 'ready', review }); })
+      .catch((err) => {
+        if (active && err?.name !== 'AbortError') setOwnLookup({ key: ownKey, status: 'error', review: null });
+      });
+    return () => { active = false; controller.abort(); };
+  }, [destinationSlug, ownKey, ownReloadToken]);
 
-  useEffect(() => loadOwnReview(), [loadOwnReview]);
+  const reloadOwnReview = () => {
+    setEditingOwn(false);
+    setOwnLookup({ key: ownKey, status: 'loading', review: null });
+    setOwnReloadToken((token) => token + 1);
+  };
 
   const refreshList = useCallback(() => {
     setListStatus('loading');
@@ -2649,7 +3040,7 @@ function ReviewsSection({ destinationSlug, destinationName }) {
   // never patched in place as though still published (brief §9/§10).
   const handleOwnReviewChanged = () => {
     setEditingOwn(false);
-    loadOwnReview();
+    reloadOwnReview();
     refreshList();
   };
 
@@ -2699,8 +3090,11 @@ function ReviewsSection({ destinationSlug, destinationName }) {
             </div>
           </div>
         )}
-        {profile.signedIn && ownStatus === 'loading' && <p className="muted small">Checking for your review…</p>}
-        {profile.signedIn && ownStatus !== 'loading' && (
+        {profile.signedIn && (ownStatus === 'idle' || ownStatus === 'loading') && <p className="muted small" role="status">Checking for your review…</p>}
+        {profile.signedIn && ownStatus === 'error' && (
+          <EmptyState level={4} icon={AlertCircle} title="Couldn’t check your review" actions={<button type="button" className="btn btn-ghost btn-sm" onClick={reloadOwnReview}>Try again</button>} />
+        )}
+        {profile.signedIn && ownStatus === 'ready' && (
           ownReview && !editingOwn ? (
             <OwnReviewCard review={ownReview} onEdit={() => setEditingOwn(true)} onDeleted={handleOwnReviewChanged} />
           ) : ownReview && editingOwn ? (
@@ -2864,6 +3258,51 @@ function MyReviewsPanel() {
   );
 }
 
+// Native disclosure: secondary actions stay in the flow and remain ordinary buttons.
+function DestinationActionMore({ visited, children }) {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef(null);
+  const panel = useRef(null);
+  const panelId = useId();
+  useEffect(() => {
+    if (!open) return undefined;
+    const inside = (node) => !!(node && (toggle.current?.contains(node) || panel.current?.contains(node)));
+    const dismissOutside = (event) => { if (!inside(event.target)) setOpen(false); };
+    const dismissEscape = (event) => {
+      if (event.key === 'Escape' && inside(document.activeElement)) {
+        toggle.current?.focus({ preventScroll: true });
+        setOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    document.addEventListener('keydown', dismissEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('focusin', dismissOutside);
+      document.removeEventListener('keydown', dismissEscape);
+    };
+  }, [open]);
+  const onAction = (event) => {
+    if (!event.target.closest?.('button')) return;
+    // Return focus before the existing action runs so a newly opened dialog
+    // can take focus and later restore it to this still-visible control.
+    toggle.current?.focus({ preventScroll: true });
+    setOpen(false);
+  };
+  return (
+    <div className="detail-more">
+      <button type="button" ref={toggle} className="btn btn-ghost detail-more__toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}>
+        More <ChevronDown size={15} className="detail-more__chev" aria-hidden="true" />
+        {visited && <><span className="detail-more__dot" aria-hidden="true" /><span className="visually-hidden">, marked visited</span></>}
+      </button>
+      <div id={panelId} ref={panel} className="detail-more__panel" hidden={!open} onClickCapture={onAction}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function DestinationPage() {
   const { id } = useParams();
   const d = getDestination(id);
@@ -2901,18 +3340,46 @@ function DestinationPage() {
         </div>
       </header>
 
-      <div className="detail-actions container-wide no-print" role="toolbar" aria-label="Destination actions">
+      <div className="detail-actions container-wide no-print" role="group" aria-label="Destination actions">
         <button type="button" className={cx('btn btn-ghost', fav && 'is-on')} aria-pressed={fav} onClick={() => app.toggleFavorite(d.id)}><Heart size={16} aria-hidden="true" fill={fav ? 'currentColor' : 'none'} /> {fav ? 'Saved' : 'Save'}</button>
-        <button type="button" className="btn btn-ghost" onClick={() => app.setCollectionPicker(d.id)}><Bookmark size={16} aria-hidden="true" /> Add to collection</button>
         <button type="button" className={cx('btn btn-ghost', inCompare && 'is-on')} aria-pressed={inCompare} onClick={() => app.toggleCompare(d.id)}><Scale size={16} aria-hidden="true" /> {inCompare ? 'In comparison' : 'Compare'}</button>
-        <button type="button" className={cx('btn btn-ghost', visited && 'is-on')} aria-pressed={visited} onClick={() => app.toggleVisited(d.id)}><BadgeCheck size={16} aria-hidden="true" /> {visited ? 'Visited' : 'Mark visited'}</button>
-        <button type="button" className="btn btn-ghost" onClick={() => shareOrCopy(d.name, window.location.href, app.notify)}><Share2 size={16} aria-hidden="true" /> Share</button>
-        <button type="button" className="btn btn-ghost" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> Print</button>
         <Narration id={d.id} title={d.name} text={[d.name, d.tagline, ...d.overview].join(' ')} />
-        <button type="button" className="btn btn-primary ms-lg-auto" onClick={() => app.requestAddToTrip(d.id)}><Plus size={16} aria-hidden="true" /> Add to trip</button>
+        <button type="button" className="btn btn-accent detail-actions__trip ms-lg-auto" onClick={() => app.requestAddToTrip(d.id)}><Plus size={16} aria-hidden="true" /> Add to trip</button>
+        <DestinationActionMore key={d.id} visited={visited}>
+          <button type="button" className="btn btn-ghost" onClick={() => app.setCollectionPicker(d.id)}><Bookmark size={16} aria-hidden="true" /> Add to collection</button>
+          <button type="button" className={cx('btn btn-ghost', visited && 'is-on')} aria-pressed={visited} onClick={() => app.toggleVisited(d.id)}><BadgeCheck size={16} aria-hidden="true" /> {visited ? 'Visited' : 'Mark visited'}</button>
+          <button type="button" className="btn btn-ghost" onClick={() => shareOrCopy(d.name, window.location.href, app.notify)}><Share2 size={16} aria-hidden="true" /> Share</button>
+          <button type="button" className="btn btn-ghost" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> Print</button>
+        </DestinationActionMore>
       </div>
 
       <div className="container-wide detail-grid">
+        <aside className="detail-side" aria-label="Key facts">
+          <div className="fact-card">
+            <h2 className="h-sub fact-card__title">At a glance</h2>
+            <dl>
+              <div><dt><Calendar size={16} aria-hidden="true" /> Best time</dt><dd>{d.bestMonths}</dd></div>
+              <div><dt><Clock size={16} aria-hidden="true" /> Suggested stay</dt><dd>{durationLabel(d.durationDays)}</dd></div>
+              <div><dt><Footprints size={16} aria-hidden="true" /> Effort</dt><dd>{labelOf(DIFFICULTIES, d.difficulty)}</dd></div>
+              <div><dt><Wallet size={16} aria-hidden="true" /> Budget feel</dt><dd>{labelOf(BUDGETS, d.budget)}</dd></div>
+              <div><dt><Users size={16} aria-hidden="true" /> Good for</dt><dd>{d.companions.map((c) => labelOf(COMPANIONS, c)).join(', ')}</dd></div>
+              <div><dt><Compass size={16} aria-hidden="true" /> Style</dt><dd>{d.styles.map((s) => labelOf(STYLES, s)).join(', ')}</dd></div>
+            </dl>
+            <div className="fact-card__chips">{d.categories.map((c) => <Link key={c} to={`/explore?category=${c}`} className="chip chip--link">{labelOf(CATEGORIES, c)}</Link>)}</div>
+            <div className="fact-card__map">
+              <ExternalA href={mapsSearchUrl(d.coords)} className="btn btn-ghost btn-sm w-100">Open in Google Maps</ExternalA>
+              <ExternalA href={mapsDirectionsUrl(d.coords)} className="btn btn-ghost btn-sm w-100">Get directions</ExternalA>
+              <Link to={`/map?focus=${d.id}`} className="btn btn-ghost btn-sm w-100"><MapIcon size={16} aria-hidden="true" /> See on our map</Link>
+            </div>
+          </div>
+          {routes.length > 0 && (
+            <div className="side-block">
+              <h2 className="h-sub"><RouteIcon size={18} aria-hidden="true" /> On these routes</h2>
+              <ul className="plain-list">{routes.map((r) => <li key={r.id}><Link to="/toolkit#routes">{r.title}</Link> <span className="muted small">{r.days}</span></li>)}</ul>
+            </div>
+          )}
+        </aside>
+
         <div className="detail-main">
           <section aria-labelledby="overview-title">
             <h2 id="overview-title" className="h-section">Overview</h2>
@@ -2979,30 +3446,6 @@ function DestinationPage() {
           <ReviewsSection destinationSlug={d.id} destinationName={d.name} />
         </div>
 
-        <aside className="detail-side" aria-label="Key facts">
-          <div className="fact-card">
-            <dl>
-              <div><dt><Calendar size={16} aria-hidden="true" /> Best time</dt><dd>{d.bestMonths}</dd></div>
-              <div><dt><Clock size={16} aria-hidden="true" /> Suggested stay</dt><dd>{durationLabel(d.durationDays)}</dd></div>
-              <div><dt><Footprints size={16} aria-hidden="true" /> Effort</dt><dd>{labelOf(DIFFICULTIES, d.difficulty)}</dd></div>
-              <div><dt><Wallet size={16} aria-hidden="true" /> Budget feel</dt><dd>{labelOf(BUDGETS, d.budget)}</dd></div>
-              <div><dt><Users size={16} aria-hidden="true" /> Good for</dt><dd>{d.companions.map((c) => labelOf(COMPANIONS, c)).join(', ')}</dd></div>
-              <div><dt><Compass size={16} aria-hidden="true" /> Style</dt><dd>{d.styles.map((s) => labelOf(STYLES, s)).join(', ')}</dd></div>
-            </dl>
-            <div className="fact-card__chips">{d.categories.map((c) => <Link key={c} to={`/explore?category=${c}`} className="chip chip--link">{labelOf(CATEGORIES, c)}</Link>)}</div>
-            <div className="fact-card__map">
-              <ExternalA href={mapsSearchUrl(d.coords)} className="btn btn-ghost btn-sm w-100">Open in Google Maps</ExternalA>
-              <ExternalA href={mapsDirectionsUrl(d.coords)} className="btn btn-ghost btn-sm w-100">Get directions</ExternalA>
-              <Link to={`/map?focus=${d.id}`} className="btn btn-ghost btn-sm w-100"><MapIcon size={16} aria-hidden="true" /> See on our map</Link>
-            </div>
-          </div>
-          {routes.length > 0 && (
-            <div className="side-block">
-              <h2 className="h-sub"><RouteIcon size={18} aria-hidden="true" /> On these routes</h2>
-              <ul className="plain-list">{routes.map((r) => <li key={r.id}><Link to="/toolkit#routes">{r.title}</Link> <span className="muted small">{r.days}</span></li>)}</ul>
-            </div>
-          )}
-        </aside>
       </div>
 
       {stories.length > 0 && (
@@ -3574,7 +4017,7 @@ function TripList() {
       <header className="page-head page-head--plain">
         <Eyebrow>Trip planner</Eyebrow>
         <h1>Your trips</h1>
-        <p className="page-lead">Plans are saved in this browser. {Number.isFinite(plan.limits.trips) ? `Your ${plan.name} plan includes up to ${plan.limits.trips} trips.` : `Your ${plan.name} plan includes unlimited trips.`}</p>
+        <p className="page-lead">Guest trips are saved in this browser. Signed-in trips are saved to your account. {Number.isFinite(plan.limits.trips) ? `Your ${plan.name} plan includes up to ${plan.limits.trips} trips.` : `Your ${plan.name} plan includes unlimited trips.`}</p>
       </header>
       {fromIds.length > 0 && (
         <div className="callout mb-4">
@@ -4127,14 +4570,14 @@ const CONCIERGE_SUGGESTIONS = [
   'Build a relaxed, nature-focused itinerary.',
 ];
 
-function ConciergePlaceCard({ destination: d, reasons, onNavigate }) {
+function ConciergePlaceCard({ destination: d, reasons, onNavigate, catalogReady }) {
   const { requestAddToTrip, toggleCompare, comparison, toggleFavorite, favorites } = useApp();
-  const price = lowestPrice(d.id);
+  const price = catalogReady ? lowestPrice(d.id) : null;
   return (
     <div className="mini-card">
       <DestinationImage destination={d} className="mini-card__img" />
       <div className="mini-card__body">
-        <p className="muted small">{regionName(d.region)} · {durationLabel(d.durationDays)}{price ? ` · tours from ${formatPkr(price)}` : ''}</p>
+        <p className="muted small">{regionName(d.region)} · {durationLabel(d.durationDays)}{!catalogReady ? ' · tour rates updating' : price ? ` · tours from ${formatPkr(price)}` : ''}</p>
         <h4>{d.name}</h4>
         {reasons?.length > 0 && <ul className="mini-card__reasons">{reasons.slice(0, 2).map((r) => <li key={r}>{r}</li>)}</ul>}
         <div className="mini-card__actions">
@@ -4183,7 +4626,7 @@ function ConciergeItineraryDay({ day, onNavigate }) {
 // object, never parsed from the assistant's own prose. Deliberately has
 // no "Save as trip" action: Phase 10E built proposals without persistent
 // saving, and that remains a separately approved future feature.
-function ConciergeItineraryCard({ itinerary, onNavigate }) {
+function ConciergeItineraryCard({ itinerary, onNavigate, catalogReady }) {
   if (!itinerary) return null;
   const knownDestinations = (itinerary.destinationSlugs || []).map((slug) => getDestination(slug)).filter(Boolean);
   return (
@@ -4197,7 +4640,7 @@ function ConciergeItineraryCard({ itinerary, onNavigate }) {
       </p>
       {knownDestinations.length > 0 && (
         <div className={cx('reply__cards')}>
-          {knownDestinations.map((d) => <ConciergePlaceCard key={d.id} destination={d} onNavigate={onNavigate} />)}
+          {knownDestinations.map((d) => <ConciergePlaceCard key={d.id} destination={d} onNavigate={onNavigate} catalogReady={catalogReady} />)}
         </div>
       )}
       <ol className="reply__days">
@@ -4226,7 +4669,7 @@ function ConciergeItineraryCard({ itinerary, onNavigate }) {
 // breaks and paragraphs preserved, nothing else. Never
 // dangerouslySetInnerHTML, never a Markdown/HTML renderer: the model's
 // text is treated strictly as data, not markup.
-function AssistantReply({ text, itinerary, onNavigate }) {
+function AssistantReply({ text, itinerary, onNavigate, catalogReady }) {
   const paragraphs = (text || '').split(/\n{2,}/).filter(Boolean);
   return (
     <div className="reply">
@@ -4240,14 +4683,14 @@ function AssistantReply({ text, itinerary, onNavigate }) {
           ))}
         </p>
       ))}
-      {itinerary && <ConciergeItineraryCard itinerary={itinerary} onNavigate={onNavigate} />}
+      {itinerary && <ConciergeItineraryCard itinerary={itinerary} onNavigate={onNavigate} catalogReady={catalogReady} />}
     </div>
   );
 }
 
 // Concierge chat UI — Phase 10F: talks to the real backend endpoint
 // (POST /api/v1/concierge/chat) instead of generating a reply locally.
-function ConciergeChat({ compact, onNavigate }) {
+function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
   const { conversation, setConversation } = useApp();
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -4363,7 +4806,7 @@ function ConciergeChat({ compact, onNavigate }) {
                 {m.role === 'assistant' && <span className="msg__avatar" aria-hidden="true"><Compass size={16} /></span>}
                 <div className="msg__bubble">
                   <span className="visually-hidden">{m.role === 'user' ? 'You said:' : 'Concierge:'}</span>
-                  {m.role === 'user' ? <p>{m.text}</p> : <AssistantReply text={m.text} itinerary={m.itinerary} onNavigate={onNavigate} />}
+                  {m.role === 'user' ? <p>{m.text}</p> : <AssistantReply text={m.text} itinerary={m.itinerary} onNavigate={onNavigate} catalogReady={catalogReady} />}
                 </div>
                 {pendingError?.forMessageId === m.id && (
                   <p className="msg__error small" role="alert" id={`concierge-error-${m.id}`}>
@@ -4743,7 +5186,7 @@ function PartnerCard({ supplier: s }) {
           </p>
         </div>
         {s.partnershipStatus === 'partnered' && (
-          <span className="small d-inline-flex align-items-center gap-1" style={{ color: 'var(--accent, #1a7f5a)' }}>
+          <span className="small d-inline-flex align-items-center gap-1" style={{ color: 'var(--text-link)' }}>
             <BadgeCheck size={14} aria-hidden="true" /> Partnered
           </span>
         )}
@@ -5430,7 +5873,7 @@ function AccountPage() {
             <Eyebrow tone="saffron">Your travel journal</Eyebrow>
             <h1>Keep every road you mean to take.</h1>
             <ul className="account-art__benefits">
-              <li><RouteIcon size={18} aria-hidden="true" /> Trips, routes and notes stay with you on this device.</li>
+              <li><RouteIcon size={18} aria-hidden="true" /> Sign in to access your trips and saved places across devices.</li>
               <li><BadgeCheck size={18} aria-hidden="true" /> Stamp each place you reach in your discovery passport.</li>
             </ul>
             {art && <p className="account-art__tag">Editorial artwork</p>}
@@ -5439,7 +5882,7 @@ function AccountPage() {
         <motion.section className="account-form" aria-labelledby="account-form-title" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: MOTION.slow, delay: 0.08, ease: MOTION.ease }}>
           <div className="account-form__inner">
             <h2 id="account-form-title">Sign in or create an account</h2>
-            <p className="muted">Explore, save and plan as a guest anytime. An account adds your name and lets you sign in from this device.</p>
+            <p className="muted">As a guest, your trips and saved places stay in this browser. Sign in to save them to your account. Collections and passport stamps stay in this browser.</p>
             <AuthForms />
           </div>
         </motion.section>
@@ -5498,7 +5941,7 @@ function AccountPage() {
           </div>
           <div className="panel">
             <h2 className="h-sub">This device</h2>
-            <p className="small">Signing out keeps your trips and saved places in this browser but switches you back to Explorer limits.</p>
+            <p className="small">Your account keeps your trips and saved places after you sign out. Sign in again to access them. Guest trips and saved places use this browser and Explorer limits. Collections, passport stamps, comparisons and packing lists stay in this browser.</p>
             <div className="d-flex flex-wrap gap-2">
               <button type="button" className="btn btn-ghost" onClick={async () => { await signOut(); notify('Signed out'); }}><LogOut size={16} aria-hidden="true" /> Sign out</button>
               <button type="button" className="btn btn-ghost text-danger-soft" onClick={() => setConfirmRemove(true)}><Trash2 size={16} aria-hidden="true" /> Reset this device</button>
@@ -6327,7 +6770,7 @@ class ErrorBoundary extends Component {
       return (
         <div className="page container-narrow">
           <EmptyState level={1} icon={AlertCircle} title="Something went wrong on this page" actions={<><button type="button" className="btn btn-primary" onClick={() => { this.setState({ error: null }); window.location.assign('/'); }}>Go home</button><button type="button" className="btn btn-ghost" onClick={() => window.location.reload()}>Reload</button></>}>
-            Your saved trips and places are safe in this browser.
+            Guest trips and saved places are stored in this browser. Signed-in trips and saved places are stored in your account.
           </EmptyState>
         </div>
       );
@@ -6341,53 +6784,56 @@ function RoutedErrorBoundary({ children }) {
   return <ErrorBoundary key={pathname}>{children}</ErrorBoundary>;
 }
 
-// Gates every route behind the real destinations/packages data load (see
-// src/services/api/hydrateAppData.js). Nothing renders on stale static data —
-// either the API-backed data is in, or the user sees a loading/error state
-// with a working retry, never a half-loaded page.
+// Static home hero may render immediately; every catalogue-backed or account-sensitive
+// surface still waits for both live data and session restore. Preserve the per-path
+// refresh contract and cancel obsolete requests, including explicit retries.
 function AppDataGate({ children }) {
-  const [status, setStatus] = useState('loading');
+  const { pathname } = useLocation();
   const { authStatus } = useApp();
-
-  const load = useCallback(() => {
-    setStatus('loading');
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState(null);
+  const [hasHydratedOnce, setHasHydratedOnce] = useState(false);
+  const status = result?.pathname === pathname && result?.attempt === attempt ? result.status : 'loading';
+  useEffect(() => {
     const controller = new AbortController();
+    setResult({ pathname, attempt, status: 'loading' });
+    const settle = (status) => {
+      if (controller.signal.aborted) return;
+      setResult({ pathname, attempt, status });
+      if (status === 'ready') setHasHydratedOnce(true);
+    };
+    const timeout = window.setTimeout(() => { settle('error'); controller.abort(); }, 15000);
     hydrateAppData({ signal: controller.signal })
-      .then(() => setStatus('ready'))
+      .then(() => settle('ready'))
       .catch((err) => {
-        if (err.name === 'AbortError') return;
+        if (controller.signal.aborted) return;
         console.error('[Explore Pakistan] failed to load destinations/packages', err);
-        setStatus('error');
-      });
-    return () => controller.abort();
-  }, []);
+        settle('error');
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { window.clearTimeout(timeout); controller.abort(); };
+  }, [pathname, attempt]);
 
-  useEffect(() => load(), [load]);
-
-  // Also wait for the session-restore check (AppProvider) so routes never
-  // render against a still-unresolved "signed in?" — avoids a guest/signed-in
-  // flash on first load.
-  if (status === 'loading' || authStatus === 'loading') {
-    return (
-      <div className="page container-narrow" aria-busy="true">
-        <EmptyState level={1} icon={Loader2} title="Loading destinations and tours…">
-          This usually takes a moment.
-        </EmptyState>
-      </div>
-    );
-  }
-  if (status === 'error') {
-    return (
-      <div className="page container-narrow">
-        <EmptyState level={1} icon={AlertCircle} title="Couldn't load destinations and tours" actions={<button type="button" className="btn btn-primary" onClick={load}>Try again</button>}>
-          Check your connection and try again.
-        </EmptyState>
-      </div>
-    );
-  }
-  return children;
+  const ready = status === 'ready' && authStatus === 'ready';
+  const chromeReady = hasHydratedOnce && authStatus === 'ready';
+  // Preserve persistent main focus when an explicitly clicked retry button is removed.
+  const retry = () => { document.getElementById('main')?.focus({ preventScroll: true }); setAttempt((n) => n + 1); };
+  const pending = (level = 1) => status === 'error' ? (
+    <div className="page container-narrow" role="alert">
+      <EmptyState level={level} icon={AlertCircle} title="Couldn’t load destinations and tours" actions={<button type="button" className="btn btn-primary" onClick={retry}>Try again</button>}>
+        Check your connection and try again. Live tour rates are unavailable until the catalogue loads.
+      </EmptyState>
+    </div>
+  ) : (
+    <div className="page container-narrow">
+      <div aria-busy="true"><EmptyState level={level} icon={Loader2} title="Loading destinations and tours…">
+        This usually takes a moment. Live tour rates are loading.
+      </EmptyState></div>
+      <p className="visually-hidden" role="status">Loading live catalogue.</p>
+    </div>
+  );
+  return children({ ready, chromeReady, pending });
 }
-
 // Splits the public site (with its Layout/header/footer) from the admin
 // area (its own layout entirely — see src/admin/AdminApp.jsx) by URL,
 // without changing any of the existing public <Route> elements below.
@@ -6395,14 +6841,14 @@ function AppShell() {
   const { pathname } = useLocation();
   const { profile } = useApp();
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-    return <AdminApp profile={profile} />;
+    return <RoutedErrorBoundary><Suspense fallback={<main role="status" aria-live="polite" className="page container-narrow">Loading administration…</main>}><AdminApp profile={profile} /></Suspense></RoutedErrorBoundary>;
   }
   return (
-    <Layout>
-      <RoutedErrorBoundary>
-        <AppDataGate>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
+    <AppDataGate>{({ ready, chromeReady, pending }) => (
+      <Layout catalogReady={ready} chromeReady={chromeReady}>
+        <RoutedErrorBoundary>
+          {ready || pathname === '/' ? <Routes>
+            <Route path="/" element={<HomePage catalogReady={ready} chromeReady={chromeReady} pending={pending} />} />
             <Route path="/explore" element={<ExplorePage />} />
             <Route path="/destinations/:id" element={<DestinationPage />} />
             <Route path="/packages" element={<PackagesPage />} />
@@ -6426,10 +6872,10 @@ function AppShell() {
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/credits" element={<CreditsPage />} />
             <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-        </AppDataGate>
-      </RoutedErrorBoundary>
-    </Layout>
+          </Routes> : pending()}
+        </RoutedErrorBoundary>
+      </Layout>
+    )}</AppDataGate>
   );
 }
 

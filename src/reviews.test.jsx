@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent, within, act } from '@testing-library/react';
 
 vi.mock('./services/api/hydrateAppData.js', () => ({
   hydrateAppData: () => Promise.resolve({ destinationCount: 0, packageCount: 0 }),
@@ -25,6 +25,89 @@ afterEach(() => {
 });
 
 describe('Destination review section', () => {
+  it('R3 does not mount a review form before the own-review lookup resolves', async () => {
+    vi.doMock('./services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(SIGNED_IN_USER) }));
+    let resolveOwn;
+    const deferred = new Promise(resolve => { resolveOwn = resolve; });
+    const ownLookup = vi.fn(() => deferred);
+    vi.doMock('./services/api/reviews.js', () => ({
+      fetchDestinationReviews: () => Promise.resolve(publicPage()),
+      listMyReviews: () => Promise.resolve(myReviewsPage()),
+      findMyReviewForDestination: ownLookup,
+      createReview: vi.fn(), updateReview: vi.fn(), deleteReview: vi.fn(),
+    }));
+    const { App } = await import('./main.jsx');
+    window.history.pushState({}, '', '/destinations/hunza');
+
+    let prematureMounts = 0;
+    const inspect = (records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.nodeType === 1 && (node.matches?.('.review-form') || node.querySelector?.('.review-form'))) prematureMounts++;
+      }
+    };
+    const observer = new MutationObserver(inspect);
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      render(<App />);
+      await waitFor(() => expect(ownLookup).toHaveBeenCalled());
+      await screen.findByText('Checking for your review…');
+      expect(screen.queryByText('Submit review')).toBeNull();
+      inspect(observer.takeRecords());
+      expect(prematureMounts).toBe(0);
+    } finally {
+      observer.disconnect();
+      await act(async () => { resolveOwn(null); await deferred; });
+    }
+    expect(await screen.findByRole('button', { name: 'Submit review' })).toBeTruthy();
+  });
+
+  it('R3 blocks review creation after lookup failure and allows retry', async () => {
+    vi.doMock('./services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(SIGNED_IN_USER) }));
+    const ownLookup = vi.fn().mockRejectedValueOnce(new Error('network down')).mockResolvedValue(null);
+    vi.doMock('./services/api/reviews.js', () => ({
+      fetchDestinationReviews: () => Promise.resolve(publicPage()),
+      listMyReviews: () => Promise.resolve(myReviewsPage()),
+      findMyReviewForDestination: ownLookup,
+      createReview: vi.fn(), updateReview: vi.fn(), deleteReview: vi.fn(),
+    }));
+    const { App } = await import('./main.jsx');
+    window.history.pushState({}, '', '/destinations/hunza');
+    render(<App />);
+    await screen.findByText('Couldn’t check your review');
+    expect(screen.queryByText('Submit review')).toBeNull();
+    expect(screen.getByText('No reviews yet')).toBeTruthy();
+    fireEvent.click(within(document.getElementById('reviews')).getByRole('button', { name: 'Try again' }));
+    await screen.findByRole('button', { name: 'Submit review' });
+    expect(ownLookup).toHaveBeenCalledTimes(2);
+  });
+
+  it('R3 ignores a stale own-review lookup when the destination changes', async () => {
+    vi.doMock('./services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(SIGNED_IN_USER) }));
+    let resolveOld;
+    const oldLookup = new Promise(resolve => { resolveOld = resolve; });
+    const ownLookup = vi.fn((slug) => slug === 'hunza' ? oldLookup : Promise.resolve({
+      id: 'skardu-review', rating: 4, title: 'Skardu only', body: '', status: 'pending', rejectionReason: null, createdAt: '2026-06-01T00:00:00.000Z',
+    }));
+    vi.doMock('./services/api/reviews.js', () => ({
+      fetchDestinationReviews: () => Promise.resolve(publicPage()),
+      listMyReviews: () => Promise.resolve(myReviewsPage()),
+      findMyReviewForDestination: ownLookup,
+      createReview: vi.fn(), updateReview: vi.fn(), deleteReview: vi.fn(),
+    }));
+    const { App } = await import('./main.jsx');
+    window.history.pushState({}, '', '/destinations/hunza');
+    render(<App />);
+    await screen.findByText('Checking for your review…');
+    expect(ownLookup.mock.calls[0][0]).toBe('hunza');
+    window.history.pushState({}, '', '/destinations/skardu');
+    fireEvent.popState(window);
+    await screen.findByText('Skardu only');
+    await act(async () => { resolveOld({ id: 'old-review', rating: 5, title: 'Hunza only', status: 'pending' }); await oldLookup; });
+    expect(screen.queryByText('Hunza only')).toBeNull();
+    expect(screen.getByText('Skardu only')).toBeTruthy();
+    expect(screen.queryByText('Submit review')).toBeNull();
+  });
+
   it('shows a correct empty state and the sign-in prompt for a signed-out visitor', async () => {
     vi.doMock('./services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(null) }));
     vi.doMock('./services/api/reviews.js', () => ({
