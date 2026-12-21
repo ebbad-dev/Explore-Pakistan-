@@ -692,24 +692,24 @@ function AppProvider({ children }) {
     notify(on ? `Removed ${d.name} from favourites` : `Saved ${d.name} to favourites`, on ? {} : { action: { label: 'View saved', to: '/saved' } });
   }, [profile.signedIn, serverFavoriteSlugs, localFavoritesRaw, setFavorites, notify]);
 
-  const toggleCompare = useCallback((id) => {
+  const toggleCompare = useCallback((id, { announce = true } = {}) => {
     const d = getDestination(id);
     if (comparisonRaw.includes(id)) {
       setComparison((prev) => prev.filter((x) => x !== id));
-      notify(`Removed ${d.name} from comparison`);
+      if (announce) notify(`Removed ${d.name} from comparison`);
     } else if (comparisonRaw.length >= 3) {
       notify('You can compare up to 3 places. Remove one to add another.', { tone: 'warn', action: { label: 'Open comparison', to: '/compare' } });
     } else {
       setComparison((prev) => [...prev.filter((x) => x !== id), id].slice(0, 3));
-      notify(`Added ${d.name} to comparison`, { action: { label: 'Compare now', to: '/compare' } });
+      if (announce) notify(`Added ${d.name} to comparison`, { action: { label: 'Compare now', to: '/compare' } });
     }
   }, [comparisonRaw, setComparison, notify]);
 
-  const toggleVisited = useCallback((id) => {
+  const toggleVisited = useCallback((id, { announce = true } = {}) => {
     const d = getDestination(id);
     const on = visitedRaw.includes(id);
     setVisited((prev) => (on ? prev.filter((x) => x !== id) : [...prev.filter((x) => x !== id), id]));
-    notify(on ? `${d.name} unmarked as visited` : `Stamped ${d.name} in your passport`, on ? {} : { action: { label: 'View passport', to: '/saved#passport' } });
+    if (announce) notify(on ? `${d.name} unmarked as visited` : `Stamped ${d.name} in your passport`, on ? {} : { action: { label: 'View passport', to: '/saved#passport' } });
   }, [visitedRaw, setVisited, notify]);
 
   const recordView = useCallback((id) => setRecent((prev) => [id, ...prev.filter((x) => x !== id)].slice(0, 8)), [setRecent]);
@@ -1254,18 +1254,15 @@ function ConciergeLauncher({ tucked, catalogReady }) {
   );
 }
 
-function CompareTray({ tucked }) {
+function CompareTray({ tucked, inline = false }) {
   const { comparison: comparisonIds } = useApp();
   const comparison = comparisonIds.filter((id) => getDestination(id));
   const { pathname } = useLocation();
   if (!comparison.length || pathname === '/compare') return null;
   return (
-    <Link to="/compare" className={cx('compare-tray', tucked && 'is-tucked')} tabIndex={tucked ? -1 : undefined} aria-hidden={tucked || undefined}>
+    <Link to="/compare" className={cx('compare-tray', inline && 'compare-tray--inline', tucked && 'is-tucked')} tabIndex={tucked ? -1 : undefined} aria-hidden={tucked || undefined}>
       <Scale size={18} aria-hidden="true" />
       <span>Compare <strong>{comparison.length}</strong>/3</span>
-      <span className="compare-tray__thumbs" aria-hidden="true">
-        {comparison.map((id) => <DestinationImage key={id} destination={getDestination(id)} className="compare-tray__thumb" />)}
-      </span>
     </Link>
   );
 }
@@ -1374,7 +1371,8 @@ function Layout({ children, catalogReady, chromeReady }) {
   const footerInView = useFooterInView();
   const compactTools = useMediaQuery(COMPACT_QUERY, true);
   const [toolsFocused, setToolsFocused] = useState(false);
-  const { conciergeOpen } = useApp();
+  const { conciergeOpen, comparison } = useApp();
+  const inlineCompare = comparison.length > 0 && ['/quiz', '/saved', '/concierge'].includes(pathname);
   const tuckTools = footerInView && !compactTools && !toolsFocused && !conciergeOpen;
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   useEffect(() => {
@@ -1395,8 +1393,8 @@ function Layout({ children, catalogReady, chromeReady }) {
           {children}
         </motion.div>
       </main>
-      <div className="layout-tools no-print" onFocusCapture={() => setToolsFocused(true)} onBlurCapture={(e) => setToolsFocused(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))}>
-        {chromeReady && <CompareTray tucked={tuckTools} />}
+      <div className={cx('layout-tools no-print', inlineCompare && 'layout-tools--inline-compare')} onFocusCapture={() => setToolsFocused(true)} onBlurCapture={(e) => setToolsFocused(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))}>
+        {chromeReady && <CompareTray tucked={inlineCompare ? false : tuckTools} inline={inlineCompare} />}
         <FloatingWhatsApp tucked={tuckTools} />
         {chromeReady && <ConciergeLauncher tucked={tuckTools} catalogReady={catalogReady} />}
       </div>
@@ -4815,18 +4813,16 @@ function AssistantReply({ text, itinerary, onNavigate, catalogReady }) {
 // (POST /api/v1/concierge/chat) instead of generating a reply locally.
 function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
   const { conversation, setConversation } = useApp();
+  const reduce = useReducedMotion();
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  // The one in-flight-or-last-failed attempt, if any — kept local to this
-  // component (brief §5's error state), never written into the shared
-  // conversation history, so it can never be sent back to the backend as
-  // a prior turn.
+  // The one in-flight-or-last-failed attempt, if any. It stays local to this
+  // component and is never written into the shared conversation history, so it
+  // can never be sent back to the backend as a prior turn.
   const [pendingError, setPendingError] = useState(null); // { forMessageId, text, message } | null
   const scrollRef = useRef(null);
   const abortRef = useRef(null);
-  // Bumped on every "new conversation" — a response that resolves after
-  // the user has already reset the chat checks this and discards itself
-  // instead of appending a stale assistant message to the fresh one.
+  // Bumped on every new conversation so a late response is discarded.
   const generationRef = useRef(0);
   const { messages } = conversation;
 
@@ -4835,10 +4831,7 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, sending]);
 
-  // Abort any in-flight request when this view unmounts (e.g. the
-  // compact drawer closes) — the response, if it ever arrives, is simply
-  // dropped (brief §11: cancellation never claims to stop billing for
-  // inference the provider already started, only to ignore the result).
+  // Abort any in-flight request when this view unmounts; a late result is dropped.
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const clear = () => {
@@ -4855,18 +4848,14 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
     if (!clean || sending) return;
     if (/^start over$/i.test(clean)) { clear(); return; }
 
-    // Only real prior user/assistant turns, newest-first trimming handled
-    // by the adapter/backend — never an error message, loading marker, or
-    // anything else, and never the message about to be sent, which
-    // travels separately as `message` (brief §5).
+    // Only real prior user/assistant turns; the message about to be sent
+    // travels separately as `message`.
     const history = messages
-      .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
+      .filter((m) => m.id !== retryMessageId && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
       .map((m) => ({ role: m.role, content: m.text }));
 
     const userMessageId = retryMessageId || uid('m');
     if (!retryMessageId) {
-      // A fresh send appends a new user bubble; a retry reuses the one
-      // that already failed instead of duplicating it.
       setConversation((c) => ({ ...c, messages: [...c.messages, { id: userMessageId, role: 'user', text: clean }] }));
       setInput('');
     }
@@ -4895,9 +4884,7 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
       });
   };
 
-  // Lets another part of the app (the quiz results page) hand this chat
-  // one message to send once it's mounted, without either side reaching
-  // into the other's internals or re-implementing the send logic.
+  // Lets the quiz hand this chat one message to send once it is mounted.
   useEffect(() => {
     if (conversation.pendingSend) {
       const text = conversation.pendingSend;
@@ -4912,55 +4899,59 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
     send(pendingError.text, pendingError.forMessageId);
   };
 
+  const inputId = compact ? 'chat-input-compact' : 'chat-input';
+
   return (
-    <div className={cx('chat', compact && 'chat--compact')}>
-      <div className="chat__scroll" ref={scrollRef} aria-live="polite">
+    <div className={cx('chat phase14-utility phase14-utility--chat', compact && 'chat--compact')}>
+      <div className='chat__scroll' ref={scrollRef} aria-live='polite' aria-busy={sending}>
         {messages.length === 0 ? (
-          <div className="chat__welcome">
-            <span className="chat__mark" aria-hidden="true"><Compass size={22} /></span>
+          <div className='chat__welcome'>
+            <span className='chat__mark' aria-hidden='true'><Compass size={22} /></span>
             <h3>Where would you like to go?</h3>
             <p>Ask about destinations, tour packages, a budget estimate, or a day-by-day plan — I’ll answer using Explore Pakistan’s real, published listings.</p>
-            <div className="suggestion-chips">{CONCIERGE_SUGGESTIONS.map((s) => <button key={s} type="button" className="suggestion-chip" onClick={() => send(s)}>{s}</button>)}</div>
+            <p className='chat__lang small'>You can write in English or Urdu (<span lang='ur' dir='rtl'>اردو</span>). Replies come from the same assistant and may be in English.</p>
+            <div className='suggestion-chips'>{CONCIERGE_SUGGESTIONS.map((s) => <button key={s} type='button' className='suggestion-chip' dir='auto' onClick={() => send(s)}>{s}</button>)}</div>
           </div>
         ) : (
-          <ul className="chat__messages">
+          <ul className='chat__messages'>
             {messages.map((m) => (
-              <motion.li key={m.id} className={cx('msg', `msg--${m.role}`)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24 }}>
-                {m.role === 'assistant' && <span className="msg__avatar" aria-hidden="true"><Compass size={16} /></span>}
-                <div className="msg__bubble">
-                  <span className="visually-hidden">{m.role === 'user' ? 'You said:' : 'Concierge:'}</span>
-                  {m.role === 'user' ? <p>{m.text}</p> : <AssistantReply text={m.text} itinerary={m.itinerary} onNavigate={onNavigate} catalogReady={catalogReady} />}
+              <motion.li key={m.id} className={cx('msg', `msg--${m.role}`)} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduce ? 0 : 0.24 }}>
+                {m.role === 'assistant' && <span className='msg__avatar' aria-hidden='true'><Compass size={16} /></span>}
+                <div className='msg__bubble'>
+                  <span className='visually-hidden'>{m.role === 'user' ? 'You said:' : 'Concierge:'}</span>
+                  {m.role === 'user' ? <p dir='auto'>{m.text}</p> : <div dir='auto'><AssistantReply text={m.text} itinerary={m.itinerary} onNavigate={onNavigate} catalogReady={catalogReady} /></div>}
                 </div>
                 {pendingError?.forMessageId === m.id && (
-                  <p className="msg__error small" role="alert" id={`concierge-error-${m.id}`}>
-                    <AlertCircle size={14} aria-hidden="true" /> {pendingError.message}{' '}
-                    <button type="button" className="btn-link-plain small" onClick={retry} disabled={sending}>Retry</button>
+                  <p className='msg__error small' role='alert' id={`concierge-error-${m.id}`}>
+                    <AlertCircle size={14} aria-hidden='true' /> {pendingError.message}{' '}
+                    <button type='button' className='btn-link-plain small' onClick={retry} disabled={sending}>Retry</button>
                   </p>
                 )}
               </motion.li>
             ))}
             {sending && (
-              <li className="msg msg--assistant">
-                <span className="msg__avatar" aria-hidden="true"><Compass size={16} /></span>
-                <div className="msg__bubble msg__typing" aria-label="The concierge is thinking" role="status"><span /><span /><span /></div>
+              <li className='msg msg--assistant'>
+                <span className='msg__avatar' aria-hidden='true'><Compass size={16} /></span>
+                <div className='msg__bubble msg__typing' aria-label='The concierge is thinking' role='status'><span /><span /><span /></div>
               </li>
             )}
           </ul>
         )}
       </div>
-      <form className="chat__composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
-        <label htmlFor={compact ? 'chat-input-compact' : 'chat-input'} className="visually-hidden">Message the concierge</label>
-        <input id={compact ? 'chat-input-compact' : 'chat-input'} className="form-control" value={input} onChange={(e) => setInput(e.target.value)} placeholder="e.g. Plan 5 days in Hunza from Lahore for 2 people" autoComplete="off" data-autofocus disabled={sending} aria-describedby={compact ? undefined : 'concierge-input-hint'} />
-        <button type="submit" className="btn btn-accent" disabled={!input.trim() || sending} aria-label="Send">
-          {sending ? <Loader2 size={18} aria-hidden="true" className="spin" /> : <Send size={18} aria-hidden="true" />}
+      <form className='chat__composer' onSubmit={(e) => { e.preventDefault(); send(input); }}>
+        <label htmlFor={inputId} className='visually-hidden'>Message the concierge</label>
+        <input id={inputId} className='form-control' dir='auto' value={input} onChange={(e) => setInput(e.target.value)} placeholder='e.g. Plan 5 days in Hunza from Lahore for 2 people' autoComplete='off' enterKeyHint='send' data-autofocus disabled={sending} aria-describedby={compact ? undefined : 'concierge-input-hint'} />
+        <button type='submit' className='btn btn-accent' disabled={!input.trim() || sending} aria-label='Send'>
+          {sending ? <Loader2 size={18} aria-hidden='true' className='spin' /> : <Send size={18} aria-hidden='true' />}
         </button>
       </form>
-      <div className="chat__foot">
-        <span className="muted small" id="concierge-input-hint">Answers draw on Explore Pakistan’s real destinations and packages. Live weather and road conditions aren’t included.</span>
-        <span className="chat__foot-actions">
-          {messages.length > 0 && <button type="button" className="btn-link-plain small" onClick={clear}><RotateCcw size={13} aria-hidden="true" /> New conversation</button>}
-          {compact && <Link to="/concierge" className="btn-link-plain small" onClick={onNavigate}>Open full view</Link>}
+      <div className='chat__foot'>
+        <span className='muted small' id='concierge-input-hint'>Answers draw on Explore Pakistan’s real destinations and packages. Live weather and road conditions aren’t included.</span>
+        <span className='chat__foot-actions'>
+          {messages.length > 0 && <button type='button' className='btn-link-plain small' onClick={clear}><RotateCcw size={13} aria-hidden='true' /> New conversation</button>}
+          {compact && <Link to='/concierge' className='btn-link-plain small' onClick={onNavigate}>Open full view</Link>}
         </span>
+        <p className='chat__voice muted small' id='concierge-voice-note'><VolumeX size={13} aria-hidden='true' /> Voice input and read-aloud are unavailable. This app can’t confirm that speech stays on your device, so the microphone is never used. Type in English or Urdu instead.</p>
       </div>
     </div>
   );
@@ -4973,36 +4964,37 @@ function ConciergePage() {
   const lastItinerary = lastItineraryMsg?.itinerary;
   const lastItineraryDestinations = (lastItinerary?.destinationSlugs || []).map((slug) => getDestination(slug)).filter(Boolean);
   return (
-    <div className="page container-wide page--concierge">
-      <header className="page-head page-head--plain">
+    <div className='page container-wide page--concierge phase14-utility phase14-utility--concierge'>
+      <header className='page-head page-head--plain phase14-utility__head'>
         <Eyebrow>Travel concierge</Eyebrow>
         <h1>Plan out loud</h1>
+        <p className='page-lead'>Describe the trip you have in mind, in English or Urdu, and get suggestions drawn from Explore Pakistan’s own listings.</p>
       </header>
-      <div className="concierge-layout">
-        <section className="panel panel--chat" aria-label="Conversation"><ConciergeChat /></section>
-        <aside className="concierge-side" aria-label="Trip context">
+      <div className='concierge-layout'>
+        <section className='panel panel--chat' aria-label='Conversation'><ConciergeChat /></section>
+        <aside className='concierge-side' aria-label='Trip context'>
           {lastItinerary ? (
-            <div className="panel">
-              <h2 className="h-sub"><MapPinned size={18} aria-hidden="true" /> Latest suggestions</h2>
+            <div className='panel'>
+              <h2 className='h-sub'><MapPinned size={18} aria-hidden='true' /> Latest suggestions</h2>
               {lastItineraryDestinations.length > 0 ? (
                 <>
-                  <ul className="plain-list">{lastItineraryDestinations.map((d) => <li key={d.id}><Link to={`/destinations/${d.id}`}>{d.name}</Link></li>)}</ul>
-                  <Link to={`/map?focus=${lastItineraryDestinations[0].id}`} className="btn btn-ghost btn-sm mt-2"><MapIcon size={15} aria-hidden="true" /> Open the map</Link>
+                  <ul className='plain-list phase14-utility__suggest'>{lastItineraryDestinations.map((d) => <li key={d.id}><DestinationImage destination={d} className='phase14-utility__thumb' /><Link to={`/destinations/${d.id}`}>{d.name}</Link></li>)}</ul>
+                  <Link to={`/map?focus=${lastItineraryDestinations[0].id}`} className='btn btn-ghost btn-sm mt-2'><MapIcon size={15} aria-hidden='true' /> Open the map</Link>
                 </>
-              ) : <p className="muted small">The latest itinerary’s destinations couldn’t be matched to this app’s catalogue yet.</p>}
+              ) : <p className='muted small'>The latest itinerary’s destinations couldn’t be matched to this app’s catalogue yet.</p>}
             </div>
           ) : (
-            <div className="panel">
-              <h2 className="h-sub"><Compass size={18} aria-hidden="true" /> Your brief</h2>
-              <p className="muted small">Nothing yet — ask for a destination, package, budget or day-by-day plan and the suggestions will show up here.</p>
+            <div className='panel'>
+              <h2 className='h-sub'><Compass size={18} aria-hidden='true' /> Your brief</h2>
+              <p className='muted small'>Nothing yet — ask for a destination, package, budget or day-by-day plan and the suggestions will show up here.</p>
             </div>
           )}
-          <div className="panel">
-            <h2 className="h-sub"><RouteIcon size={18} aria-hidden="true" /> Keep going</h2>
-            <ul className="plain-list">
-              <li><Link to="/plan">Your trips ({trips.length})</Link></li>
-              <li><Link to="/compare">Comparison ({comparison.length}/3)</Link></li>
-              <li><Link to="/quiz">Take the quiz</Link></li>
+          <div className='panel'>
+            <h2 className='h-sub'><RouteIcon size={18} aria-hidden='true' /> Keep going</h2>
+            <ul className='plain-list'>
+              <li><Link to='/plan'>Your trips ({trips.length})</Link></li>
+              <li><Link to='/compare'>Comparison ({comparison.length}/3)</Link></li>
+              <li><Link to='/quiz'>Take the quiz</Link></li>
             </ul>
           </div>
         </aside>
@@ -5014,6 +5006,7 @@ function ConciergePage() {
 // Quiz Me
 function QuizPage() {
   useDocumentTitle('Quiz me');
+  const reduce = useReducedMotion();
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({ interests: [] });
   const [done, setDone] = useState(false);
@@ -5041,37 +5034,35 @@ function QuizPage() {
       answers.interests?.length ? `— we like ${answers.interests.join(', ')}` : '',
       results[0] ? `, thinking about ${results[0].destination.name}` : '',
     ].filter(Boolean).join(' ');
-    // Hand the message to ConciergeChat to actually send once it mounts
-    // on the concierge page — this view has no business calling the real
-    // backend endpoint itself (that logic, and its loading/error
-    // handling, lives in one place: ConciergeChat).
+    // Hand the message to ConciergeChat, which sends it once mounted on the
+    // concierge page. This view never calls the backend itself.
     app.setConversation({ messages: [], pendingSend: msg });
     navigate('/concierge');
   };
 
   if (done) {
     return (
-      <div className="page container-wide page--quiz">
-        <header className="page-head page-head--plain">
+      <div className='page container-wide page--quiz phase14-utility phase14-utility--quiz phase14-utility--quiz-results'>
+        <header className='page-head page-head--plain phase14-utility__head'>
           <Eyebrow>Your shortlist</Eyebrow>
           <h1>{results.length ? 'Places that fit what you told us' : 'No strong match — yet'}</h1>
-          <p className="page-lead">Matches are a simple scoring of your answers against each destination’s seasons, length, effort, interests and distance from your starting city. Labels describe fit, not a scientific score.</p>
+          <p className='page-lead'>Matches are a simple scoring of your answers against each destination’s seasons, length, effort, interests and distance from your starting city. Labels describe fit, not a scientific score.</p>
         </header>
         {results.length === 0 ? (
-          <EmptyState icon={Compass} title="Nothing fits every answer" actions={
+          <EmptyState icon={Compass} title='Nothing fits every answer' actions={
             <>
-              <button type="button" className="btn btn-primary" onClick={() => setAnswers((a) => ({ ...a, season: 'any', effort: 'challenging' }))}>Broaden season and effort</button>
-              <button type="button" className="btn btn-ghost" onClick={() => { setDone(false); setStep(2); }}>Change my answers</button>
+              <button type='button' className='btn btn-primary' onClick={() => setAnswers((a) => ({ ...a, season: 'any', effort: 'challenging' }))}>Broaden season and effort</button>
+              <button type='button' className='btn btn-ghost' onClick={() => { setDone(false); setStep(Math.min(2, total - 1)); }}>Change my answers</button>
             </>
           }>
             Your season, trip length and effort level rule out most places. Broaden one of them, or explore every place instead.
           </EmptyState>
         ) : (
-          <ol className="quiz-results">
+          <ol className='quiz-results'>
             {results.map((r, i) => (
-              <motion.li key={r.destination.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, duration: 0.3 }}>
-                <DestinationCard destination={r.destination} variant="list" index={i + 1} extra={
-                  <div className="fit-box">
+              <motion.li key={r.destination.id} initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : i * 0.05, duration: reduce ? 0 : 0.3 }}>
+                <DestinationCard destination={r.destination} variant='list' index={i + 1} extra={
+                  <div className='fit-box'>
                     <span className={cx('fit-label', `fit-label--${r.fit.split(' ')[0].toLowerCase()}`)}>{r.fit}</span>
                     <ul>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
                   </div>
@@ -5080,45 +5071,48 @@ function QuizPage() {
             ))}
           </ol>
         )}
-        <div className="quiz-actions">
-          {results.length > 0 && <button type="button" className="btn btn-accent" onClick={askConcierge}><Compass size={16} aria-hidden="true" /> Get an itinerary from the concierge</button>}
-          {results.length > 1 && <button type="button" className="btn btn-ghost" onClick={() => { app.setComparison(results.slice(0, 3).map((r) => r.destination.id)); navigate('/compare'); }}><Scale size={16} aria-hidden="true" /> Compare top {Math.min(3, results.length)}</button>}
-          <button type="button" className="btn btn-ghost" onClick={() => { setDone(false); setStep(total - 1); }}><ChevronLeft size={16} aria-hidden="true" /> Edit answers</button>
-          <button type="button" className="btn btn-ghost" onClick={restart}><RotateCcw size={16} aria-hidden="true" /> Start again</button>
+        <div className='quiz-actions'>
+          {results.length > 0 && <button type='button' className='btn btn-accent' onClick={askConcierge}><Compass size={16} aria-hidden='true' /> Get an itinerary from the concierge</button>}
+          {results.length > 1 && <button type='button' className='btn btn-ghost' onClick={() => { app.setComparison(results.slice(0, 3).map((r) => r.destination.id)); navigate('/compare'); }}><Scale size={16} aria-hidden='true' /> Compare top {Math.min(3, results.length)}</button>}
+          <button type='button' className='btn btn-ghost' onClick={() => { setDone(false); setStep(total - 1); }}><ChevronLeft size={16} aria-hidden='true' /> Edit answers</button>
+          <button type='button' className='btn btn-ghost' onClick={restart}><RotateCcw size={16} aria-hidden='true' /> Start again</button>
         </div>
       </div>
     );
   }
 
+  const picked = q.type === 'multi' ? (answers[q.id] || []).length : 0;
+
   return (
-    <div className="page container-narrow page--quiz">
-      <header className="quiz-head">
+    <div className='page container-narrow page--quiz phase14-utility phase14-utility--quiz'>
+      <header className='quiz-head phase14-utility__head'>
         <Eyebrow>Quiz me</Eyebrow>
-        <p className="quiz-progress-label" aria-live="polite">Question {String(step + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</p>
-        <div className="quiz-progress" role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={step + 1} aria-label="Quiz progress"><span style={{ width: `${((step + 1) / total) * 100}%` }} /></div>
+        <p className='quiz-progress-label' aria-live='polite'>Question {String(step + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</p>
+        <div className='quiz-progress' role='progressbar' aria-valuemin={1} aria-valuemax={total} aria-valuenow={step + 1} aria-label='Quiz progress'><span style={{ width: `${((step + 1) / total) * 100}%` }} /></div>
       </header>
-      <AnimatePresence mode="wait">
-        <motion.fieldset key={q.id} className="quiz-step" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.22 }}>
-          <legend><h1 className="quiz-title">{q.title}</h1></legend>
-          {q.hint && <p className="muted">{q.hint}</p>}
+      <AnimatePresence mode='wait'>
+        <motion.fieldset key={q.id} className='quiz-step' initial={reduce ? false : { opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={reduce ? { opacity: 0 } : { opacity: 0, x: -24 }} transition={{ duration: reduce ? 0 : 0.22 }}>
+          <legend><h1 className='quiz-title'>{q.title}</h1></legend>
+          {q.hint && <p className='muted'>{q.hint}</p>}
           <div className={cx('quiz-options', q.options.length > 5 && 'quiz-options--many')}>
             {q.options.map((o) => {
               const on = q.type === 'multi' ? (answers[q.id] || []).includes(o.id) : answers[q.id] === o.id;
               return (
-                <button key={o.id} type="button" className={cx('quiz-option', on && 'is-on')} aria-pressed={on} onClick={() => choose(o.id)}>
-                  {o.icon && <o.icon size={20} aria-hidden="true" />}
+                <button key={o.id} type='button' className={cx('quiz-option', on && 'is-on')} aria-pressed={on} onClick={() => choose(o.id)}>
+                  {o.icon && <o.icon size={20} aria-hidden='true' />}
                   <span>{o.label}</span>
-                  <span className="quiz-option__check" aria-hidden="true">{on ? <Check size={16} /> : null}</span>
+                  <span className='quiz-option__check' aria-hidden='true'>{on ? <Check size={16} /> : null}</span>
                 </button>
               );
             })}
           </div>
+          {q.type === 'multi' && <p className='phase14-utility__count small muted'>{picked} selected — choose as many as you like.</p>}
         </motion.fieldset>
       </AnimatePresence>
-      <div className="quiz-nav">
-        <button type="button" className="btn btn-ghost" onClick={() => setStep(step - 1)} disabled={step === 0}><ChevronLeft size={16} aria-hidden="true" /> Back</button>
-        {q.optional && (answers[q.id] || []).length === 0 && <button type="button" className="btn-link-plain" onClick={next}>Skip</button>}
-        <button type="button" className="btn btn-primary" onClick={next} disabled={!answered}>{step === total - 1 ? 'See my shortlist' : 'Continue'} <ChevronRight size={16} aria-hidden="true" /></button>
+      <div className='quiz-nav'>
+        <button type='button' className='btn btn-ghost' onClick={() => setStep(step - 1)} disabled={step === 0}><ChevronLeft size={16} aria-hidden='true' /> Back</button>
+        {q.optional && (answers[q.id] || []).length === 0 && <button type='button' className='btn-link-plain' onClick={next}>Skip</button>}
+        <button type='button' className='btn btn-primary' onClick={next} disabled={!answered}>{step === total - 1 ? 'See my shortlist' : 'Continue'} <ChevronRight size={16} aria-hidden='true' /></button>
       </div>
     </div>
   );
@@ -5640,6 +5634,7 @@ function ComparePage() {
   useDocumentTitle('Compare destinations');
   const { comparison, toggleCompare, setComparison, requestAddToTrip } = useApp();
   const [adding, setAdding] = useState('');
+  const baseId = useId();
   const items = comparison.map(getDestination).filter(Boolean);
   const rows = [
     { label: 'Region', get: (d) => regionName(d.region) },
@@ -5654,39 +5649,41 @@ function ComparePage() {
     { label: 'Highlights', get: (d) => d.highlights.slice(0, 3).join('; ') },
   ].filter((r) => items.some((d) => r.get(d))); // hide rows with no reliable values for any item
   return (
-    <div className="page container-wide">
-      <header className="page-head page-head--plain">
+    <div className='page container-wide phase14-utility phase14-utility--compare'>
+      <header className='page-head page-head--plain phase14-utility__head'>
         <Eyebrow>Compare</Eyebrow>
         <h1>Side by side</h1>
-        <p className="page-lead">Compare up to three places. Your selection is saved in this browser.</p>
+        <p className='page-lead'>Compare up to three places. Your selection is saved in this browser.</p>
       </header>
       {items.length < 3 && (
-        <div className="inline-form mb-4">
-          <Field label="Add a place to compare">
-            <select className="form-select" value={adding} onChange={(e) => setAdding(e.target.value)}>
-              <option value="">Choose a destination</option>
+        <div className='inline-form mb-4 phase14-utility__adder'>
+          <Field label='Add a place to compare'>
+            <select className='form-select' value={adding} onChange={(e) => setAdding(e.target.value)}>
+              <option value=''>Choose a destination</option>
               {DESTINATIONS.filter((d) => !comparison.includes(d.id)).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </Field>
-          <button type="button" className="btn btn-primary" disabled={!adding} onClick={() => { toggleCompare(adding); setAdding(''); }}>Add</button>
-          {items.length > 0 && <button type="button" className="btn btn-ghost" onClick={() => setComparison([])}>Clear all</button>}
+          <button type='button' className='btn btn-primary' disabled={!adding} onClick={() => { toggleCompare(adding, { announce: false }); setAdding(''); }}>Add</button>
+          {items.length > 0 && <button type='button' className='btn btn-ghost' onClick={() => setComparison([])}>Clear all</button>}
         </div>
       )}
+      <p className='phase14-utility__compare-status muted small' role='status' aria-live='polite'>{items.length} of 3 places in comparison{items.length > 0 && <span className='phase14-utility__compare-hint'>Swipe or scroll sideways to compare each place.</span>}</p>
       {items.length === 0 ? (
-        <EmptyState icon={Scale} title="Nothing to compare yet" actions={<Link to="/explore" className="btn btn-primary">Browse destinations</Link>}>Use the scales button on any destination card to add it here.</EmptyState>
+        <EmptyState icon={Scale} title='Nothing to compare yet' actions={<Link to='/explore' className='btn btn-primary'>Browse destinations</Link>}>Use the scales button on any destination card to add it here.</EmptyState>
       ) : (
-        <div className="table-scroll">
-          <table className="compare-table">
+        <div className='table-scroll phase14-utility__scroll' role='region' aria-label='Comparison table' tabIndex={0}>
+          <table className='compare-table'>
+            <caption className='visually-hidden'>Comparison of {items.length} {items.length === 1 ? 'place' : 'places'}. Scroll sideways on narrow screens.</caption>
             <thead>
               <tr>
-                <th scope="col"><span className="visually-hidden">Attribute</span></th>
+                <th scope='col'><span className='visually-hidden'>Attribute</span></th>
                 {items.map((d) => (
-                  <th key={d.id} scope="col">
-                    <DestinationImage destination={d} className="compare-table__img" />
-                    <Link to={`/destinations/${d.id}`} className="compare-table__name">{d.name}</Link>
-                    <div className="d-flex gap-1 mt-2 flex-wrap">
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => requestAddToTrip(d.id)}><Plus size={14} aria-hidden="true" /> Trip</button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggleCompare(d.id)}><X size={14} aria-hidden="true" /> Remove</button>
+                  <th key={d.id} scope='col'>
+                    <DestinationImage destination={d} className='compare-table__img' />
+                    <Link to={`/destinations/${d.id}`} className='compare-table__name' id={`${baseId}-name-${d.id}`}>{d.name}</Link>
+                    <div className='d-flex gap-1 mt-2 flex-wrap'>
+                      <button type='button' className='btn btn-ghost btn-sm' aria-describedby={`${baseId}-name-${d.id}`} onClick={() => requestAddToTrip(d.id)}><Plus size={14} aria-hidden='true' /> Trip</button>
+                      <button type='button' className='btn btn-ghost btn-sm' aria-describedby={`${baseId}-name-${d.id}`} onClick={() => toggleCompare(d.id, { announce: false })}><X size={14} aria-hidden='true' /> Remove</button>
                     </div>
                   </th>
                 ))}
@@ -5695,8 +5692,8 @@ function ComparePage() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.label}>
-                  <th scope="row">{r.label}</th>
-                  {items.map((d) => <td key={d.id} data-label={d.name}>{r.get(d) || <span className="muted">Not specified</span>}</td>)}
+                  <th scope='row'>{r.label}</th>
+                  {items.map((d) => <td key={d.id} data-label={d.name}>{r.get(d) || <span className='muted'>Not specified</span>}</td>)}
                 </tr>
               ))}
             </tbody>
@@ -5716,71 +5713,97 @@ function SavedPage() {
   const [renameValue, setRenameValue] = useState('');
   const [newName, setNewName] = useState('');
   const [toDelete, setToDelete] = useState(null);
+  const [lastMark, setLastMark] = useState(null); // { id, name, marked } | null
   useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [hash]);
-  const visitedRegions = new Set(app.visited.map((id) => getDestination(id).region));
-  const visitedCats = new Set(app.visited.flatMap((id) => getDestination(id).categories));
-  const pct = Math.round((app.visited.length / DESTINATIONS.length) * 100);
+  const knownVisited = app.visited.filter((id) => getDestination(id));
+  const visitedRegions = new Set(knownVisited.map((id) => getDestination(id).region));
+  const visitedCats = new Set(knownVisited.flatMap((id) => getDestination(id).categories));
+  const pct = DESTINATIONS.length ? Math.round((knownVisited.length / DESTINATIONS.length) * 100) : 0;
   const trailblazer = app.plan.id === 'trailblazer';
+  const savedSet = new Set([...app.favorites, ...app.collections.flatMap((c) => c.destinationIds)].filter((id) => getDestination(id)));
+  const plannedSet = new Set();
+  (Array.isArray(app.trips) ? app.trips : []).forEach((t) => {
+    let ids = [];
+    try { ids = tripDestinationIds(t); } catch { ids = []; }
+    if (Array.isArray(ids)) ids.forEach((id) => { if (getDestination(id)) plannedSet.add(id); });
+  });
+  const markVisited = (d) => {
+    const was = app.visited.includes(d.id);
+    app.toggleVisited(d.id, { announce: false });
+    setLastMark({ id: d.id, name: d.name, marked: !was });
+  };
+  const undoMark = () => {
+    if (!lastMark) return;
+    app.toggleVisited(lastMark.id, { announce: false });
+    setLastMark(null);
+  };
   return (
-    <div className="page container-wide">
-      <header className="page-head page-head--plain">
+    <div className='page container-wide phase14-utility phase14-utility--saved'>
+      <header className='page-head page-head--plain phase14-utility__head'>
         <Eyebrow>Saved</Eyebrow>
         <h1>Your places</h1>
-        {!app.storageAvailable && <p className="note"><AlertCircle size={14} aria-hidden="true" /> Your browser is blocking storage, so saved items will be lost when you close this tab.</p>}
+        <p className='page-lead'>Three separate things, kept apart on purpose: places you have saved, places in your trips, and places you say you have visited.</p>
+        {!app.storageAvailable && <p className='note'><AlertCircle size={14} aria-hidden='true' /> Your browser is blocking storage, so saved items will be lost when you close this tab.</p>}
       </header>
 
-      <section className="section-tight" aria-labelledby="fav-h">
-        <h2 id="fav-h" className="h-section"><Heart size={20} aria-hidden="true" /> Favourites</h2>
+      <dl className='phase14-utility__ledger' aria-label='Saved, planned and visited at a glance'>
+        <div><dt><Heart size={15} aria-hidden='true' /> Saved places</dt><dd>{savedSet.size}</dd><dd className='phase14-utility__ledger-note'>Favourites and collections</dd></div>
+        <div><dt><RouteIcon size={15} aria-hidden='true' /> In your trips</dt><dd>{plannedSet.size}</dd><dd className='phase14-utility__ledger-note'>Places included in your trips</dd></div>
+        <div><dt><BadgeCheck size={15} aria-hidden='true' /> Marked visited</dt><dd>{knownVisited.length}</dd><dd className='phase14-utility__ledger-note'>Only what you mark yourself</dd></div>
+      </dl>
+
+      <section className='section-tight' aria-labelledby='fav-h'>
+        <h2 id='fav-h' className='h-section'><Heart size={20} aria-hidden='true' /> Favourites</h2>
         {app.profile.signedIn && app.tripsStatus === 'loading' ? (
-          <EmptyState icon={Loader2} title="Loading your favourites…" aria-busy="true">Fetching your saved places from your account.</EmptyState>
+          <EmptyState icon={Loader2} title='Loading your favourites…' aria-busy='true'>Fetching your saved places from your account.</EmptyState>
         ) : app.favorites.length ? (
-          <div className="result-grid">{app.favorites.map((id) => <DestinationCard key={id} destination={getDestination(id)} />)}</div>
+          <div className='result-grid'>{app.favorites.map((id) => <DestinationCard key={id} destination={getDestination(id)} />)}</div>
         ) : (
-          <EmptyState icon={Heart} title="No favourites yet" actions={<><Link to="/explore" className="btn btn-primary">Explore places</Link><Link to="/quiz" className="btn btn-ghost">Quiz me</Link></>}>Tap the heart on any destination to keep it here.</EmptyState>
+          <EmptyState icon={Heart} title='No favourites yet' actions={<><Link to='/explore' className='btn btn-primary'>Explore places</Link><Link to='/quiz' className='btn btn-ghost'>Quiz me</Link></>}>Tap the heart on any destination to keep it here.</EmptyState>
         )}
       </section>
 
-      <section className="section-tight" aria-labelledby="col-h">
-        <div className="d-flex flex-wrap justify-content-between align-items-end gap-3">
-          <h2 id="col-h" className="h-section mb-0"><Bookmark size={20} aria-hidden="true" /> Collections</h2>
-          <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (newName.trim() && app.createCollection(newName)) { app.notify(`Created “${newName.trim()}”`); setNewName(''); } }}>
-            <Field label="New collection"><input className="form-control" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={60} placeholder="e.g. Honeymoon ideas" /></Field>
-            <button type="submit" className="btn btn-ghost" disabled={!newName.trim()}><Plus size={16} aria-hidden="true" /> Create</button>
+      <section className='section-tight' aria-labelledby='col-h'>
+        <div className='d-flex flex-wrap justify-content-between align-items-end gap-3'>
+          <h2 id='col-h' className='h-section mb-0'><Bookmark size={20} aria-hidden='true' /> Collections</h2>
+          <form className='inline-form' onSubmit={(e) => { e.preventDefault(); if (newName.trim() && app.createCollection(newName)) { app.notify(`Created “${newName.trim()}”`); setNewName(''); } }}>
+            <Field label='New collection'><input className='form-control' value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={60} placeholder='e.g. Honeymoon ideas' /></Field>
+            <button type='submit' className='btn btn-ghost' disabled={!newName.trim()}><Plus size={16} aria-hidden='true' /> Create</button>
           </form>
         </div>
-        {app.collections.length === 0 ? <p className="muted mt-3">Group places into named collections — use “Add to collection” on any destination page.</p> : (
-          <div className="collection-list">
+        {app.collections.length === 0 ? <p className='muted mt-3'>Group places into named collections — use “Add to collection” on any destination page.</p> : (
+          <div className='collection-list'>
             {app.collections.map((c) => (
-              <div key={c.id} className="collection">
-                <div className="collection__head">
+              <div key={c.id} className='collection'>
+                <div className='collection__head'>
                   {renaming === c.id ? (
-                    <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (renameValue.trim()) { app.renameCollection(c.id, renameValue.trim()); setRenaming(null); } }}>
-                      <label className="visually-hidden" htmlFor={`rn-${c.id}`}>Collection name</label>
-                      <input id={`rn-${c.id}`} className="form-control form-control-sm" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} maxLength={60} autoFocus />
-                      <button type="submit" className="btn btn-primary btn-sm">Save</button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRenaming(null)}>Cancel</button>
+                    <form className='inline-form' onSubmit={(e) => { e.preventDefault(); if (renameValue.trim()) { app.renameCollection(c.id, renameValue.trim()); setRenaming(null); } }}>
+                      <label className='visually-hidden' htmlFor={`rn-${c.id}`}>Collection name</label>
+                      <input id={`rn-${c.id}`} className='form-control form-control-sm' value={renameValue} onChange={(e) => setRenameValue(e.target.value)} maxLength={60} autoFocus />
+                      <button type='submit' className='btn btn-primary btn-sm'>Save</button>
+                      <button type='button' className='btn btn-ghost btn-sm' onClick={() => setRenaming(null)}>Cancel</button>
                     </form>
                   ) : (
                     <>
-                      <h3>{c.name} <span className="muted small">{c.destinationIds.length} places</span></h3>
-                      <div className="d-flex gap-1">
-                        <button type="button" className="icon-btn icon-btn--sm" aria-label={`Rename ${c.name}`} onClick={() => { setRenaming(c.id); setRenameValue(c.name); }}><Pencil size={15} aria-hidden="true" /></button>
-                        <button type="button" className="icon-btn icon-btn--sm" aria-label={`Delete ${c.name}`} onClick={() => setToDelete(c)}><Trash2 size={15} aria-hidden="true" /></button>
+                      <h3>{c.name} <span className='muted small'>{c.destinationIds.length} places</span></h3>
+                      <div className='d-flex gap-1'>
+                        <button type='button' className='icon-btn icon-btn--sm' aria-label={`Rename ${c.name}`} onClick={() => { setRenaming(c.id); setRenameValue(c.name); }}><Pencil size={15} aria-hidden='true' /></button>
+                        <button type='button' className='icon-btn icon-btn--sm' aria-label={`Delete ${c.name}`} onClick={() => setToDelete(c)}><Trash2 size={15} aria-hidden='true' /></button>
                       </div>
                     </>
                   )}
                 </div>
                 {c.destinationIds.length ? (
-                  <ul className="collection__items">
+                  <ul className='collection__items'>
                     {c.destinationIds.map((id) => { const d = getDestination(id); return d ? (
                       <li key={id}>
-                        <DestinationImage destination={d} className="collection__img" />
+                        <DestinationImage destination={d} className='collection__img' />
                         <Link to={`/destinations/${id}`}>{d.name}</Link>
-                        <button type="button" className="icon-btn icon-btn--sm" aria-label={`Remove ${d.name} from ${c.name}`} onClick={() => app.toggleInCollection(c.id, id)}><X size={14} aria-hidden="true" /></button>
+                        <button type='button' className='icon-btn icon-btn--sm' aria-label={`Remove ${d.name} from ${c.name}`} onClick={() => app.toggleInCollection(c.id, id)}><X size={14} aria-hidden='true' /></button>
                       </li>
                     ) : null; })}
                   </ul>
-                ) : <p className="muted small">Empty — add places from their destination pages.</p>}
+                ) : <p className='muted small'>Empty — add places from their destination pages.</p>}
               </div>
             ))}
           </div>
@@ -5788,54 +5811,64 @@ function SavedPage() {
       </section>
 
       {app.storyBookmarks.length > 0 && (
-        <section className="section-tight" aria-labelledby="read-h">
-          <h2 id="read-h" className="h-section"><BookOpen size={20} aria-hidden="true" /> Reading list</h2>
-          <div className="story-row">{app.storyBookmarks.map(getStory).filter(Boolean).map((s) => <StoryCard key={s.id} story={s} />)}</div>
+        <section className='section-tight' aria-labelledby='read-h'>
+          <h2 id='read-h' className='h-section'><BookOpen size={20} aria-hidden='true' /> Reading list</h2>
+          <div className='story-row'>{app.storyBookmarks.map(getStory).filter(Boolean).map((s) => <StoryCard key={s.id} story={s} />)}</div>
         </section>
       )}
 
       {app.recent.length > 0 && (
-        <section className="section-tight" aria-labelledby="recent-h">
-          <h2 id="recent-h" className="h-section"><Clock size={20} aria-hidden="true" /> Recently viewed</h2>
-          <ul className="recent-list">{app.recent.map((id) => { const d = getDestination(id); return <li key={id}><Link to={`/destinations/${id}`}><DestinationImage destination={d} /><span>{d.name}</span></Link></li>; })}</ul>
+        <section className='section-tight' aria-labelledby='recent-h'>
+          <h2 id='recent-h' className='h-section'><Clock size={20} aria-hidden='true' /> Recently viewed</h2>
+          <ul className='recent-list'>{app.recent.map((id) => { const d = getDestination(id); return d ? <li key={id}><Link to={`/destinations/${id}`}><DestinationImage destination={d} /><span>{d.name}</span></Link></li> : null; })}</ul>
         </section>
       )}
 
-      <section id="passport" className="passport" aria-labelledby="passport-h">
-        <ContourArt className="passport__contours" tone="dark" />
-        <div className="passport__head">
+      <section id='passport' className='passport phase14-passport' aria-labelledby='passport-h'>
+        <ContourArt className='passport__contours' tone='dark' />
+        <div className='passport__head'>
           <div>
-            <Eyebrow tone="saffron">Discovery passport</Eyebrow>
-            <h2 id="passport-h">{app.visited.length} of {DESTINATIONS.length} places stamped</h2>
-            <p className="muted-light small">Your own record of places you’ve been — not an official or verified travel document.</p>
+            <Eyebrow tone='saffron'>Discovery passport</Eyebrow>
+            <h2 id='passport-h'>{knownVisited.length} of {DESTINATIONS.length} places stamped</h2>
+            <p className='muted-light small'>Your own record of places you’ve been — not an official or verified travel document.</p>
           </div>
-          <div className="passport__meter" role="img" aria-label={`${pct}% of destinations visited`}><span style={{ '--pct': `${pct}%` }} /><strong>{pct}%</strong></div>
+          <div className='passport__meter' role='img' aria-label={`${pct}% of destinations visited`}><span style={{ '--pct': `${pct}%` }} /><strong>{pct}%</strong></div>
         </div>
-        <p className="passport__stats">{visitedRegions.size} of {REGIONS.length} regions · {visitedCats.size} of {CATEGORIES.length} kinds of place</p>
-        <ul className="stamp-grid">
+        <p className='passport__stats'>{visitedRegions.size} of {REGIONS.length} regions · {visitedCats.size} of {CATEGORIES.length} kinds of place</p>
+        <p className='phase14-passport__truth small'>Stamps are kept on this device only and are never added for you. A place is stamped only when you select it. Saving or planning a place does not count as visiting it.</p>
+        <div className='phase14-passport__feedback'>
+          <p className='phase14-passport__status' role='status'>{lastMark ? (lastMark.marked ? `Marked ${lastMark.name} as visited on this device.` : `Removed the visited stamp for ${lastMark.name}.`) : ''}</p>
+          {lastMark && <div className='phase14-passport__undo'><button type='button' className='btn btn-ghost btn-sm' onClick={undoMark}><RotateCcw size={14} aria-hidden='true' /> Undo</button></div>}
+        </div>
+        <ul className='stamp-grid'>
           {DESTINATIONS.map((d) => {
             const on = app.visited.includes(d.id);
+            const saved = savedSet.has(d.id);
+            const planned = plannedSet.has(d.id);
+            const state = [on && 'Visited', planned && 'Planned', saved && 'Saved'].filter(Boolean);
             return (
               <li key={d.id}>
-                <button type="button" className={cx('stamp', on && 'is-on')} aria-pressed={on} onClick={() => app.toggleVisited(d.id)}>
-                  <span className="stamp__ring" aria-hidden="true">{on ? <BadgeCheck size={20} /> : REGIONS.find((r) => r.id === d.region).short}</span>
-                  <span className="stamp__name">{d.name}</span>
-                  <span className="visually-hidden">{on ? '(visited — select to unmark)' : '(select to mark as visited)'}</span>
+                <button type='button' className={cx('stamp', on && 'is-on')} aria-pressed={on} data-saved={saved ? 'true' : 'false'} data-planned={planned ? 'true' : 'false'} onClick={() => markVisited(d)}>
+                  <span className='stamp__ring' aria-hidden='true'>{on ? <BadgeCheck size={20} /> : (REGIONS.find((r) => r.id === d.region)?.short || '')}</span>
+                  <span className='stamp__name'>{d.name}</span>
+                  <span className='stamp__state' aria-hidden='true'>{state.length ? state.join(' · ') : 'Not marked'}</span>
+                  <span className='visually-hidden'>{on ? '(visited — select to unmark)' : '(select to mark as visited)'}</span>
+                  {(saved || planned) && <span className='visually-hidden'>{`Also ${[planned && 'planned in a trip', saved && 'saved'].filter(Boolean).join(' and ')}.`}</span>}
                 </button>
               </li>
             );
           })}
         </ul>
         {trailblazer && (
-          <div className="passport__challenges">
-            <h3 className="h-sub">Regional challenges</h3>
-            <ul className="plain-list">{REGIONS.map((r) => { const all = DESTINATIONS.filter((d) => d.region === r.id); const got = all.filter((d) => app.visited.includes(d.id)).length; return <li key={r.id}>{r.name}: {got}/{all.length} {got === all.length && <BadgeCheck size={14} aria-label="complete" />}</li>; })}</ul>
+          <div className='passport__challenges'>
+            <h3 className='h-sub'>Regional challenges</h3>
+            <ul className='plain-list'>{REGIONS.map((r) => { const all = DESTINATIONS.filter((d) => d.region === r.id); const got = all.filter((d) => app.visited.includes(d.id)).length; return <li key={r.id}>{r.name}: {got}/{all.length} {got === all.length && <BadgeCheck size={14} aria-label='complete' />}</li>; })}</ul>
           </div>
         )}
-        {!trailblazer && <p className="small mt-3 mb-0"><Link to="/membership" className="link-light">Trailblazer</Link> adds regional challenges to your passport.</p>}
+        {!trailblazer && <p className='small mt-3 mb-0'><Link to='/membership' className='link-light'>Trailblazer</Link> adds regional challenges to your passport.</p>}
       </section>
 
-      <ConfirmDialog open={Boolean(toDelete)} onClose={() => setToDelete(null)} title="Delete collection?" confirmLabel="Delete" danger onConfirm={() => { app.deleteCollection(toDelete.id); app.notify(`Deleted “${toDelete.name}”`); }}>
+      <ConfirmDialog open={Boolean(toDelete)} onClose={() => setToDelete(null)} title='Delete collection?' confirmLabel='Delete' danger onConfirm={() => { app.deleteCollection(toDelete.id); app.notify(`Deleted “${toDelete.name}”`); }}>
         “{toDelete?.name}” will be removed. The places themselves stay in the catalogue and in your favourites.
       </ConfirmDialog>
     </div>

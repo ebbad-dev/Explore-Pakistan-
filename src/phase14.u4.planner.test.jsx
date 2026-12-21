@@ -169,7 +169,8 @@ describe('U4 planner: trip editor', () => {
 describe('U4 planner: scoped presentation CSS', () => {
   const css = readFileSync(join(process.cwd(), 'src', 'style.css'), 'utf8');
   const start = css.indexOf('/* Phase 14 U4 planner refinement */');
-  const block = start >= 0 ? css.slice(start) : '';
+  const end = css.indexOf('/* End Phase 14 U4 planner refinement */', start);
+  const block = start >= 0 && end > start ? css.slice(start, end) : '';
   const stripped = block.replace(/\/\*[\s\S]*?\*\//g, '');
 
   it('appends a dedicated block', () => {
