@@ -2107,3 +2107,88 @@ main { min-height: 60vh; outline: none; }
 @media (prefers-reduced-motion: reduce) {
   .atlas-preview, .atlas-preview * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+
+/* Phase 14 U4 planner visual refinement */
+/* Phase 14 U4 planner refinement */
+.phase14-planner .phase14-planner__hero { padding-bottom: var(--space-4); border-bottom: 1px solid var(--line); }
+.phase14-planner .phase14-planner__hero h1 { max-width: 20ch; letter-spacing: -.01em; }
+.phase14-planner .phase14-planner__hero .page-lead { max-width: 62ch; }
+.phase14-planner .phase14-planner__callout { border-radius: var(--r-lg); box-shadow: 0 1px 0 var(--line); }
+.phase14-planner .phase14-planner__create { border-top: 3px solid var(--saffron-500); background: var(--paper); }
+.phase14-planner .phase14-planner__create .h-sub { margin-bottom: var(--space-3); }
+.phase14-planner .phase14-planner__empty { border: 1px dashed var(--line); border-radius: var(--r-lg); background: var(--stone-100); padding: clamp(1rem, 3vw, 2.25rem); }
+.phase14-planner .phase14-planner__cards { gap: var(--space-4); }
+.phase14-planner .phase14-planner__card { position: relative; border-left: 4px solid var(--saffron-500); transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s var(--ease); }
+.phase14-planner .phase14-planner__card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0, 0, 0, .08); }
+.phase14-planner .phase14-planner__card:focus-visible { outline: 3px solid var(--saffron-500); outline-offset: 3px; }
+.phase14-planner .phase14-planner__card-title { line-height: 1.15; }
+.phase14-planner .phase14-planner__route { color: var(--text-link); overflow-wrap: anywhere; }
+.phase14-planner .phase14-planner__estimate { font-weight: 700; }
+.phase14-planner .phase14-planner__crumbs { margin-bottom: var(--space-3); }
+.phase14-planner .phase14-planner__head { padding-bottom: var(--space-4); border-bottom: 1px solid var(--line); gap: var(--space-4); }
+.phase14-planner .phase14-planner__title .trip-name-input { letter-spacing: -.01em; }
+.phase14-planner .phase14-planner__title .trip-name-input:focus-visible { outline: 3px solid var(--saffron-500); outline-offset: 4px; border-bottom-color: var(--teal-700); }
+.phase14-planner .phase14-planner__facts { margin: var(--space-2) 0 0; }
+.phase14-planner .phase14-planner__actions .btn:focus-visible,
+.phase14-planner .phase14-planner__itinerary .btn:focus-visible,
+.phase14-planner .phase14-planner__itinerary .icon-btn:focus-visible,
+.phase14-planner .phase14-planner__itinerary .stop__name:focus-visible,
+.phase14-planner .phase14-planner__details summary:focus-visible { outline: 3px solid var(--saffron-500); outline-offset: 2px; }
+.phase14-planner .phase14-planner__details { border-left: 3px solid var(--teal-700); }
+.phase14-planner .phase14-planner__details summary { padding-block: .15rem; }
+.phase14-planner .phase14-planner__section-head { padding-bottom: var(--space-2); border-bottom: 2px solid var(--ink-900); }
+.phase14-planner .phase14-planner__caveat { margin-top: var(--space-2); max-width: 60ch; }
+.phase14-planner .phase14-planner__day .day__marker { box-shadow: 0 0 0 4px var(--paper), 0 0 0 5px var(--saffron-500); }
+.phase14-planner .phase14-planner__day .day__body { box-shadow: 0 1px 0 var(--line); }
+.phase14-planner .phase14-planner__day .day__head { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.phase14-planner .phase14-planner__day .day__head h3 { font-family: var(--font-display); font-weight: 400; }
+.phase14-planner .phase14-planner__day .day__empty { padding: var(--space-3); border: 1px dashed var(--line); border-radius: var(--r-md); }
+.phase14-planner .phase14-planner__stop { transition: border-color .18s var(--ease), background-color .18s var(--ease); }
+.phase14-planner .phase14-planner__stop:hover { border-color: var(--teal-700); }
+.phase14-planner .phase14-planner__stop.is-on { background: var(--paper); box-shadow: inset 3px 0 0 var(--saffron-500); }
+.phase14-planner .phase14-planner__stop .stop__name { background: none; border: 0; padding: 0; text-align: left; font-family: var(--font-display); font-size: 1.15rem; color: var(--text-main); }
+.phase14-planner .phase14-planner__stop .stop__tools { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.phase14-planner .phase14-planner__budget { border-top: 3px solid var(--ink-900); }
+.phase14-planner .phase14-planner__budget .h-sub { display: flex; align-items: center; gap: .5rem; }
+.phase14-planner .phase14-planner__summary .budget-summary { background: var(--stone-100); border-radius: var(--r-md); padding: var(--space-3) var(--space-4); }
+.phase14-planner .phase14-planner__summary .budget-summary__total strong { line-height: 1; }
+.phase14-planner .phase14-planner__budget .pkg-lines a:focus-visible,
+.phase14-planner .phase14-planner__budget .form-control:focus-visible,
+.phase14-planner .phase14-planner__budget .form-select:focus-visible { outline: 3px solid var(--saffron-500); outline-offset: 2px; }
+@media (max-width: 991.98px) {
+  .phase14-planner .phase14-planner__create { position: static; }
+  .phase14-planner .phase14-planner__grid { gap: var(--space-5); }
+  .phase14-planner .phase14-planner__side { margin-top: var(--space-2); }
+}
+@media (min-width: 992px) {
+  .phase14-planner .phase14-planner__create { position: sticky; top: calc(var(--header-h) + 1rem); }
+}
+@media (max-width: 767.98px) {
+  .phase14-planner .phase14-planner__head { align-items: stretch; }
+  .phase14-planner .phase14-planner__actions { width: 100%; }
+  .phase14-planner .phase14-planner__actions .btn { flex: 1 1 auto; justify-content: center; }
+  .phase14-planner .phase14-planner__card { flex-wrap: wrap; }
+  .phase14-planner .phase14-planner__day .day__body { padding: var(--space-3); }
+}
+@media (max-width: 575.98px) {
+  .phase14-planner .phase14-planner__card { border-left-width: 3px; padding: var(--space-2); gap: var(--space-3); }
+  .phase14-planner .phase14-planner__stop .stop__tools { gap: .35rem; }
+  .phase14-planner .phase14-planner__stop .stop__day { max-width: 100%; flex: 1 1 100%; }
+  .phase14-planner .pkg-lines li { grid-template-columns: minmax(0, 1fr) auto; }
+  .phase14-planner .pkg-lines li > div { grid-column: 1 / -1; }
+  .phase14-planner .phase14-planner__summary .budget-summary { padding: var(--space-3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .phase14-planner .phase14-planner__card,
+  .phase14-planner .phase14-planner__stop { transition: none; }
+  .phase14-planner .phase14-planner__card:hover { transform: none; }
+}
+
+.phase14-planner button, .phase14-planner input, .phase14-planner select, .phase14-planner textarea, .phase14-planner summary, .phase14-planner a { scroll-margin-block: calc(var(--header-h) + 1rem) 6rem; }
+.phase14-planner .phase14-planner__stop .stop__name, .phase14-planner .pkg-lines li > div { min-width: 0; overflow-wrap: anywhere; }
+
+.phase14-planner .phase14-planner__name-wrap { display: grid; min-width: 0; width: 100%; }
+.phase14-planner .phase14-planner__name-wrap .trip-name-input { grid-area: 1 / 1; min-width: 0; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.phase14-planner .phase14-planner__name-mirror { visibility: hidden; pointer-events: none; }
+.phase14-planner .phase14-planner__name-wrap textarea { height: 100%; min-height: 1.25em; resize: none; overflow: auto; }

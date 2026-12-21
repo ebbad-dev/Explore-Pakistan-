@@ -4106,14 +4106,14 @@ function TripList() {
     }),
   });
   return (
-    <div className="page container-wide">
-      <header className="page-head page-head--plain">
+    <div className="page container-wide phase14-planner phase14-planner--list">
+      <header className="page-head page-head--plain phase14-planner__hero">
         <Eyebrow>Trip planner</Eyebrow>
         <h1>Your trips</h1>
         <p className="page-lead">Guest trips are saved in this browser. Signed-in trips are saved to your account. {Number.isFinite(plan.limits.trips) ? `Your ${plan.name} plan includes up to ${plan.limits.trips} trips.` : `Your ${plan.name} plan includes unlimited trips.`}</p>
       </header>
       {fromIds.length > 0 && (
-        <div className="callout mb-4">
+        <div className="callout mb-4 phase14-planner__callout">
           <RouteIcon size={18} aria-hidden="true" />
           <div>
             <strong>Start a trip with {fromIds.map((id) => getDestination(id).name).join(' and ')}?</strong>
@@ -4122,9 +4122,9 @@ function TripList() {
           </div>
         </div>
       )}
-      <div className="row g-4">
+      <div className="row g-4 phase14-planner__layout">
         <div className="col-lg-4">
-          <form className="panel" onSubmit={create}>
+          <form className="panel phase14-planner__create" onSubmit={create}>
             <h2 className="h-sub">New trip</h2>
             <Field label="Trip name"><input className="form-control" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Hunza in April" maxLength={80} /></Field>
             <Field label="Starting city">
@@ -4136,36 +4136,42 @@ function TripList() {
             <p className="muted small mt-3">Or let the <Link to="/concierge">concierge</Link> draft one for you.</p>
           </form>
         </div>
-        <div className="col-lg-8">
+        <div className="col-lg-8 phase14-planner__results">
           {profile.signedIn && tripsStatus === 'loading' ? (
-            <EmptyState icon={Loader2} title="Loading your trips…" aria-busy="true">
-              Fetching your saved trips from your account.
-            </EmptyState>
+            <div className="phase14-planner__empty">
+              <EmptyState icon={Loader2} title="Loading your trips…" aria-busy="true">
+                Fetching your saved trips from your account.
+              </EmptyState>
+            </div>
           ) : profile.signedIn && tripsStatus === 'error' ? (
-            <EmptyState icon={RouteIcon} title="Could not load your trips" actions={<button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Try again</button>}>
-              Check your connection and refresh the page.
-            </EmptyState>
+            <div className="phase14-planner__empty">
+              <EmptyState icon={RouteIcon} title="Could not load your trips" actions={<button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Try again</button>}>
+                Check your connection and refresh the page.
+              </EmptyState>
+            </div>
           ) : trips.length === 0 ? (
-            <EmptyState icon={RouteIcon} title="No trips yet" actions={<><Link to="/quiz" className="btn btn-ghost">Find a destination</Link><Link to="/concierge" className="btn btn-primary">Ask the concierge</Link></>}>
-              Create a trip on the left, or add places from any destination page with “Add to trip”.
-            </EmptyState>
+            <div className="phase14-planner__empty">
+              <EmptyState icon={RouteIcon} title="No trips yet" actions={<><Link to="/quiz" className="btn btn-ghost">Find a destination</Link><Link to="/concierge" className="btn btn-primary">Ask the concierge</Link></>}>
+                Create a trip using the form, or add places from any destination page with “Add to trip”.
+              </EmptyState>
+            </div>
           ) : (
-            <ul className="trip-cards">
+            <ul className="trip-cards phase14-planner__cards">
               {trips.map((t) => {
                 const ids = tripDestinationIds(t);
                 const budget = tripBudget(t);
                 return (
                   <li key={t.id}>
-                    <Link to={`/plan/${t.id}`} className="trip-card">
+                    <Link to={`/plan/${t.id}`} className="trip-card phase14-planner__card">
                       <span className="trip-card__thumbs" aria-hidden="true">
                         {ids.slice(0, 3).map((id) => <DestinationImage key={id} destination={getDestination(id)} />)}
                         {!ids.length && <ContourArt />}
                       </span>
                       <span className="trip-card__body">
-                        <strong>{t.name}</strong>
-                        <span className="muted small">{t.days.length} days · from {t.startCity} · {ids.length} place{ids.length === 1 ? '' : 's'}</span>
-                        <span className="small">{ids.map((id) => getDestination(id).name).join(' → ') || 'No stops yet'}</span>
-                        {budget.total > 0 && <span className="small">Estimated {formatPkr(budget.total)}</span>}
+                        <strong className="phase14-planner__card-title">{t.name}</strong>
+                        <span className="muted small phase14-planner__meta">{t.days.length} days · from {t.startCity} · {ids.length} place{ids.length === 1 ? '' : 's'}</span>
+                        <span className="small phase14-planner__route">{ids.map((id) => getDestination(id).name).join(' → ') || 'No stops yet'}</span>
+                        {budget.total > 0 && <span className="small phase14-planner__estimate">Estimated {formatPkr(budget.total)}</span>}
                       </span>
                       <ChevronRight size={20} aria-hidden="true" />
                     </Link>
@@ -4396,13 +4402,32 @@ function TripEditor({ tripId }) {
   const [addTo, setAddTo] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [selectedStop, setSelectedStop] = useState(null);
+  const reducePlannerMotion = useReducedMotion();
+  // Native Tab scrolling can leave a control behind the fixed header or floating actions.
+  const keepPlannerFocusVisible = (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target) || !target.matches(':focus-visible')) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== target || !target.isConnected) return;
+      const rect = target.getBoundingClientRect();
+      const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0;
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      const hit = document.elementFromPoint?.(x, y);
+      if (rect.top < headerBottom + 8 || rect.bottom > window.innerHeight - 8 || x < 0 || x >= window.innerWidth || !hit || !(hit === target || target.contains(hit))) {
+        target.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      }
+    });
+  };
   useDocumentTitle(trip ? trip.name : 'Trip not found');
   if (!trip) {
     return (
-      <div className="page container-wide">
-        <EmptyState level={1} icon={RouteIcon} title="We couldn’t find that trip" actions={<Link className="btn btn-primary" to="/plan">See your trips</Link>}>
-          It may have been deleted, or it was created in a different browser.
-        </EmptyState>
+      <div className="page container-wide phase14-planner phase14-planner--missing">
+        <div className="phase14-planner__empty">
+          <EmptyState level={1} icon={RouteIcon} title="We couldn’t find that trip" actions={<Link className="btn btn-primary" to="/plan">See your trips</Link>}>
+            It may have been deleted, or it was created in a different browser.
+          </EmptyState>
+        </div>
       </div>
     );
   }
@@ -4439,16 +4464,19 @@ function TripEditor({ tripId }) {
   };
 
   return (
-    <div className="page container-wide trip-editor">
+    <div className="page container-wide trip-editor phase14-planner phase14-planner--editor" onFocusCapture={keepPlannerFocusVisible}>
       <div className="no-print">
-        <nav aria-label="Breadcrumb" className="breadcrumb-trail breadcrumb-trail--dark"><Link to="/plan">Your trips</Link> <ChevronRight size={14} aria-hidden="true" /> <span aria-current="page">{trip.name}</span></nav>
-        <header className="trip-head">
-          <div className="trip-head__title">
+        <nav aria-label="Breadcrumb" className="breadcrumb-trail breadcrumb-trail--dark phase14-planner__crumbs"><Link to="/plan">Your trips</Link> <ChevronRight size={14} aria-hidden="true" /> <span aria-current="page">{trip.name}</span></nav>
+        <header className="trip-head phase14-planner__head">
+          <div className="trip-head__title phase14-planner__title">
             <label htmlFor="trip-name" className="visually-hidden">Trip name</label>
-            <input id="trip-name" className="trip-name-input" value={trip.name} onChange={(e) => update({ name: e.target.value })} maxLength={80} />
-            <p className="muted">{trip.days.length} days · from {trip.startCity} · {trip.groupSize} traveller{trip.groupSize === 1 ? '' : 's'}{target > 0 && <> · target {formatPkr(target)} <span className={cx('status-pill', budget.total > target ? 'status-pill--over' : 'status-pill--ok')}>{budget.total > target ? `Over by ${formatPkr(budget.total - target)}` : 'Within target'}</span></>}</p>
+            <div className="phase14-planner__name-wrap">
+              <span className="trip-name-input phase14-planner__name-mirror" aria-hidden="true">{trip.name || ' '}</span>
+              <textarea id="trip-name" className="trip-name-input" rows={1} value={trip.name} onChange={(e) => update({ name: e.target.value.replace(/[\r\n]+/g, ' ') })} maxLength={80} />
+            </div>
+            <p className="muted phase14-planner__facts">{trip.days.length} days · from {trip.startCity} · {trip.groupSize} traveller{trip.groupSize === 1 ? '' : 's'}{target > 0 && <> · target {formatPkr(target)} <span className={cx('status-pill', budget.total > target ? 'status-pill--over' : 'status-pill--ok')}>{budget.total > target ? `Over by ${formatPkr(budget.total - target)}` : 'Within target'}</span></>}</p>
           </div>
-          <div className="trip-head__actions">
+          <div className="trip-head__actions phase14-planner__actions">
             {routeUrl && <ExternalA href={routeUrl} className="btn btn-ghost btn-sm">Route in Google Maps</ExternalA>}
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> Print</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { const c = await app.duplicateTrip(trip.id); if (c) { app.notify(`Duplicated as “${c.name}”`); navigate(`/plan/${c.id}`); } }}><Copy size={16} aria-hidden="true" /> Duplicate</button>
@@ -4456,7 +4484,7 @@ function TripEditor({ tripId }) {
           </div>
         </header>
 
-        <details className="panel trip-details" open={!trip.days.some((d) => d.stops.length)}>
+        <details className="panel trip-details phase14-planner__details" open={!trip.days.some((d) => d.stops.length)}>
           <summary><Pencil size={16} aria-hidden="true" /> Trip details</summary>
           <div className="row g-3 mt-1">
             <div className="col-sm-6 col-lg-3"><Field label="Starting city"><select className="form-select" value={trip.startCity} onChange={(e) => update({ startCity: e.target.value })}>{CITIES.map((c) => <option key={c.id}>{c.name}</option>)}</select></Field></div>
@@ -4474,17 +4502,17 @@ function TripEditor({ tripId }) {
           </div>
         </details>
 
-        <div className="trip-grid">
-          <section aria-labelledby="itinerary-title">
-            <div className="d-flex align-items-center justify-content-between mb-2">
+        <div className="trip-grid phase14-planner__grid">
+          <section className="phase14-planner__itinerary" aria-labelledby="itinerary-title">
+            <div className="d-flex align-items-center justify-content-between mb-2 phase14-planner__section-head">
               <h2 id="itinerary-title" className="h-section mb-0">Itinerary</h2>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDays((days) => [...days, newDay()])}><Plus size={16} aria-hidden="true" /> Add day</button>
             </div>
-            <p className="muted small">Route order is a suggestion. It doesn’t account for live traffic, weather or road closures.</p>
-            <ol className="day-timeline">
+            <p className="muted small phase14-planner__caveat">Route order is a suggestion. It doesn’t account for live traffic, weather or road closures.</p>
+            <ol className="day-timeline phase14-planner__timeline">
               <AnimatePresence initial={false}>
                 {trip.days.map((day, di) => (
-                  <motion.li key={day.id} className="day" layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22 }}>
+                  <motion.li key={day.id} className="day phase14-planner__day" layout={!reducePlannerMotion} initial={reducePlannerMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={reducePlannerMotion ? undefined : { opacity: 0, height: 0 }} transition={{ duration: reducePlannerMotion ? 0 : 0.22 }}>
                     <div className="day__marker" aria-hidden="true">{String(di + 1).padStart(2, '0')}</div>
                     <div className="day__body">
                       <div className="day__head">
@@ -4502,7 +4530,7 @@ function TripEditor({ tripId }) {
                             const d = getDestination(stop.destinationId);
                             if (!d) return null;
                             return (
-                              <motion.li key={stop.id} layout className={cx('stop', selectedStop === d.id && 'is-on')} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 8 }} transition={{ duration: 0.2 }}>
+                              <motion.li key={stop.id} layout={!reducePlannerMotion} className={cx('stop', 'phase14-planner__stop', selectedStop === d.id && 'is-on')} initial={reducePlannerMotion ? false : { opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={reducePlannerMotion ? undefined : { opacity: 0, x: 8 }} transition={{ duration: reducePlannerMotion ? 0 : 0.2 }}>
                                 <DestinationImage destination={d} className="stop__img" />
                                 <div className="stop__body">
                                   <button type="button" className="stop__name" onClick={() => setSelectedStop(d.id)}>{d.name}</button>
@@ -4535,8 +4563,8 @@ function TripEditor({ tripId }) {
             </ol>
           </section>
 
-          <aside className="trip-side" aria-label="Budget and map">
-            <section className="panel" aria-labelledby="budget-title">
+          <aside className="trip-side phase14-planner__side" aria-label="Budget and map">
+            <section className="panel phase14-planner__budget" aria-labelledby="budget-title">
               <h2 id="budget-title" className="h-sub"><Wallet size={18} aria-hidden="true" /> Budget</h2>
               <p className="muted small">Your estimates are labelled <em>estimate</em>. Package fees use operators’ published starting rates.</p>
               <div className="row g-2">
@@ -4575,9 +4603,11 @@ function TripEditor({ tripId }) {
                 <optgroup label="Other packages">{otherPkgs.map((p) => <option key={p.id} value={p.id}>{p.title} — from {formatPkr(p.pricePkr)}</option>)}</optgroup>
               </select>
               {trip.packages.some((p) => getPackage(p.packageId)?.priceBasis === 'not-stated') && <p className="note small mt-2"><Info size={14} aria-hidden="true" /> Some operators don’t say whether their rate is per person. Set the quantity to match what they confirm.</p>}
-              <BudgetSummary result={budget} />
+              <div className="phase14-planner__summary">
+                <BudgetSummary result={budget} />
+              </div>
             </section>
-            <section className="panel panel--flush" aria-label="Trip map">
+            <section className="panel panel--flush phase14-planner__map" aria-label="Trip map">
               <MapPanel destinations={uniqueOrdered} selectedId={selectedStop} onSelect={setSelectedStop} ordered className="map-panel--short" />
             </section>
             <TripSuppliersPanel trip={trip} destinations={uniqueOrdered} />
