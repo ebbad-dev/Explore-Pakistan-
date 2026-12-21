@@ -1043,6 +1043,7 @@ function CollectionPickerDialog({ destinationId, onClose }) {
 
 const NAV_LINKS = [
   { to: '/explore', label: 'Explore' },
+  { to: '/partners?type=accommodation', label: 'Find stays' },
   { to: '/map', label: 'Map' },
   { to: '/stories', label: 'Stories' },
   { to: '/membership', label: 'Membership' },
@@ -2434,20 +2435,20 @@ function FilterGroup({ legend, options, selected, onToggle }) {
 function FilterPanel({ filters, setFilters, resultCount }) {
   const toggle = (key) => (id) => setFilters((f) => ({ ...f, [key]: f[key].includes(id) ? f[key].filter((x) => x !== id) : [...f[key], id] }));
   return (
-    <div className="filter-panel">
-      <FilterGroup legend="Region" options={REGIONS} selected={filters.region} onToggle={toggle('region')} />
-      <FilterGroup legend="Category" options={CATEGORIES} selected={filters.category} onToggle={toggle('category')} />
-      <FilterGroup legend="Season" options={SEASONS} selected={filters.season} onToggle={toggle('season')} />
-      <FilterGroup legend="Trip length" options={DURATIONS} selected={filters.duration} onToggle={toggle('duration')} />
-      <FilterGroup legend="Budget" options={BUDGETS} selected={filters.budget} onToggle={toggle('budget')} />
-      <FilterGroup legend="Travel style" options={STYLES} selected={filters.style} onToggle={toggle('style')} />
-      <FilterGroup legend="Travelling as" options={COMPANIONS} selected={filters.companions} onToggle={toggle('companions')} />
-      <FilterGroup legend="Effort" options={DIFFICULTIES} selected={filters.difficulty} onToggle={toggle('difficulty')} />
-      <fieldset className="filter-group">
+    <div className='filter-panel filter-panel--u3'>
+      <FilterGroup legend='Region' options={REGIONS} selected={filters.region} onToggle={toggle('region')} />
+      <FilterGroup legend='Category' options={CATEGORIES} selected={filters.category} onToggle={toggle('category')} />
+      <FilterGroup legend='Season' options={SEASONS} selected={filters.season} onToggle={toggle('season')} />
+      <FilterGroup legend='Trip length' options={DURATIONS} selected={filters.duration} onToggle={toggle('duration')} />
+      <FilterGroup legend='Budget' options={BUDGETS} selected={filters.budget} onToggle={toggle('budget')} />
+      <FilterGroup legend='Travel style' options={STYLES} selected={filters.style} onToggle={toggle('style')} />
+      <FilterGroup legend='Travelling as' options={COMPANIONS} selected={filters.companions} onToggle={toggle('companions')} />
+      <FilterGroup legend='Effort' options={DIFFICULTIES} selected={filters.difficulty} onToggle={toggle('difficulty')} />
+      <fieldset className='filter-group filter-group--discovery'>
         <legend>Discovery</legend>
         <ToggleChip pressed={filters.hidden} onClick={() => setFilters((f) => ({ ...f, hidden: !f.hidden }))} icon={Gem}>Hidden gems only</ToggleChip>
       </fieldset>
-      <p className="filter-panel__count" aria-live="polite">{resultCount} place{resultCount === 1 ? '' : 's'} match</p>
+      <p className='filter-panel__count' aria-live='polite'>{resultCount} place{resultCount === 1 ? '' : 's'} match</p>
     </div>
   );
 }
@@ -2540,72 +2541,72 @@ function ExplorePage() {
   const clearAll = () => setFilters(EMPTY_FILTERS);
 
   return (
-    <div className="page page--explore">
-      <header className="page-head container-wide">
+    <div className='page page--explore'>
+      <header className='page-head page-head--u3 container-wide'>
         <Eyebrow>Explore</Eyebrow>
         <h1>Find your place in Pakistan</h1>
-        <div className="explore-search">
+        <div className='explore-search'>
           <DestinationAutocomplete value={filters.q} onChange={(q) => setFilters((f) => ({ ...f, q }))} onPick={(d) => navigate(`/destinations/${d.id}`)} />
         </div>
       </header>
-      <div className="container-wide explore-layout">
-        <aside className="explore-sidebar d-none d-lg-block" aria-label="Filters">
-          <div className="explore-sidebar__head">
-            <h2 className="h-sm">Filters</h2>
-            {chips.length > 0 && <button type="button" className="btn-link-plain" onClick={clearAll}>Clear all</button>}
+      <div className='container-wide explore-layout'>
+        <aside className='explore-sidebar d-none d-lg-block' aria-label='Filters'>
+          <div className='explore-sidebar__head'>
+            <h2 className='h-sm'>Filters</h2>
+            {chips.length > 0 && <button type='button' className='btn-link-plain' onClick={clearAll}>Clear all</button>}
           </div>
           <FilterPanel filters={filters} setFilters={setFilters} resultCount={results.length} />
         </aside>
-        <section className="explore-results" aria-label="Results">
-          <div className="toolbar">
-            <button type="button" className="btn btn-ghost d-lg-none" onClick={() => setDrawerOpen(true)}>
-              <SlidersHorizontal size={16} aria-hidden="true" /> Filters{chips.length ? ` (${chips.length})` : ''}
+        <section className='explore-results' aria-label='Results'>
+          <div className='toolbar toolbar--u3'>
+            <button type='button' className='btn btn-ghost d-lg-none toolbar__filters' onClick={() => setDrawerOpen(true)}>
+              <SlidersHorizontal size={16} aria-hidden='true' /> Filters{chips.length ? ` (${chips.length})` : ''}
             </button>
-            <p className="toolbar__count" aria-live="polite"><strong>{results.length}</strong> of {DESTINATIONS.length} places</p>
-            <label className="toolbar__sort">
-              <span className="visually-hidden">Sort by</span>
-              <select className="form-select form-select-sm" value={sort} onChange={(e) => setOption('sort', e.target.value === 'relevance' ? '' : e.target.value)}>
-                <option value="relevance">Sort: Recommended</option>
-                <option value="price">Sort: Lowest tour rate</option>
-                <option value="name">Sort: Name A–Z</option>
+            <p className='toolbar__count' aria-live='polite'><strong>{results.length}</strong> of {DESTINATIONS.length} places</p>
+            <label className='toolbar__sort'>
+              <span className='visually-hidden'>Sort by</span>
+              <select className='form-select form-select-sm' value={sort} onChange={(e) => setOption('sort', e.target.value === 'relevance' ? '' : e.target.value)}>
+                <option value='relevance'>Sort: Recommended</option>
+                <option value='price'>Sort: Lowest tour rate</option>
+                <option value='name'>Sort: Name A–Z</option>
               </select>
             </label>
-            <div className="segmented" role="group" aria-label="View">
+            <div className='segmented' role='group' aria-label='View'>
               {[{ id: 'grid', icon: LayoutGrid, label: 'Grid view' }, { id: 'list', icon: List, label: 'List view' }, { id: 'map', icon: MapIcon, label: 'Map and list view' }].map((v) => (
-                <button key={v.id} type="button" aria-pressed={view === v.id} className={cx(view === v.id && 'is-on')} onClick={() => setOption('view', v.id === 'grid' ? '' : v.id)} aria-label={v.label}>
-                  <v.icon size={18} aria-hidden="true" />
+                <button key={v.id} type='button' aria-pressed={view === v.id} className={cx(view === v.id && 'is-on')} onClick={() => setOption('view', v.id === 'grid' ? '' : v.id)} aria-label={v.label}>
+                  <v.icon size={18} aria-hidden='true' />
                 </button>
               ))}
             </div>
           </div>
           {chips.length > 0 && (
-            <div className="active-chips" aria-label="Active filters">
+            <div className='active-chips' aria-label='Active filters'>
               {chips.map((c) => (
-                <button key={`${c.key}-${c.id}`} type="button" className="active-chip" onClick={() => removeChip(c)} aria-label={`Remove filter ${c.label}`}>
-                  {c.label} <X size={14} aria-hidden="true" />
+                <button key={`${c.key}-${c.id}`} type='button' className='active-chip' onClick={() => removeChip(c)} aria-label={`Remove filter ${c.label}`}>
+                  {c.label} <X size={14} aria-hidden='true' />
                 </button>
               ))}
-              <button type="button" className="btn-link-plain" onClick={clearAll}>Clear all</button>
+              <button type='button' className='btn-link-plain' onClick={clearAll}>Clear all</button>
             </div>
           )}
-          {sort === 'price' && <p className="note"><Info size={14} aria-hidden="true" /> Sorted by the lowest sourced tour rate. Places without a sourced rate are listed last.</p>}
+          {sort === 'price' && <p className='note'><Info size={14} aria-hidden='true' /> Sorted by the lowest sourced tour rate. Places without a sourced rate are listed last.</p>}
           {results.length === 0 ? (
-            <EmptyState icon={Compass} title="No places match all of those filters" actions={
+            <EmptyState icon={Compass} title='No places match all of those filters' actions={
               <>
-                <button type="button" className="btn btn-primary" onClick={clearAll}>Clear filters</button>
-                <Link to="/quiz" className="btn btn-ghost">Take the quiz instead</Link>
+                <button type='button' className='btn btn-primary' onClick={clearAll}>Clear filters</button>
+                <Link to='/quiz' className='btn btn-ghost'>Take the quiz instead</Link>
               </>
             }>
               Try removing a filter — for example the season or trip length — or browse a broader category like {['Heritage', 'Valleys', 'Lakes'].join(', ')}.
             </EmptyState>
           ) : view === 'map' ? (
-            <div className="split-view">
-              <ul className="split-view__list">
+            <div className='split-view'>
+              <ul className='split-view__list'>
                 {results.map((d) => (
                   <li key={d.id}>
-                    <button type="button" className={cx('split-item', selected === d.id && 'is-on')} onClick={() => setSelected(d.id)} aria-pressed={selected === d.id}>
-                      <DestinationImage destination={d} className="split-item__img" />
-                      <span><strong>{d.name}</strong><span className="muted">{regionName(d.region)}</span></span>
+                    <button type='button' className={cx('split-item', selected === d.id && 'is-on')} onClick={() => setSelected(d.id)} aria-pressed={selected === d.id}>
+                      <DestinationImage destination={d} className='split-item__img' />
+                      <span><strong>{d.name}</strong><span className='muted'>{regionName(d.region)}</span></span>
                     </button>
                   </li>
                 ))}
@@ -2619,10 +2620,10 @@ function ExplorePage() {
           )}
         </section>
       </div>
-      <Modal open={drawerOpen} onClose={() => setDrawerOpen(false)} title="Filters" variant="sheet" className="filter-sheet" footer={
+      <Modal open={drawerOpen} onClose={() => setDrawerOpen(false)} title='Filters' variant='sheet' className='filter-sheet' footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={clearAll}>Clear</button>
-          <button type="button" className="btn btn-primary" onClick={() => setDrawerOpen(false)}>Show {results.length} place{results.length === 1 ? '' : 's'}</button>
+          <button type='button' className='btn btn-ghost' onClick={clearAll}>Clear</button>
+          <button type='button' className='btn btn-primary' onClick={() => setDrawerOpen(false)}>Show {results.length} place{results.length === 1 ? '' : 's'}</button>
         </>
       }>
         <FilterPanel filters={filters} setFilters={setFilters} resultCount={results.length} />
@@ -3470,26 +3471,27 @@ function PackagesPage() {
   const [region, setRegion] = useState('');
   const list = TOUR_PACKAGES.filter((p) => !region || p.destinationIds.some((id) => getDestination(id)?.region === region));
   return (
-    <div className="page container-wide">
-      <header className="page-head page-head--plain">
+    <div className='page container-wide page--packages'>
+      <header className='page-head page-head--plain packages-head'>
         <Eyebrow>Tour rates</Eyebrow>
         <h1>Published starting rates</h1>
-        <p className="page-lead">Each rate comes from a named operator’s own website, checked on {formatDate(PRICE_SNAPSHOT_DATE)}. They are starting points for comparison — not quotes, and not a guarantee of availability.</p>
+        <p className='page-lead'>Each rate comes from a named operator’s own website, checked on {formatDate(PRICE_SNAPSHOT_DATE)}. They are starting points for comparison — not quotes, and not a guarantee of availability.</p>
       </header>
-      <div className="callout callout--plain mb-4">
-        <Info size={18} aria-hidden="true" />
+      <div className='callout callout--plain packages-note mb-4'>
+        <Info size={18} aria-hidden='true' />
         <div>
           <strong>How to read these prices</strong>
           <p>“From” means an advertised starting rate. We show the price basis exactly as the operator states it — and say so when it isn’t stated. Inclusions, dates and final prices are set by the operator.</p>
         </div>
       </div>
-      <div className="d-flex flex-wrap gap-2 mb-4" role="group" aria-label="Filter by region">
+      <div className='packages-filter d-flex flex-wrap gap-2 mb-3' role='group' aria-label='Filter by region'>
         <ToggleChip pressed={!region} onClick={() => setRegion('')}>All regions</ToggleChip>
         {REGIONS.filter((r) => TOUR_PACKAGES.some((p) => p.destinationIds.some((id) => getDestination(id)?.region === r.id))).map((r) => (
           <ToggleChip key={r.id} pressed={region === r.id} onClick={() => setRegion(r.id)}>{r.name}</ToggleChip>
         ))}
       </div>
-      <div className="pkg-grid">{list.map((p) => <PackageCard key={p.id} pkg={p} />)}</div>
+      <p className='packages-count' aria-live='polite'>{list.length} published rate{list.length === 1 ? '' : 's'}{region ? ` in ${regionName(region)}` : ''}</p>
+      <div className='pkg-grid'>{list.map((p) => <PackageCard key={p.id} pkg={p} />)}</div>
     </div>
   );
 }
@@ -5056,23 +5058,24 @@ function StoriesPage() {
   const set = (k, v) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); setParams(p, { replace: true }); };
   const list = STORIES.filter((s) => (!cat || s.category === cat) && (!q || `${s.title} ${s.dek} ${s.sections.map((x) => x.body).join(' ')}`.toLowerCase().includes(q.toLowerCase())));
   return (
-    <div className="page container-wide">
-      <header className="page-head page-head--plain">
+    <div className='page container-wide page--stories'>
+      <header className='page-head page-head--plain stories-head'>
         <Eyebrow>Stories</Eyebrow>
         <h1>Heritage, food, festivals and the open road</h1>
-        <div className="stories-tools">
-          <label className="visually-hidden" htmlFor="story-q">Search stories</label>
-          <div className="autocomplete"><Search size={18} aria-hidden="true" /><input id="story-q" type="search" className="form-control" placeholder="Search stories" value={q} onChange={(e) => set('q', e.target.value)} /></div>
+        <div className='stories-tools'>
+          <label className='visually-hidden' htmlFor='story-q'>Search stories</label>
+          <div className='autocomplete'><Search size={18} aria-hidden='true' /><input id='story-q' type='search' className='form-control' placeholder='Search stories' value={q} onChange={(e) => set('q', e.target.value)} /></div>
         </div>
-        <div className="d-flex flex-wrap gap-2 mt-3" role="group" aria-label="Story categories">
+        <div className='stories-filter d-flex flex-wrap gap-2 mt-3' role='group' aria-label='Story categories'>
           <ToggleChip pressed={!cat} onClick={() => set('category', '')}>All</ToggleChip>
           {STORY_CATEGORIES.map((c) => <ToggleChip key={c.id} pressed={cat === c.id} onClick={() => set('category', cat === c.id ? '' : c.id)}>{c.label}</ToggleChip>)}
         </div>
       </header>
+      <p className='stories-count' aria-live='polite'>{list.length} stor{list.length === 1 ? 'y' : 'ies'}{cat ? ` in ${labelOf(STORY_CATEGORIES, cat)}` : ''}</p>
       {list.length === 0 ? (
-        <EmptyState icon={BookOpen} title="No stories match" actions={<button type="button" className="btn btn-primary" onClick={() => setParams({})}>Show all stories</button>}>Try another category or a broader word.</EmptyState>
+        <EmptyState icon={BookOpen} title='No stories match' actions={<button type='button' className='btn btn-primary' onClick={() => setParams({})}>Show all stories</button>}>Try another category or a broader word.</EmptyState>
       ) : (
-        <div className="story-grid">{list.map((s, i) => <StoryCard key={s.id} story={s} variant={i % 5 === 0 ? 'tall' : 'default'} />)}</div>
+        <div className='story-grid'>{list.map((s, i) => <StoryCard key={s.id} story={s} variant={i % 5 === 0 ? 'tall' : 'default'} />)}</div>
       )}
     </div>
   );
@@ -5174,94 +5177,166 @@ const PARTNER_PARTNERSHIP_LABEL = {
 function PartnerCard({ supplier: s }) {
   const phones = [...(s.publicContactMethods?.phone || []), ...(s.publicContactMethods?.whatsapp || [])];
   const [enquiryOpen, setEnquiryOpen] = useState(false);
+  const headingId = useId();
+  // Only website, phone and WhatsApp are displayed on the card.
+  const hasContact = Boolean(s.officialWebsite) || phones.length > 0;
+  // Email or social profiles may exist but are not shown here; the fallback wording must not deny them.
+  const hasUndisplayedChannel = (s.publicContactMethods?.email || []).length > 0 || (s.publicSocialProfiles || []).length > 0;
+  const noContactText = hasUndisplayedChannel
+    ? 'No website, phone or WhatsApp number listed publicly.'
+    : 'No public contact details listed yet.';
   return (
-    <div className="admin-card partner-card">
-      <div className="d-flex justify-content-between align-items-start gap-2 flex-wrap">
-        <div>
-          <h3 className="mb-1">{s.canonicalName}</h3>
-          <p className="small muted mb-0">
+    <article className='partner-card' aria-labelledby={headingId}>
+      <div className='partner-card__head'>
+        <div className='partner-card__who'>
+          <h3 id={headingId} className='partner-card__name'>{s.canonicalName}</h3>
+          <p className='partner-card__meta'>
             {PARTNER_BUSINESS_TYPE_LABEL[s.businessType] || s.businessType}
             {s.location?.locality ? ` · ${s.location.locality}` : ''}
             {s.location?.district ? `, ${s.location.district}` : ''}
           </p>
         </div>
         {s.partnershipStatus === 'partnered' && (
-          <span className="small d-inline-flex align-items-center gap-1" style={{ color: 'var(--text-link)' }}>
-            <BadgeCheck size={14} aria-hidden="true" /> Partnered
+          <span className='partner-card__badge'>
+            <BadgeCheck size={14} aria-hidden='true' /> Partnered
           </span>
         )}
       </div>
-      <p className="small muted mt-2 mb-1">{PARTNER_IDENTITY_LABEL[s.identityStatus]}</p>
-      <p className="small muted mb-1">{PARTNER_GOVT_LABEL[s.governmentRegistrationStatus]}</p>
-      <p className="small muted mb-1">{PARTNER_LICENCE_LABEL[s.licenceStatus]}</p>
-      <p className="small mb-2">{PARTNER_PARTNERSHIP_LABEL[s.partnershipStatus]}</p>
-      <div className="d-flex flex-wrap gap-3 small align-items-center">
+      <div className='partner-card__statuses'>
+        <p className='partner-card__status'>{PARTNER_IDENTITY_LABEL[s.identityStatus]}</p>
+        <p className='partner-card__status'>{PARTNER_GOVT_LABEL[s.governmentRegistrationStatus]}</p>
+        <p className='partner-card__status'>{PARTNER_LICENCE_LABEL[s.licenceStatus]}</p>
+        <p className='partner-card__status partner-card__status--partnership'>{PARTNER_PARTNERSHIP_LABEL[s.partnershipStatus]}</p>
+      </div>
+      <div className='partner-card__contact'>
         {s.officialWebsite && (
-          <a href={s.officialWebsite} target="_blank" rel="noopener noreferrer" className="link-arrow">
-            Visit website <ExternalLink size={13} aria-hidden="true" />
+          <a href={s.officialWebsite} target='_blank' rel='noopener noreferrer' className='link-arrow'>
+            Visit website <ExternalLink size={13} aria-hidden='true' />
           </a>
         )}
-        {phones.length > 0 && <span className="muted">{phones[0]}</span>}
-        <button type="button" className="btn btn-primary btn-sm ms-auto" onClick={() => setEnquiryOpen(true)}>
-          <Send size={14} aria-hidden="true" /> Send enquiry
+        {phones.length > 0 && <span className='partner-card__phone'>{phones[0]}</span>}
+        {!hasContact && <span className='partner-card__phone'>{noContactText}</span>}
+        <button type='button' className='btn btn-primary btn-sm partner-card__enquiry' onClick={() => setEnquiryOpen(true)}>
+          <Send size={14} aria-hidden='true' /> Send enquiry
         </button>
       </div>
-      <p className="small muted mt-2 mb-0">
+      <p className='partner-card__note'>
         These statuses reflect what Explore Pakistan has (or has not yet) independently verified about this
         business — not a guarantee of current pricing, licensing or availability. Always confirm directly with
         the business before booking.
       </p>
-      <Modal open={enquiryOpen} onClose={() => setEnquiryOpen(false)} title={`Enquire — ${s.canonicalName}`} variant="side">
+      <Modal open={enquiryOpen} onClose={() => setEnquiryOpen(false)} title={`Enquire — ${s.canonicalName}`} variant='side'>
         <SupplierEnquiryForm supplier={s} onSent={() => {}} />
       </Modal>
-    </div>
+    </article>
   );
 }
 
 function PartnersPage() {
   useDocumentTitle('Partners & suppliers');
+  const DEBOUNCE_MS = 275;
   const [params, setParams] = useSearchParams();
   const businessType = params.get('type') || '';
   const q = params.get('q') || '';
+  const key = `${businessType}::${q}`;
   const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
-  const [items, setItems] = useState([]);
-  const [pagination, setPagination] = useState(null);
-  const [page, setPage] = useState(1);
+  const [result, setResult] = useState({ key: '', items: [], pagination: null, page: 1 });
+  const generation = useRef(0);
+  const controller = useRef(null);
+  const timer = useRef(null);
+  const lastFilters = useRef(null);
+  const pending = useRef({ type: '', q: '', page: 1 });
+  const isAccommodation = businessType === 'accommodation';
 
   const set = (k, v) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); setParams(p, { replace: true }); };
 
-  const load = useCallback((targetPage = 1) => {
+  const request = useCallback((type, query, targetPage) => {
+    clearTimeout(timer.current);
+    if (controller.current) controller.current.abort();
+    generation.current += 1;
+    const mine = generation.current;
+    const ctl = new AbortController();
+    controller.current = ctl;
+    const reqKey = `${type}::${query}`;
+    pending.current = { type, q: query, page: targetPage };
+    // A first-page request never keeps earlier results: only load-more keeps existing cards.
+    if (targetPage === 1) setResult({ key: '', items: [], pagination: null, page: 1 });
     setStatus('loading');
-    suppliersApi.listSuppliers({ businessType: businessType || undefined, q: q || undefined, page: targetPage, limit: 20 })
+    suppliersApi.listSuppliers({ businessType: type || undefined, q: query || undefined, page: targetPage, limit: 20, signal: ctl.signal })
       .then((data) => {
-        setItems((prev) => (targetPage === 1 ? data.items : [...prev, ...data.items]));
-        setPagination(data.pagination);
-        setPage(targetPage);
+        if (mine !== generation.current) return;
+        const incoming = data?.items || [];
+        setResult((prev) => ({
+          key: reqKey,
+          items: targetPage > 1 && prev.key === reqKey ? [...prev.items, ...incoming] : incoming,
+          pagination: data?.pagination || null,
+          page: targetPage,
+        }));
         setStatus('ready');
       })
-      .catch(() => setStatus('error'));
-  }, [businessType, q]);
+      .catch((err) => {
+        if (mine !== generation.current || err?.name === 'AbortError') return;
+        setStatus('error');
+      });
+  }, []);
 
-  useEffect(() => { load(1); }, [load]);
+  // URL is the single source of truth. First load and type changes are immediate; query-only edits are debounced.
+  useEffect(() => {
+    const prev = lastFilters.current;
+    lastFilters.current = { type: businessType, q };
+    clearTimeout(timer.current);
+    if (!prev || prev.type !== businessType || prev.q === q) {
+      request(businessType, q, 1);
+      return;
+    }
+    generation.current += 1;
+    if (controller.current) controller.current.abort();
+    pending.current = { type: businessType, q, page: 1 };
+    // Invalidate prior results before the debounced request so cached cards can never reappear.
+    setResult({ key: '', items: [], pagination: null, page: 1 });
+    setStatus('loading');
+    timer.current = setTimeout(() => request(businessType, q, 1), DEBOUNCE_MS);
+  }, [businessType, q, request]);
+
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    generation.current += 1;
+    if (controller.current) controller.current.abort();
+  }, []);
+
+  const visible = result.key === key ? result.items : [];
+  const pagination = result.key === key ? result.pagination : null;
+  const loading = status === 'loading';
+  const loadMore = () => {
+    if (status === 'loading') return;
+    request(businessType, q, result.page + 1);
+  };
+  const retry = () => {
+    const p = pending.current;
+    request(p.type, p.q, p.page);
+  };
 
   return (
-    <div className="page container-wide">
-      <header className="page-head page-head--plain">
+    <div className='page container-wide page--partners'>
+      <header className='page-head page-head--plain partners-head'>
         <Eyebrow>Partners & suppliers</Eyebrow>
         <h1>Businesses Explore Pakistan has researched and verified where possible</h1>
-        <p className="muted">
+        <p className='muted partners-head__intro'>
           Every listing here shows exactly what we have — and have not — independently confirmed. A listing is
           never an endorsement of current pricing or availability; it reflects research and, where marked,
           an active partnership.
         </p>
-        <div className="stories-tools">
-          <label className="visually-hidden" htmlFor="partner-q">Search partners</label>
-          <div className="autocomplete">
-            <Search size={18} aria-hidden="true" />
-            <input id="partner-q" type="search" className="form-control" placeholder="Search by name" value={q} onChange={(e) => set('q', e.target.value)} />
+        {isAccommodation && (
+          <p className='partners-stays-note'>Browse accommodation businesses listed in our directory. Confirm prices and availability directly with each business.</p>
+        )}
+        <div className='stories-tools'>
+          <label className='visually-hidden' htmlFor='partner-q'>Search partners</label>
+          <div className='autocomplete'>
+            <Search size={18} aria-hidden='true' />
+            <input id='partner-q' type='search' className='form-control' placeholder='Search by name' value={q} onChange={(e) => set('q', e.target.value)} />
           </div>
         </div>
-        <div className="d-flex flex-wrap gap-2 mt-3" role="group" aria-label="Business type">
+        <div className='partners-filter d-flex flex-wrap gap-2 mt-3' role='group' aria-label='Business type'>
           <ToggleChip pressed={!businessType} onClick={() => set('type', '')}>All</ToggleChip>
           {Object.entries(PARTNER_BUSINESS_TYPE_LABEL).map(([id, label]) => (
             <ToggleChip key={id} pressed={businessType === id} onClick={() => set('type', businessType === id ? '' : id)}>{label}</ToggleChip>
@@ -5269,21 +5344,28 @@ function PartnersPage() {
         </div>
       </header>
 
-      {status === 'loading' && items.length === 0 && <EmptyState level={4} icon={Loader2} title="Loading partners…" />}
-      {status === 'error' && (
-        <EmptyState level={4} icon={AlertCircle} title="Couldn’t load partners" actions={<button type="button" className="btn btn-ghost btn-sm" onClick={() => load(1)}>Try again</button>} />
+      {loading && visible.length === 0 && <EmptyState level={4} icon={Loader2} title='Loading partners…' />}
+      {status === 'error' && visible.length === 0 && (
+        <EmptyState level={4} icon={AlertCircle} title='Couldn’t load partners' actions={<button type='button' className='btn btn-ghost btn-sm' onClick={retry}>Try again</button>} />
       )}
-      {status === 'ready' && items.length === 0 && (
-        <EmptyState icon={Briefcase} title="No partners match yet" actions={<button type="button" className="btn btn-primary" onClick={() => setParams({})}>Clear filters</button>}>
-          Try another category or a broader search.
+      {status === 'ready' && result.key === key && visible.length === 0 && (
+        <EmptyState icon={Briefcase} title='No partners match yet' actions={<button type='button' className='btn btn-primary' onClick={() => setParams({})}>Clear filters</button>}>
+          {isAccommodation ? 'No accommodation listings match these filters. Try a broader search or clear the filters.' : 'Try another category or a broader search.'}
         </EmptyState>
       )}
-      {items.length > 0 && (
+      {visible.length > 0 && (
         <>
-          <div className="d-flex flex-column gap-3">{items.map((s) => <PartnerCard key={s._id} supplier={s} />)}</div>
-          {pagination && page < pagination.totalPages && (
-            <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => load(page + 1)} disabled={status === 'loading'}>
-              {status === 'loading' ? 'Loading…' : 'Load more'}
+          <div className='partners-list'>{visible.map((s) => <PartnerCard key={s._id} supplier={s} />)}</div>
+          {status === 'error' && (
+            <div className='partners-alert' role='alert'>
+              <AlertCircle size={16} aria-hidden='true' />
+              <span>Couldn’t load more partners.</span>
+              <button type='button' className='btn btn-ghost btn-sm' onClick={retry}>Try again</button>
+            </div>
+          )}
+          {status !== 'error' && pagination && result.page < pagination.totalPages && (
+            <button type='button' className='btn btn-ghost btn-sm mt-3' onClick={loadMore} disabled={loading}>
+              {loading ? 'Loading…' : 'Load more'}
             </button>
           )}
         </>
