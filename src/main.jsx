@@ -3610,8 +3610,14 @@ const OVERLAY_TYPES = [
 function MapLayersControl({ mapType, onMapType, overlays, onToggleOverlay }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+  const radioRefs = useRef({});
   const triggerId = useId();
   const panelId = useId();
+
+  useEffect(() => {
+    if (open) radioRefs.current[mapType]?.focus();
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return undefined;
@@ -3619,7 +3625,7 @@ function MapLayersControl({ mapType, onMapType, overlays, onToggleOverlay }) {
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
       setOpen(false);
-      rootRef.current?.querySelector('.map-layers__trigger')?.focus();
+      triggerRef.current?.focus();
     };
     document.addEventListener('mousedown', onDocPointer);
     document.addEventListener('keydown', onKeyDown);
@@ -3629,56 +3635,82 @@ function MapLayersControl({ mapType, onMapType, overlays, onToggleOverlay }) {
     };
   }, [open]);
 
+  const onFocusOut = (e) => {
+    const next = e.relatedTarget;
+    if (open && next && rootRef.current && !rootRef.current.contains(next)) setOpen(false);
+  };
+
+  const onRadioKeyDown = (e, index) => {
+    const last = BASE_MAP_TYPES.length - 1;
+    let next = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = index === last ? 0 : index + 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = index === 0 ? last : index - 1;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = last;
+    if (next === null) return;
+    e.preventDefault();
+    const id = BASE_MAP_TYPES[next].id;
+    onMapType(id);
+    radioRefs.current[id]?.focus();
+  };
+
   return (
-    <div className="map-layers" ref={rootRef}>
+    <div className='map-layers' ref={rootRef} onBlur={onFocusOut}>
       <button
-        type="button"
+        type='button'
+        ref={triggerRef}
         className={cx('btn btn-light-solid btn-sm map-layers__trigger', open && 'is-on')}
         id={triggerId}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
       >
-        <Layers size={14} aria-hidden="true" /> Layers
+        <Layers size={14} aria-hidden='true' /> Layers
       </button>
       {open && (
-        <div className="map-layers__panel" id={panelId} role="dialog" aria-label="Map layers">
-          <div className="map-layers__section">
-            <h4 className="map-layers__heading">Base map</h4>
-            <div className="map-layers__grid" role="radiogroup" aria-label="Base map type">
-              {BASE_MAP_TYPES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={mapType === t.id}
-                  className={cx('map-layers__option', mapType === t.id && 'is-active')}
-                  onClick={() => onMapType(t.id)}
-                >
-                  <span className={cx('map-layers__swatch', `map-layers__swatch--${t.swatch}`)} aria-hidden="true">
-                    {mapType === t.id && <Check size={14} aria-hidden="true" />}
-                  </span>
-                  {t.label}
-                </button>
-              ))}
+        <div className='map-layers__panel' id={panelId} role='dialog' aria-label='Map layers'>
+          <div className='map-layers__section'>
+            <h4 className='map-layers__heading'>Base map</h4>
+            <div className='map-layers__grid' role='radiogroup' aria-label='Base map type'>
+              {BASE_MAP_TYPES.map((t, i) => {
+                const checked = mapType === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type='button'
+                    role='radio'
+                    ref={(node) => { radioRefs.current[t.id] = node; }}
+                    aria-checked={checked}
+                    tabIndex={checked ? 0 : -1}
+                    className={cx('map-layers__option', checked && 'is-active')}
+                    onClick={() => onMapType(t.id)}
+                    onKeyDown={(e) => onRadioKeyDown(e, i)}
+                  >
+                    <span className={cx('map-layers__swatch', `map-layers__swatch--${t.swatch}`)} aria-hidden='true'>
+                      {checked && <Check size={14} aria-hidden='true' />}
+                    </span>
+                    {t.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
-          <div className="map-layers__section">
-            <h4 className="map-layers__heading">Live overlays</h4>
-            <div className="map-layers__overlays">
+          <div className='map-layers__section'>
+            <h4 className='map-layers__heading'>Live overlays</h4>
+            <div className='map-layers__overlays'>
               {OVERLAY_TYPES.map((o) => {
                 const Icon = o.icon;
                 const on = !!overlays[o.id];
                 return (
                   <button
                     key={o.id}
-                    type="button"
-                    role="switch"
+                    type='button'
+                    role='switch'
                     aria-checked={on}
                     className={cx('map-layers__overlay-btn', on && 'is-on')}
                     onClick={() => onToggleOverlay(o.id)}
                   >
-                    <Icon size={15} aria-hidden="true" />
+                    <Icon size={15} aria-hidden='true' />
                     {o.label}
                   </button>
                 );
@@ -3694,96 +3726,98 @@ function MapLayersControl({ mapType, onMapType, overlays, onToggleOverlay }) {
 // Google Maps panel
 function MapPanel({ destinations, selectedId, onSelect, ordered = false, className }) {
   const state = useGoogleMaps();
-  const elRef = useRef(null);
+  const [mapEl, setMapEl] = useState(null);
   const mapRef = useRef(null);
+  const mapElRef = useRef(null);
   const markersRef = useRef(new Map());
+  const toolbarRef = useRef(null);
+  const previewTitleId = useId();
   const { requestAddToTrip } = useApp();
-  // 'unknown' until the map actually reports back — never assumed. Only
-  // 'vector' unlocks the 3D/reset-orientation controls; 'raster' (the
-  // documented fallback for an unsupported browser/device, or simply no
-  // Map ID) keeps every existing 2D behavior with no 3D UI shown at all,
-  // never a claim of 3D support that didn't actually happen.
+  // 'unknown' until the map reports back. Only a live 'vector' report unlocks 3D and reset.
   const [renderingType, setRenderingType] = useState('unknown');
   const [is3D, setIs3D] = useState(false);
-  // Phase 10H-D: single source of truth for the base map type, shared by
-  // the quick Terrain toolbar toggle and the full Layers panel so the two
-  // controls can never disagree about what's currently shown.
+  // Single source of truth for the base map, shared by the Terrain toggle and the Layers panel.
   const [mapType, setMapType] = useState('roadmap');
-  // Each key is created (once) only the first time that overlay is
-  // switched on — see the effect below — never duplicated afterwards.
   const [overlays, setOverlays] = useState({ traffic: false, transit: false, bicycling: false });
   const overlayLayersRef = useRef({});
-  // A ref mirror of `is3D`, read inside the bounds-fitting effect below —
-  // deliberately *not* a dependency of that effect, so toggling 3D never
-  // re-creates markers or re-fits bounds by itself.
   const is3DRef = useRef(false);
+  const renderingRef = useRef('unknown');
+  const mountedRef = useRef(false);
+  const onSelectRef = useRef(onSelect);
+  const pendingFitRef = useRef(null);
+  const perspectiveTokenRef = useRef(0);
+  const perspectiveHandleRef = useRef(null);
   useEffect(() => { is3DRef.current = is3D; }, [is3D]);
+  useEffect(() => { onSelectRef.current = onSelect; });
+
+  // Invalidates any pending post-fit perspective restore.
+  const cancelPerspective = useCallback(() => {
+    perspectiveTokenRef.current += 1;
+    const handle = perspectiveHandleRef.current;
+    perspectiveHandleRef.current = null;
+    handle?.remove?.();
+  }, []);
 
   useEffect(() => {
-    if (state !== 'ready' || !elRef.current || mapRef.current) return undefined;
-    const g = window.google.maps;
-    const map = new g.Map(elRef.current, {
-      center: { lat: 30.4, lng: 69.3 }, zoom: 5,
-      mapTypeId: 'roadmap',
-      // A Map ID carries its own Cloud-configured style. Without one, the
-      // legacy `styles` array is only valid once rendering is confirmed
-      // raster (see the effect below) — a vector map rejects it outright
-      // with a console warning, so it's deliberately left out here.
-      ...(MAPS_MAP_ID ? { mapId: MAPS_MAP_ID } : {}),
-      mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false,
-      renderingType: g.RenderingType.VECTOR,
-      // No-ops on a raster map (Google's own documented behavior) — safe
-      // to always set; they only matter once rendering type is confirmed
-      // vector, which the UI below gates on separately.
-      tiltInteractionEnabled: true,
-      headingInteractionEnabled: true,
-    });
-    mapRef.current = map;
-
-    // The authoritative check (brief's explicit "verify at runtime rather
-    // than assume") — `renderingType` above is a *request*, not a
-    // guarantee. `getRenderingType()` reports what actually happened, and
-    // may still be 'UNINITIALIZED' for a moment before the map finishes
-    // loading, hence also listening for the change event rather than
-    // reading it only once. The rendering type can also change later,
-    // after a base-map switch (e.g. Satellite may force raster) — this
-    // listener catches that too, so the UI below never assumes it is
-    // still whatever it was at creation.
-    const reportRenderingType = () => setRenderingType(String(map.getRenderingType()).toLowerCase());
-    reportRenderingType();
-    map.addListener('renderingtype_changed', reportRenderingType);
-
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      pendingFitRef.current = null;
+      cancelPerspective();
+    };
+  }, [cancelPerspective]);
+
+  // Strict Mode safe: the map is reused while its canvas element is unchanged, and the
+  // rendering listener is re-attached on every run. A different canvas gets a new map.
+  useEffect(() => {
+    if (state !== 'ready' || !mapEl) return undefined;
+    const g = window.google.maps;
+    let map = mapRef.current;
+    if (!map || mapElRef.current !== mapEl) {
+      map = new g.Map(mapEl, {
+        center: { lat: 30.4, lng: 69.3 }, zoom: 5,
+        mapTypeId: 'roadmap',
+        // Legacy styles are never passed up front: a vector map rejects them.
+        ...(MAPS_MAP_ID ? { mapId: MAPS_MAP_ID } : {}),
+        mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false,
+        renderingType: g.RenderingType.VECTOR,
+        tiltInteractionEnabled: true,
+        headingInteractionEnabled: true,
+      });
+      mapRef.current = map;
+      mapElRef.current = mapEl;
+    }
+    // The requested type is not a guarantee; getRenderingType() is the authority.
+    const reportRenderingType = () => {
+      const next = String(map.getRenderingType()).toLowerCase();
+      renderingRef.current = next;
+      setRenderingType(next);
+    };
+    reportRenderingType();
+    const handle = map.addListener('renderingtype_changed', reportRenderingType);
+    return () => {
+      pendingFitRef.current = null;
+      cancelPerspective();
+      handle?.remove?.();
       g.event.clearInstanceListeners(map);
     };
-  }, [state]);
+  }, [state, mapEl, cancelPerspective]);
 
-  // Phase 10H-D — resolves the "styles property cannot be set on a vector
-  // map" warning the Phase 10H browser smoke test observed: the legacy
-  // MAP_STYLES array was being passed at construction time regardless of
-  // rendering type, so on a vector map it was silently never applied
-  // (Google ignores it and only logs the warning) while still triggering
-  // that warning on every load. Apply it only once rendering is confirmed
-  // raster, and explicitly clear it if rendering later becomes vector
-  // again (a base-map switch back to Roadmap), so no stale style — and no
-  // repeat warning — lingers either way. Skipped entirely when a Map ID is
-  // configured, since Cloud-based styling owns the look then and this
-  // never overrides it; no new Map ID is required for this to work.
+  // Raster only, and never with a Map ID. Unresolved types (unknown, uninitialized) change nothing.
   useEffect(() => {
-    if (!mapRef.current || renderingType === 'unknown' || MAPS_MAP_ID) return;
-    mapRef.current.setOptions({ styles: renderingType === 'raster' ? MAP_STYLES : null });
-  }, [renderingType]);
+    const map = mapRef.current;
+    if (!map || !mapEl || MAPS_MAP_ID) return;
+    if (renderingType === 'raster') map.setOptions({ styles: MAP_STYLES });
+    else if (renderingType === 'vector') map.setOptions({ styles: null });
+  }, [renderingType, mapEl]);
 
-  // A base-map switch that forces raster (Google decides this per map
-  // type at runtime — never assumed) silently drops any tilt/heading,
-  // since raster doesn't support either. Re-apply the user's chosen 3D
-  // perspective once vector rendering is confirmed again, so switching
-  // base maps while in 3D never silently and permanently flattens the view.
+  // Re-apply the chosen 3D perspective once vector is confirmed again; drop pending restores otherwise.
   useEffect(() => {
-    if (renderingType === 'vector' && is3DRef.current && mapRef.current) {
+    if (renderingType !== 'vector' || renderingRef.current !== 'vector') { cancelPerspective(); return; }
+    if (is3DRef.current && mapRef.current) {
       mapRef.current.moveCamera({ tilt: DEFAULT_3D_TILT, heading: DEFAULT_3D_HEADING });
     }
-  }, [renderingType]);
+  }, [renderingType, mapEl, cancelPerspective]);
 
   const icon = useCallback((selected, label) => ({
     path: window.google.maps.SymbolPath.CIRCLE,
@@ -3794,22 +3828,56 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     strokeWeight: selected ? 3 : 2,
   }), []);
 
-  // Restores the selected perspective after a fitBounds() call, which
-  // Google documents as always resetting tilt/heading to zero first. Runs
-  // once the camera actually settles ('idle'), not immediately, so this
-  // never fights the fitBounds animation mid-flight. A no-op in 2D mode.
+  // fitBounds resets tilt and heading, so restore them once the camera is idle. The idle
+  // callback re-checks everything and is cancelled by any newer fit, mode change, raster or unmount.
   const restorePerspective = useCallback((map) => {
-    if (!map || !is3DRef.current) return;
-    window.google.maps.event.addListenerOnce(map, 'idle', () => {
+    cancelPerspective();
+    if (!map || !is3DRef.current || renderingRef.current !== 'vector') return;
+    const token = perspectiveTokenRef.current;
+    perspectiveHandleRef.current = window.google.maps.event.addListenerOnce(map, 'idle', () => {
+      if (token !== perspectiveTokenRef.current) return;
+      perspectiveHandleRef.current = null;
+      if (!mountedRef.current || mapRef.current !== map || !is3DRef.current || renderingRef.current !== 'vector') return;
       map.moveCamera({ tilt: DEFAULT_3D_TILT, heading: DEFAULT_3D_HEADING });
     });
-  }, []);
+  }, [cancelPerspective]);
+
+  // One latest camera intent, separate from an already-executed fit's idle restoration.
+  // A selection pan supersedes queued bounds work but does not reset vector orientation.
+  const scheduleCamera = useCallback((map, kind, fn) => {
+    const el = mapElRef.current;
+    if (!map || !el) return;
+    const run = () => {
+      if (!mountedRef.current || mapRef.current !== map || mapElRef.current !== el) return;
+      if (kind === 'fit') cancelPerspective();
+      fn();
+    };
+    const hasLayout = (el.ownerDocument.documentElement.clientWidth || 0) > 0;
+    const hidden = hasLayout && typeof ResizeObserver !== 'undefined' && (el.clientWidth === 0 || el.clientHeight === 0);
+    if (hidden) { pendingFitRef.current = { kind, run }; return; }
+    pendingFitRef.current = null;
+    run();
+  }, [cancelPerspective]);
+
+  useEffect(() => {
+    if (!mapEl || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      if (mapEl.clientWidth === 0 || mapEl.clientHeight === 0) return;
+      if (mapElRef.current !== mapEl) return;
+      const pending = pendingFitRef.current;
+      if (!pending) return;
+      pendingFitRef.current = null;
+      pending.run();
+    });
+    observer.observe(mapEl);
+    return () => observer.disconnect();
+  }, [mapEl]);
 
   const ids = destinations.map((d) => d.id).join(',');
   useEffect(() => {
-    if (state !== 'ready' || !mapRef.current) return undefined;
-    const g = window.google.maps;
     const map = mapRef.current;
+    if (state !== 'ready' || !mapEl || !map) return undefined;
+    const g = window.google.maps;
     const markers = markersRef.current;
     markers.forEach((m) => { g.event.clearInstanceListeners(m); m.setMap(null); });
     markers.clear();
@@ -3817,55 +3885,56 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     destinations.forEach((d, i) => {
       const label = ordered ? { text: String(i + 1), color: '#ffffff', fontSize: '11px', fontWeight: '700' } : undefined;
       const m = new g.Marker({ position: d.coords, map, title: d.name, icon: icon(d.id === selectedId, label), label });
-      m.addListener('click', () => onSelect?.(d.id));
+      m.addListener('click', () => onSelectRef.current?.(d.id));
       markers.set(d.id, m);
       bounds.extend(d.coords);
     });
-    if (destinations.length > 1) { map.fitBounds(bounds, 48); restorePerspective(map); }
-    else if (destinations.length === 1) { map.setCenter(destinations[0].coords); map.setZoom(9); }
+    if (destinations.length > 1) {
+      scheduleCamera(map, 'fit', () => { map.fitBounds(bounds, 48); restorePerspective(map); });
+    } else if (destinations.length === 1) {
+      scheduleCamera(map, 'fit', () => { map.setCenter(destinations[0].coords); map.setZoom(9); restorePerspective(map); });
+    }
     return () => {
       markers.forEach((m) => { g.event.clearInstanceListeners(m); m.setMap(null); });
       markers.clear();
+      // Filter changes invalidate queued geometry, not an already-executed fit's idle restoration.
+      pendingFitRef.current = null;
     };
-  }, [state, ids, ordered]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state, ids, ordered, mapEl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (state !== 'ready') return;
     markersRef.current.forEach((m, id) => m.setIcon(icon(id === selectedId, ordered ? m.getLabel() : undefined)));
     const sel = getDestination(selectedId);
-    if (sel && mapRef.current) mapRef.current.panTo(sel.coords);
-  }, [selectedId, state, icon, ordered]);
+    const map = mapRef.current;
+    // Selection is a newer camera intent than a queued filter fit. Defer the pan
+    // itself when hidden, replacing that fit, and flush only when the canvas is sized.
+    if (sel && map) scheduleCamera(map, 'selection', () => map.panTo(sel.coords));
+    else if (pendingFitRef.current?.kind === 'selection') pendingFitRef.current = null;
+  }, [selectedId, state, icon, ordered, mapEl, ids, scheduleCamera]);
 
   const fitAll = () => {
-    if (!mapRef.current || !destinations.length) return;
+    const map = mapRef.current;
+    if (!map || !destinations.length) return;
     const b = new window.google.maps.LatLngBounds();
     destinations.forEach((d) => b.extend(d.coords));
-    mapRef.current.fitBounds(b, 48);
-    restorePerspective(mapRef.current);
+    scheduleCamera(map, 'fit', () => { map.fitBounds(b, 48); restorePerspective(map); });
   };
 
-  // Only ever shown once the map has actually confirmed vector rendering —
-  // never offered on 'raster' or still-'unknown', so there is no control
-  // that silently does nothing (brief's explicit "do not silently claim 3D
-  // functionality").
   const vectorConfirmed = renderingType === 'vector';
 
   const toggle3D = () => {
     const next = !is3D;
+    is3DRef.current = next;
+    cancelPerspective();
     setIs3D(next);
     mapRef.current?.moveCamera({ tilt: next ? DEFAULT_3D_TILT : 0, heading: next ? DEFAULT_3D_HEADING : 0 });
   };
 
   const resetOrientation = () => {
-    // Re-applies the current mode's own baseline — undoes any manual
-    // drag-rotate/tilt the user made via tiltInteractionEnabled/
-    // headingInteractionEnabled, without leaving or entering 3D mode.
     mapRef.current?.moveCamera({ tilt: is3D ? DEFAULT_3D_TILT : 0, heading: is3D ? DEFAULT_3D_HEADING : 0 });
   };
 
-  // Single entry point for changing the base map — used by both the quick
-  // Terrain toolbar toggle and the full Layers panel, so neither can leave
-  // the other out of sync with what's actually on screen.
   const applyMapType = useCallback((id) => {
     setMapType(id);
     mapRef.current?.setMapTypeId(id);
@@ -3877,15 +3946,9 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     setOverlays((prev) => ({ ...prev, [kind]: !prev[kind] }));
   }, []);
 
-  // Each live overlay (Traffic/Transit/Bicycling) is its own Google layer
-  // instance, created exactly once — the first time it's switched on, via
-  // the `!refs[kind]` guard — and from then on only attached/detached with
-  // setMap(map)/setMap(null), Google's own documented pattern. Keeping all
-  // three in one ref (rather than component state) means toggling one
-  // never re-creates or disturbs another's instance, and each survives
-  // unrelated re-renders of MapPanel untouched.
+  // Each overlay is created once, then only attached or detached with setMap.
   useEffect(() => {
-    if (state !== 'ready' || !mapRef.current) return undefined;
+    if (state !== 'ready' || !mapEl || !mapRef.current) return undefined;
     const g = window.google.maps;
     const refs = overlayLayersRef.current;
     ['traffic', 'transit', 'bicycling'].forEach((kind) => {
@@ -3898,46 +3961,48 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
       refs[kind]?.setMap(wantOn ? mapRef.current : null);
     });
     return undefined;
-  }, [state, overlays]);
+  }, [state, overlays, mapEl]);
 
-  // Detaches every overlay layer when the map unmounts (route navigation
-  // away from /map) — never leaves a Google layer instance attached to a
-  // map that React has already torn down.
   useEffect(() => () => {
     Object.values(overlayLayersRef.current).forEach((layer) => layer?.setMap(null));
     overlayLayersRef.current = {};
   }, []);
 
+  const closePreview = () => {
+    onSelect?.(null);
+    toolbarRef.current?.querySelector('button')?.focus();
+  };
+
   const selected = getDestination(selectedId);
   if (state !== 'ready') return <div className={cx('map-panel', className)}><MapFallback destinations={destinations} state={state} /></div>;
   return (
     <div className={cx('map-panel', className)}>
-      <div ref={elRef} className="map-panel__canvas" role="region" aria-label="Interactive map of destinations" />
-      <div className="map-panel__toolbar" role="group" aria-label="Map controls">
-        <button type="button" className="btn btn-light-solid btn-sm" onClick={fitAll}><MapIcon size={14} aria-hidden="true" /> Fit all</button>
+      <div ref={setMapEl} className='map-panel__canvas' role='region' aria-label='Interactive map of destinations' />
+      <div className='map-panel__toolbar' role='group' aria-label='Map controls' ref={toolbarRef}>
+        <button type='button' className='btn btn-light-solid btn-sm' onClick={fitAll}><MapIcon size={14} aria-hidden='true' /> Fit all</button>
         <MapLayersControl mapType={mapType} onMapType={applyMapType} overlays={overlays} onToggleOverlay={toggleOverlay} />
-        <button type="button" className={cx('btn btn-light-solid btn-sm', mapType === 'terrain' && 'is-on')} aria-pressed={mapType === 'terrain'} onClick={toggleTerrain}><Mountain size={14} aria-hidden="true" /> Terrain</button>
+        <button type='button' className={cx('btn btn-light-solid btn-sm', mapType === 'terrain' && 'is-on')} aria-pressed={mapType === 'terrain'} onClick={toggleTerrain}><Mountain size={14} aria-hidden='true' /> Terrain</button>
         {vectorConfirmed && (
           <>
-            <button type="button" className={cx('btn btn-light-solid btn-sm', is3D && 'is-on')} aria-pressed={is3D} onClick={toggle3D}>{is3D ? '2D' : '3D'}</button>
-            <button type="button" className="btn btn-light-solid btn-sm" onClick={resetOrientation}><RotateCcw size={14} aria-hidden="true" /> Reset view</button>
+            <button type='button' className={cx('btn btn-light-solid btn-sm', is3D && 'is-on')} aria-label={is3D ? 'Switch to 2D view' : 'Switch to 3D view'} title='Tilted vector view' onClick={toggle3D}>{is3D ? '2D' : '3D'}</button>
+            <button type='button' className='btn btn-light-solid btn-sm' onClick={resetOrientation}><RotateCcw size={14} aria-hidden='true' /> Reset view</button>
           </>
         )}
       </div>
       {selected && (
-        <div className="map-preview">
-          <DestinationImage destination={selected} className="map-preview__img" />
-          <div className="map-preview__body">
-            <p className="muted small">{regionName(selected.region)}</p>
-            <h3>{selected.name}</h3>
-            <p className="small">{selected.tagline}</p>
-            <div className="map-preview__actions">
-              <Link to={`/destinations/${selected.id}`} className="btn btn-primary btn-sm">View</Link>
-              <ExternalA href={mapsDirectionsUrl(selected.coords)} className="btn btn-ghost btn-sm">Directions</ExternalA>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => requestAddToTrip(selected.id)}><Plus size={14} aria-hidden="true" /> Trip</button>
+        <div className='map-preview' role='region' aria-labelledby={previewTitleId}>
+          <DestinationImage destination={selected} className='map-preview__img' />
+          <div className='map-preview__body'>
+            <p className='muted small'>{regionName(selected.region)}</p>
+            <h3 id={previewTitleId}>{selected.name}</h3>
+            <p className='small'>{selected.tagline}</p>
+            <div className='map-preview__actions'>
+              <Link to={`/destinations/${selected.id}`} className='btn btn-primary btn-sm'>View</Link>
+              <ExternalA href={mapsDirectionsUrl(selected.coords)} className='btn btn-ghost btn-sm'>Directions</ExternalA>
+              <button type='button' className='btn btn-ghost btn-sm' onClick={() => requestAddToTrip(selected.id)}><Plus size={14} aria-hidden='true' /> Trip</button>
             </div>
           </div>
-          <button type="button" className="icon-btn icon-btn--sm map-preview__close" onClick={() => onSelect?.(null)} aria-label="Close preview"><X size={16} aria-hidden="true" /></button>
+          <button type='button' className='icon-btn icon-btn--sm map-preview__close' onClick={closePreview} aria-label='Close preview'><X size={16} aria-hidden='true' /></button>
         </div>
       )}
     </div>
@@ -3948,34 +4013,57 @@ function MapPage() {
   useDocumentTitle('Map');
   const [params] = useSearchParams();
   const [region, setRegion] = useState('');
-  const [selected, setSelected] = useState(params.get('focus') || null);
+  const [selected, setSelected] = useState(() => {
+    const focus = params.get('focus');
+    return focus && getDestination(focus) ? focus : null;
+  });
   const [mode, setMode] = useState('map');
+  const mapButtonRef = useRef(null);
   const list = DESTINATIONS.filter((d) => !region || d.region === region);
+
+  // Reconciled in the handler, not derived at render, so choosing All again cannot resurrect a cleared selection.
+  const chooseRegion = (id) => {
+    setRegion(id);
+    setSelected((cur) => {
+      if (!cur) return cur;
+      const d = getDestination(cur);
+      return d && (!id || d.region === id) ? cur : null;
+    });
+  };
+
+  const selectFromList = (id) => {
+    setSelected(id);
+    setMode('map');
+    // No-op when the segmented control is hidden at the desktop breakpoint.
+    mapButtonRef.current?.focus();
+  };
+
   return (
-    <div className="page page--map">
-      <header className="page-head container-wide">
+    <div className='page page--map'>
+      <header className='page-head container-wide'>
         <Eyebrow>The atlas</Eyebrow>
         <h1>Every destination on the map</h1>
-        <div className="map-controls">
-          <div className="d-flex flex-wrap gap-2" role="group" aria-label="Filter by region">
-            <ToggleChip pressed={!region} onClick={() => setRegion('')}>All</ToggleChip>
-            {REGIONS.map((r) => <ToggleChip key={r.id} pressed={region === r.id} onClick={() => setRegion(r.id)}>{r.name}</ToggleChip>)}
+        <p className='map-count' role='status' aria-live='polite'>{list.length} {list.length === 1 ? 'destination' : 'destinations'}</p>
+        <div className='map-controls'>
+          <div className='d-flex flex-wrap gap-2' role='group' aria-label='Filter by region'>
+            <ToggleChip pressed={!region} onClick={() => chooseRegion('')}>All</ToggleChip>
+            {REGIONS.map((r) => <ToggleChip key={r.id} pressed={region === r.id} onClick={() => chooseRegion(r.id)}>{r.name}</ToggleChip>)}
           </div>
-          <div className="segmented d-lg-none" role="group" aria-label="Show">
-            <button type="button" aria-pressed={mode === 'map'} className={cx(mode === 'map' && 'is-on')} onClick={() => setMode('map')}><MapIcon size={16} aria-hidden="true" /> Map</button>
-            <button type="button" aria-pressed={mode === 'list'} className={cx(mode === 'list' && 'is-on')} onClick={() => setMode('list')}><List size={16} aria-hidden="true" /> List</button>
+          <div className='segmented d-lg-none' role='group' aria-label='Show'>
+            <button type='button' ref={mapButtonRef} aria-pressed={mode === 'map'} className={cx(mode === 'map' && 'is-on')} onClick={() => setMode('map')}><MapIcon size={16} aria-hidden='true' /> Map</button>
+            <button type='button' aria-pressed={mode === 'list'} className={cx(mode === 'list' && 'is-on')} onClick={() => setMode('list')}><List size={16} aria-hidden='true' /> List</button>
           </div>
         </div>
       </header>
-      <div className="container-wide map-layout">
-        <ol className={cx('map-list', mode === 'map' && 'd-none d-lg-block')} aria-label="Destinations">
+      <div className='container-wide map-layout'>
+        <ol className={cx('map-list', mode === 'map' && 'd-none d-lg-block')} aria-label='Destinations'>
           {list.map((d) => (
             <li key={d.id}>
-              <button type="button" className={cx('map-list__item', selected === d.id && 'is-on')} aria-pressed={selected === d.id} onClick={() => { setSelected(d.id); setMode('map'); }}>
-                <span className="map-list__name">{d.name}</span>
-                <span className="muted small">{regionName(d.region)}</span>
+              <button type='button' className={cx('map-list__item', selected === d.id && 'is-on')} aria-pressed={selected === d.id} onClick={() => selectFromList(d.id)}>
+                <span className='map-list__name'>{d.name}{selected === d.id && <Check className='map-list__mark' size={14} aria-hidden='true' />}</span>
+                <span className='muted small'>{regionName(d.region)}</span>
               </button>
-              <span className="map-list__links">
+              <span className='map-list__links'>
                 <Link to={`/destinations/${d.id}`}>Details</Link>
                 <ExternalA href={mapsDirectionsUrl(d.coords)}>Directions</ExternalA>
               </span>
