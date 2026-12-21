@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent, within, act } from '@testing-library/react';
 
 vi.mock('../../services/api/hydrateAppData.js', () => ({
   hydrateAppData: () => Promise.resolve({ destinationCount: 0, packageCount: 0 }),
@@ -31,7 +31,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Great trip')).toBeTruthy());
     expect(screen.getByText('Loved every bit of it.')).toBeTruthy();
@@ -51,7 +55,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Moderation on record')).toBeTruthy());
     expect(screen.getByText(/Not a genuine description\./)).toBeTruthy();
@@ -63,7 +71,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText("Couldn't load this review")).toBeTruthy());
   });
@@ -74,7 +86,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Reject…')).toBeTruthy());
     expect(screen.queryByText('Approve / publish')).toBeNull();
@@ -91,7 +107,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Approve / publish')).toBeTruthy());
     fireEvent.click(screen.getByText('Approve / publish'));
@@ -111,7 +131,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Approve / publish')).toBeTruthy());
     fireEvent.click(screen.getByText('Approve / publish'));
@@ -130,7 +154,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Approve / publish')).toBeTruthy());
     fireEvent.click(screen.getByText('Approve / publish'));
@@ -149,7 +177,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Reject…')).toBeTruthy());
     fireEvent.click(screen.getByText('Reject…'));
@@ -174,7 +206,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Reject…')).toBeTruthy());
     fireEvent.click(screen.getByText('Reject…'));
@@ -196,7 +232,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Reject…')).toBeTruthy());
     fireEvent.click(screen.getByText('Reject…'));
@@ -218,7 +258,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Reject…')).toBeTruthy());
     fireEvent.click(screen.getByText('Reject…'));
@@ -240,7 +284,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Reject…')).toBeTruthy());
     fireEvent.click(screen.getByText('Reject…'));
@@ -262,7 +310,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Delete permanently')).toBeTruthy());
     fireEvent.click(screen.getByText('Delete permanently'));
@@ -285,7 +337,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Delete permanently')).toBeTruthy());
     fireEvent.click(screen.getByText('Delete permanently'));
@@ -305,7 +361,11 @@ describe('Admin review detail page', () => {
     vi.resetModules();
     const { App } = await import('../../main.jsx');
     window.history.pushState({}, '', '/admin/reviews/r1');
-    render(<App />);
+    // Flush the actual lazy admin entry before starting business-state assertions.
+    await act(async () => {
+      render(<App />);
+      await import('../AdminApp.jsx');
+    });
 
     await waitFor(() => expect(screen.getByText('Delete permanently')).toBeTruthy());
     fireEvent.click(screen.getByText('Delete permanently'));

@@ -1908,3 +1908,202 @@ main { min-height: 60vh; outline: none; }
   .page--map .map-preview, .page--map .map-layers__panel { border: 1px solid CanvasText; }
 }
 /* U4:END */
+
+
+/* Phase 14 X1 terrain */
+/* X1 Hunza atlas preview: scoped append. Uses existing tokens only; every rule starts with .atlas-preview. */
+.atlas-preview {
+  --text-link: var(--teal-800);
+  margin-block: var(--space-6);
+  padding: clamp(1.1rem, 2.6vw, 2.25rem);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  color: var(--text-main);
+}
+.atlas-preview__head { margin-bottom: var(--space-5); }
+.atlas-preview__head .h-section { margin-bottom: var(--space-3); }
+.atlas-preview__lead { max-width: 62ch; margin: 0; color: var(--text-muted); }
+.atlas-preview__figure { margin: 0; }
+.atlas-preview__frame {
+  position: relative;
+  scroll-margin-top: calc(var(--header-h) + 12px);
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  background: var(--ink-950);
+  border-radius: var(--r-md);
+  color: var(--ivory);
+}
+.atlas-preview__frame:focus { outline: 3px solid var(--saffron-500); outline-offset: 3px; }
+.atlas-preview__frame :focus-visible { outline-color: var(--saffron-500); }
+.atlas-preview__poster {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.atlas-preview__poster[hidden] { display: none; }
+.atlas-preview__canvas { position: absolute; inset: 0; }
+/* Keep the host measurable for WebGL recovery, but do not cover the poster. */
+.atlas-preview__canvas[data-ready="false"] { visibility: hidden; }
+.atlas-preview__canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* No scroll hijack and no pinch trap: the page keeps every touch and wheel gesture. */
+  touch-action: auto;
+}
+.atlas-preview__overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.atlas-preview__overlay[data-ready='false'] { visibility: hidden; }
+.atlas-preview__veil {
+  position: absolute;
+  inset: auto 0 0 0;
+  margin: 0;
+  padding: .6rem 1rem;
+  background: rgba(16, 27, 32, .88);
+  color: var(--ivory);
+  font-size: .875rem;
+  font-weight: 600;
+}
+.atlas-preview__pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(var(--pin-x, 0px), var(--pin-y, 0px));
+}
+.atlas-preview__pin:not([data-visible='true']) { visibility: hidden; }
+.atlas-preview__pin[data-occluded='true'] { opacity: .55; }
+.atlas-preview__pin-btn {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-full);
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.atlas-preview__pin-dot {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ivory);
+  border-radius: var(--r-full);
+  background: var(--saffron-500);
+  box-shadow: 0 0 0 2px var(--ink-950);
+}
+.atlas-preview__pin-dot--small { position: absolute; left: -7px; top: -7px; width: 10px; height: 10px; }
+.atlas-preview__pin-label,
+.atlas-preview__tag {
+  position: absolute;
+  left: var(--label-left, 0px);
+  top: var(--label-top, 0px);
+  width: max-content;
+  max-width: calc(var(--atlas-frame-width, 320px) - 16px);
+  box-sizing: border-box;
+  padding: .3rem .6rem;
+  border-radius: var(--r-sm);
+  background: rgba(16, 27, 32, .92);
+  color: var(--ivory);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.atlas-preview__pin-label[hidden] { display: none; }
+.atlas-preview__tag:empty { display: none; }
+.atlas-preview__compass {
+  position: absolute;
+  top: .75rem;
+  right: .75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .2rem;
+  padding: .45rem .6rem;
+  border-radius: var(--r-sm);
+  background: rgba(16, 27, 32, .88);
+  color: var(--ivory);
+  font-size: .8125rem;
+  font-weight: 700;
+}
+.atlas-preview__needle {
+  display: block;
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 18px solid var(--saffron-500);
+  transform: rotate(var(--needle-rot, 0deg));
+  transform-origin: 50% 60%;
+}
+.atlas-preview__readout {
+  position: absolute;
+  left: .75rem;
+  bottom: .75rem;
+  max-width: calc(100% - 1.5rem);
+  margin: 0;
+  padding: .3rem .6rem;
+  border-radius: var(--r-sm);
+  background: rgba(16, 27, 32, .88);
+  color: var(--ivory);
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.atlas-preview__readout:empty { display: none; }
+.atlas-preview__figcaption,
+.atlas-preview__hint,
+.atlas-preview__note,
+.atlas-preview__status {
+  margin: 0;
+  font-size: .875rem;
+  color: var(--text-muted);
+}
+.atlas-preview__figcaption { margin-top: var(--space-3); }
+.atlas-preview__status { min-height: 1.5em; margin-top: var(--space-3); }
+.atlas-preview__controls,
+.atlas-preview__cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.atlas-preview__note { margin-top: var(--space-4); }
+.atlas-preview__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-5) 0 0;
+}
+.atlas-preview__facts dt { font-size: .8125rem; font-weight: 700; color: var(--text-muted); }
+.atlas-preview__facts dd { margin: 0; font-weight: 600; color: var(--text-main); }
+.atlas-preview__attribution {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  font-size: .8125rem;
+  color: var(--text-muted);
+}
+.atlas-preview__attribution p { margin: 0 0 var(--space-2); }
+.atlas-preview__attribution a { font-weight: 700; }
+@media (max-width: 575.98px) {
+  .atlas-preview__frame { aspect-ratio: 1 / 1; }
+  .atlas-preview__controls .btn { flex: 1 1 calc(50% - var(--space-3)); }
+}
+@media (pointer: coarse) {
+  .atlas-preview__controls .btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atlas-preview, .atlas-preview * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

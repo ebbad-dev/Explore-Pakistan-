@@ -24,6 +24,7 @@ import {
 
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './style.css';
+import AtlasPreview from './components/AtlasPreview.jsx';
 // Reviewed, locally bundled destination photography.
 import MEDIA from './data/destination-media.json';
 
@@ -3386,6 +3387,8 @@ function DestinationPage() {
             <h2 id="overview-title" className="h-section">Overview</h2>
             {d.overview.map((p) => <p key={p.slice(0, 24)} className="detail-lead">{p}</p>)}
           </section>
+
+          {d.id === 'hunza' && /^(1|true)$/i.test(String(import.meta.env.VITE_FLAG_TERRAIN ?? '').trim()) && <AtlasPreview destination={d} />}
 
           {gallery.length === 0 && import.meta.env.DEV && (
             <p className="dev-note">Development note: {d.name} has no approved local photos yet. Run <code>npm run photos:fetch</code>, review in media-review.html, then <code>npm run photos:validate</code>.</p>

@@ -1,0 +1,35 @@
+{
+  "source": "Copernicus DEM GLO-30 public DSM",
+  "sourceTile": "hunza-source.tif",
+  "sourceSha256": "49c91ab64993db50a50cb36367292acdf5d33bf3f59825b71b611d3e261ec91b",
+  "bounds": [
+    74.45,
+    36.18,
+    74.88,
+    36.48
+  ],
+  "width": 192,
+  "height": 192,
+  "format": "uint16 little-endian elevation metres; north-to-south rows, west-to-east columns",
+  "minElevation": 1847,
+  "maxElevation": 7578,
+  "rasterType": 2,
+  "pixelScale": [
+    0.0002777777777777778,
+    0.0002777777777777778,
+    0.0
+  ],
+  "tiepoint": [
+    0.0,
+    0.0,
+    0.0,
+    74.0,
+    37.0,
+    0.0
+  ],
+  "derivation": "bilinear sampling, rounded to metre; hillshade poster from same grid; not for navigation",
+  "assets": {
+    "hunza-elevation.u16": "5d855b655343e73fc62d4f12d332a40c597106ac556a4fd64b65000b3e0bb205",
+    "hunza-terrain-poster.webp": "1ec75019931762e155c592afdcbecb5d76aa5937d6fd12e549985f903ca0e61e"
+  }
+}
