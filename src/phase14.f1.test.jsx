@@ -9,6 +9,7 @@ import { fetchAllDestinations } from './services/api/destinations.js';
 import { fetchAllPackages } from './services/api/packages.js';
 import { DESTINATIONS } from './data/destinations.js';
 import { TOUR_PACKAGES } from './data/packages.js';
+import { STORIES } from './data/stories.js';
 
 vi.mock('./services/api/hydrateAppData.js', () => ({ hydrateAppData: vi.fn() }));
 vi.mock('./services/api/concierge.js', () => ({ sendConciergeMessage: vi.fn() }));
@@ -86,14 +87,14 @@ describe('F1 shell-first catalogue gate',()=>{
     await settle(next);await waitFor(()=>expect(packages()).toBeTruthy());const card=packages();
     await settle(catalog);expect(packages()).toBe(card);expect(search().disabled).toBe(false);
   });
-  it('does not publish obsolete live arrays even if both API promises finish despite abort',async()=>{
-    const real=await vi.importActual('./services/api/hydrateAppData.js'),d=defer(),p=defer(),controller=new AbortController();
-    const before=[...DESTINATIONS],beforeP=[...TOUR_PACKAGES];
-    vi.mocked(fetchAllDestinations).mockReturnValueOnce(d.promise);vi.mocked(fetchAllPackages).mockReturnValueOnce(p.promise);
+  it('does not publish obsolete live arrays even if all three API promises finish despite abort',async()=>{
+    const real=await vi.importActual('./services/api/hydrateAppData.js'),d=defer(),p=defer(),s=defer(),controller=new AbortController();
+    const before=[...DESTINATIONS],beforeP=[...TOUR_PACKAGES],beforeS=[...STORIES];
+    vi.mocked(fetchAllDestinations).mockReturnValueOnce(d.promise);vi.mocked(fetchAllPackages).mockReturnValueOnce(p.promise);vi.stubGlobal('fetch',vi.fn(()=>s.promise));
     const result=real.hydrateAppData({signal:controller.signal});const rejection=expect(result).rejects.toMatchObject({name:'AbortError'});
     expect(fetchAllDestinations).toHaveBeenCalledWith({signal:controller.signal});expect(fetchAllPackages).toHaveBeenCalledWith({signal:controller.signal});
-    controller.abort();d.resolve([{id:'stale'}]);p.resolve([{id:'stale-package'}]);await rejection;
-    expect(DESTINATIONS).toEqual(before);expect(TOUR_PACKAGES).toEqual(beforeP);
+    expect(fetch.mock.calls[0][1].signal).toBe(controller.signal);controller.abort();d.resolve([{id:'stale'}]);p.resolve([{id:'stale-package'}]);s.resolve({ok:true,status:200,json:async()=>({success:true,data:{items:[{slug:'stale-story',title:'Stale',isPublished:true,sections:[]}],pagination:{totalPages:1}}})});await rejection;
+    expect(DESTINATIONS).toEqual(before);expect(TOUR_PACKAGES).toEqual(beforeP);expect(STORIES).toEqual(beforeS);
   });
   it('surfaces an unexpected AbortError from an unaborted catalogue request',async()=>{
     const next=defer();vi.mocked(hydrateAppData).mockImplementationOnce(()=>catalog.promise).mockImplementationOnce(()=>next.promise);
