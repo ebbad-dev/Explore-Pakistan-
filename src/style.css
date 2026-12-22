@@ -2430,3 +2430,90 @@ main { min-height: 60vh; outline: none; }
   .phase14-utility--concierge .panel--chat .chat, .concierge-drawer .phase14-utility.chat { height: auto; flex: 0 0 auto; }
   .phase14-utility--concierge .chat__scroll, .concierge-drawer .phase14-utility .chat__scroll { flex: 0 0 auto; height: clamp(240px, 44svh, 420px); min-height: 240px; }
 }
+
+
+/* Phase 14 U2 cinematic motion */
+/* U2-MOTION:BEGIN scoped to .u2-story; static and readable unless motion is active */
+.u2-passage.u2-story { --u2-sky: linear-gradient(180deg, #0c1f2b 0%, #1d4a5e 55%, #6f98a0 100%); --text-link: var(--saffron-300); display: block; position: relative; height: auto; overflow: clip; view-timeline: none; background: var(--ink-950); color: var(--ivory); }
+.u2-story :focus-visible { outline-color: var(--saffron-500); }
+.u2-story__pin { position: relative; display: flex; flex-direction: column; }
+.u2-story .u2-passage__stage { position: relative; inset: auto; height: clamp(13rem, 60vw, 26rem); overflow: clip; animation: none; }
+.u2-story__sky, .u2-story__frame, .u2-story__zoom, .u2-story__clouds, .u2-story__scrim, .u2-story__contours { position: absolute; inset: 0; }
+.u2-story__sky { background: var(--u2-sky); }
+.u2-story__frame { overflow: clip; transform-origin: 94% 30%; }
+.u2-story .u2-passage__photo { position: absolute !important; inset: 0; width: 100%; height: 100%; opacity: 1; animation: none; }
+.u2-story .u2-passage__photo img { width: 100%; height: 100%; object-fit: cover; }
+.u2-story__shutter, .u2-story__clouds { display: none; }
+.u2-story__contours { width: 100%; height: 100%; opacity: .18; }
+.u2-story__scrim { background: linear-gradient(0deg, var(--ink-950) 0%, transparent 45%); }
+.u2-story__skip { position: absolute; z-index: 3; top: .75rem; right: .75rem; display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 1rem; border-radius: 999px; background: rgba(12, 31, 43, .9); color: var(--ivory); font-size: .85rem; font-weight: 600; }
+.u2-story__skip:hover { color: var(--saffron-300); }
+.u2-story__layer { position: relative; z-index: 1; }
+.u2-story .u2-passage__caption { position: relative; padding-block: 1.5rem 2rem; }
+.u2-story .u2-passage__eyebrow { margin: 0; font-family: var(--font-ui); font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--saffron-300); }
+.u2-story .u2-passage__eyebrow .coord { color: inherit; opacity: 1; }
+.u2-story__title { margin: .5rem 0 1.25rem; font-family: var(--font-display); font-size: clamp(2rem, 5.4vw, 4.5rem); line-height: 1.02; letter-spacing: -.01em; text-wrap: balance; color: var(--ivory); transform-origin: left bottom; }
+.u2-story__mask { display: block; overflow: hidden; padding-bottom: .1em; }
+.u2-story__mask > span { display: block; }
+.u2-story__steps { display: grid; gap: .75rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
+.u2-story__steps li { padding-top: .6rem; border-top: 2px solid rgba(251, 246, 234, .3); font-size: .95rem; line-height: 1.4; }
+.u2-story__steps li:first-child { border-top-color: var(--saffron-300); }
+.u2-story__steps strong { display: block; font-family: var(--font-display); font-size: 1.2rem; font-weight: 500; }
+.u2-story .u2-passage__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
+.u2-story .u2-passage__actions a { min-height: 44px; display: inline-flex; align-items: center; }
+.u2-story .u2-passage__note { margin: 1rem 0 0; font-size: .74rem; color: var(--ivory-soft); }
+.u2-story .u2-passage__note .media-credit, .u2-story .u2-passage__note .media-credit a { color: var(--ivory-soft); }
+@media (min-width: 768px) {
+  .u2-story__steps { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 48rem; gap: 1.25rem; }
+}
+@media (min-width: 1024px) and (min-height: 601px) {
+  .u2-story__pin { justify-content: flex-end; min-height: min(92svh, 56rem); }
+  .u2-story .u2-passage__stage { position: absolute; inset: 0; height: auto; }
+  .u2-story__scrim { background: linear-gradient(0deg, rgba(12, 31, 43, .95) 0%, rgba(12, 31, 43, .78) 50%, rgba(12, 31, 43, 0) 88%); }
+  .u2-story .u2-passage__caption { padding-block: 2rem; text-shadow: 0 1px 12px rgba(12, 31, 43, .8); }
+  .u2-story .u2-passage__caption .btn { text-shadow: none; }
+  .u2-story__skip { top: 5.5rem; right: 1.5rem; }
+}
+@media (min-width: 1024px) and (min-height: 601px) and (prefers-reduced-motion: no-preference) {
+  .u2-passage.u2-story[data-motion='on'] { height: 240svh; }
+  .u2-story[data-motion='on'] .u2-story__pin { position: sticky; top: 0; height: 100svh; min-height: 0; }
+  .u2-story[data-motion='on'] .u2-story__shutter { display: block; position: absolute; top: 0; bottom: 0; width: 25.2%; background: var(--u2-sky); }
+  .u2-story[data-motion='on'] .u2-story__clouds { display: block; }
+  .u2-story__cloud { position: absolute; inset: 0; }
+  .u2-story__cloud--far { opacity: .55; background: radial-gradient(ellipse 30% 9% at 22% 38%, #e9f0ee, transparent 70%), radial-gradient(ellipse 26% 8% at 76% 26%, #e9f0ee, transparent 70%), radial-gradient(ellipse 40% 10% at 60% 62%, #cfdfe0, transparent 70%); }
+  .u2-story__cloud--near { opacity: .8; background: radial-gradient(ellipse 45% 17% at 8% 72%, #f4f4ee, transparent 70%), radial-gradient(ellipse 52% 20% at 92% 58%, #f4f4ee, transparent 70%), radial-gradient(ellipse 60% 16% at 48% 92%, #e9f0ee, transparent 70%); }
+}
+@keyframes u2-story-scale { from { transform: scale(1.16); } to { transform: scale(1); } }
+@keyframes u2-story-step { from { opacity: .65; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@supports (animation-timeline: view()) {
+  @media (max-width: 1023.98px) and (prefers-reduced-motion: no-preference) {
+    .u2-story:not([data-lite]) .u2-story__zoom { animation: u2-story-scale linear both; animation-timeline: view(); animation-range: entry 0% cover 55%; }
+    .u2-story:not([data-lite]) .u2-story__steps li { animation: u2-story-step linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+  }
+}
+
+/* R5: preserve readable controls and a continuous atmospheric reveal. */
+.u2-story .u2-passage__actions { min-width: 0; max-width: 100%; }
+.u2-story .u2-passage__actions a { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.u2-story .u2-passage__actions .link-arrow { flex: 0 1 auto; text-align: start; padding-inline-end: .25rem; }
+.u2-story .u2-passage__actions .link-arrow svg { flex: 0 0 16px; }
+@media (min-width: 1024px) and (min-height: 601px) {
+  .u2-story .u2-passage__caption { padding-block-end: calc(5.75rem + env(safe-area-inset-bottom, 0px)); }
+}
+@media (min-width: 1024px) and (min-height: 601px) and (prefers-reduced-motion: no-preference) {
+  .u2-story[data-motion='on'] .u2-story__shutter { width: 100%; left: 0 !important; mask-image: linear-gradient(to bottom, #000 0%, #000 76%, rgba(0,0,0,.85) 83%, transparent 100%); }
+  .u2-story[data-motion='on'] .u2-story__shutter ~ .u2-story__shutter { display: none; }
+  .u2-story .u2-story__cloud--far { background: radial-gradient(ellipse 82% 12% at 40% 44%, rgba(233,240,238,.44) 0%, rgba(212,231,231,.15) 51%, transparent 88%); }
+  .u2-story .u2-story__cloud--near { background: radial-gradient(ellipse 110% 18% at 70% 74%, rgba(244,244,238,.42) 0%, rgba(205,225,226,.16) 50%, transparent 85%), linear-gradient(172deg, transparent 42%, rgba(233,240,238,.08) 58%, transparent 76%); }
+}
+
+/* R6: editorial album at phone widths: dedicated image and opaque reading panel. */
+@media (max-width: 575.98px) {
+  .u2-album .dest-card--feature .dest-card__media { position: relative; inset: auto; aspect-ratio: 16 / 10; flex: 0 0 auto; }
+  .u2-album .dest-card--feature .dest-card__media::after { background: linear-gradient(180deg, rgba(16,27,32,.5) 0%, transparent 39%, transparent 72%, rgba(16,27,32,.18) 100%); }
+  .u2-album .dest-card--feature .dest-card__index { top: .8rem; left: 1rem; font-size: 2.25rem; line-height: 1; }
+  .u2-album .dest-card--feature .dest-card__body { min-height: 0; margin-top: 0; padding: 1.15rem 1rem 1.25rem; background: var(--ink-950); }
+  .u2-album .dest-card--feature .dest-card__title { font-size: clamp(1.85rem, 7.5vw, 2.3rem); }
+}
+/* U2-MOTION:END */
+/* End Phase 14 U2 cinematic motion */

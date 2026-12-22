@@ -11,6 +11,9 @@ import { getDestination } from './utils/domain.js';
 
 vi.mock('./services/api/hydrateAppData.js', () => ({ hydrateAppData: vi.fn() }));
 vi.mock('./services/api/auth.js', () => ({ getCurrentUser: vi.fn() }));
+const motionLib = vi.hoisted(() => ({ gsap: { registerPlugin: vi.fn(), context: vi.fn(), timeline: vi.fn() }, ScrollTrigger: {}, revert: vi.fn() }));
+vi.mock('gsap', () => ({ gsap: motionLib.gsap }));
+vi.mock('gsap/ScrollTrigger', () => ({ ScrollTrigger: motionLib.ScrollTrigger }));
 // Force a video to be configured so the offscreen-pause path is reachable. Real config is checked below via importActual.
 vi.mock('./data/content.js', async (importOriginal) => {
   const real = await importOriginal();
@@ -36,6 +39,10 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('Unexpected network'))));
   mm(() => false);
+  motionLib.revert.mockReset();
+  motionLib.gsap.registerPlugin.mockReset();
+  motionLib.gsap.context.mockReset().mockImplementation((fn) => { fn(); return { revert: motionLib.revert }; });
+  motionLib.gsap.timeline.mockReset().mockImplementation(() => { const t = { fromTo: vi.fn(() => t), to: vi.fn(() => t) }; return t; });
   auth = defer(); catalog = defer();
   vi.mocked(getCurrentUser).mockReset().mockImplementation(() => auth.promise);
   vi.mocked(hydrateAppData).mockReset().mockImplementation(() => catalog.promise);
@@ -192,6 +199,7 @@ const spatialEnv = ({ reduce = false, compact = false, saveData = false, css = t
 
 describe('home flag and F1 invariants', () => {
   it('flag off: existing featured grid, no album, no spatial layers', async () => {
+    vi.stubEnv('VITE_FLAG_ALBUM', '0');
     open(); await ready();
     expect(document.querySelector('.featured-grid .dest-card')).toBeTruthy();
     expect(document.querySelector('.u2-album, .u2-aperture, .u2-passage')).toBeNull();
@@ -234,8 +242,59 @@ describe('hero aperture and passage gate', () => {
     spatialEnv(opts);
     open(); await ready();
     expect(document.querySelector('.u2-aperture')).toBeNull();
-    expect(document.querySelector('.u2-passage')).toBeNull();
     expect(document.querySelector('.hero__poster')).toBeTruthy();
+    const passage = document.querySelector('.u2-passage');
+    expect(within(passage).getByRole('heading', { level: 2 }).textContent).toBe('Start with the sky. Arrive in Hunza Valley.');
+    expect(within(passage).getByRole('link', { name: /^Open the .* guide$/ }).getAttribute('href')).toBe('/destinations/hunza');
+    expect(within(passage).getByRole('link', { name: /^Skip to featured places/ }).getAttribute('href')).toBe('#featured');
+    expect(passage.querySelector('.u2-passage__stage').querySelectorAll('a, button, input, [tabindex]').length).toBe(0);
+    if (opts.css === false) { // no native timelines: the lazy timeline is the equivalent on a capable desktop
+      await waitFor(() => expect(passage.dataset.motion).toBe('on'));
+      expect(motionLib.gsap.timeline).toHaveBeenCalled();
+    } else {
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      expect(motionLib.gsap.context).not.toHaveBeenCalled();
+      expect(passage.dataset.motion).toBeUndefined();
+    }
+    if (opts.saveData) {
+      expect(passage.hasAttribute('data-lite')).toBe(true);
+      expect(passage.querySelector('.u2-passage__photo')).toBeNull();
+    }
+  });
+});
+
+describe('passage defaults and motion lifecycle', () => {
+  it('is on with the album when the flag is unspecified, without motion on an incapable viewport', async () => {
+    vi.stubEnv('VITE_FLAG_ALBUM', '');
+    open(); await ready();
+    expect(document.querySelector('.u2-album')).toBeTruthy();
+    expect(document.querySelector('.u2-passage')).toBeTruthy();
+    expect(document.querySelector('.u2-aperture')).toBeNull();
+    expect(motionLib.gsap.context).not.toHaveBeenCalled();
+  });
+  it.each(['false', 'maybe'])('stays off for the flag value %s', async (value) => {
+    vi.stubEnv('VITE_FLAG_ALBUM', value);
+    open(); await ready();
+    expect(document.querySelector('.featured-grid')).toBeTruthy();
+    expect(document.querySelector('.u2-album, .u2-passage')).toBeNull();
+  });
+  it('starts the timeline on a capable desktop and reverts it on unmount', async () => {
+    spatialEnv();
+    const { unmount } = open(); await ready();
+    await waitFor(() => expect(document.querySelector('.u2-passage').dataset.motion).toBe('on'));
+    expect(motionLib.gsap.registerPlugin).toHaveBeenCalledWith(motionLib.ScrollTrigger);
+    unmount();
+    expect(motionLib.revert).toHaveBeenCalled();
+  });
+  it('keeps the static passage when the motion library fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    motionLib.gsap.context.mockImplementation(() => { throw new Error('motion failed'); });
+    spatialEnv();
+    open(); await ready();
+    await waitFor(() => expect(motionLib.gsap.context).toHaveBeenCalled());
+    const passage = document.querySelector('.u2-passage');
+    await waitFor(() => expect(passage.dataset.motion).toBeUndefined());
+    expect(within(passage).getByRole('link', { name: /^Open the .* guide$/ })).toBeTruthy();
   });
 });
 
@@ -298,6 +357,13 @@ describe('media and CSS contracts', () => {
     expect(u2).toContain('touch-action: pan-y');
     expect(albumCss.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/(?:^|[;{])\s*(?:-webkit-)?clip-path\s*:/i);
     expect(u2).not.toMatch(/url\(|https?:|scroll-snap|overscroll-behavior|scroll-behavior|position: sticky/);
+  });
+  it('keeps the story sticky only while motion is active, with no hijacking or external assets', () => {
+    const motionCss = css.slice(css.indexOf('/* U2-MOTION:BEGIN'), css.indexOf('/* U2-MOTION:END */'));
+    expect(motionCss.length).toBeGreaterThan(500);
+    expect(motionCss).not.toMatch(/url\(|https?:|scroll-snap|overscroll-behavior|scroll-behavior/);
+    expect(motionCss.match(/position: sticky/g)).toHaveLength(1);
+    expect(motionCss).toContain("[data-motion='on'] .u2-story__pin { position: sticky");
   });
   it('gates the spatial layer on timelines, wide viewport and no-preference motion', () => {
     expect(u2).toMatch(/@supports \(animation-timeline: view\(\)\)/);

@@ -2067,7 +2067,7 @@ export function isSupportedHeroVideo(value) { return value === 'https://videos.p
 
 function albumFlagOn() {
   const v = String(import.meta.env.VITE_FLAG_ALBUM ?? '').trim().toLowerCase();
-  return v === '1' || v === 'true';
+  return v === '' || v === '1' || v === 'true'; // unset is on; 0/false and unknown values stay off
 }
 /** 1 = next, -1 = previous, 0 = not a deliberate horizontal swipe (vertical pans never navigate). */
 function swipeIntent(dx, dy) {
@@ -2075,14 +2075,20 @@ function swipeIntent(dx, dy) {
   return ax >= SWIPE_MIN_PX && ax > Math.abs(dy) * SWIPE_AXIS_RATIO ? (dx < 0 ? 1 : -1) : 0;
 }
 
-/** Native-scroll spatial layer: flag + wide + motion allowed + not saveData + scroll timelines supported. */
-function useSpatialGate() {
+/** Motion-capable desktop: flag + wide + motion allowed + not saveData. Native timeline support is not needed here. */
+function useStoryMotionGate() {
   const wide = useMediaQuery(SPATIAL_QUERY);
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
   const compact = useMediaQuery(COMPACT_QUERY, true);
   const saveData = useSaveData();
+  return albumFlagOn() && wide && !reduce && !compact && !saveData;
+}
+
+/** Native-scroll spatial layer: the motion gate plus CSS scroll timeline support. */
+function useSpatialGate() {
+  const capable = useStoryMotionGate();
   const supported = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('animation-timeline: view()');
-  return albumFlagOn() && wide && !reduce && !compact && !saveData && supported;
+  return capable && supported;
 }
 
 /** True only after window load AND idle, so decorative imagery never competes with the LCP poster. */
@@ -2103,29 +2109,106 @@ function useIdleReady(enabled) {
   return enabled && ready;
 }
 
-/** Decorative scroll passage between hero and catalogue. Stage is aria-hidden; caption is real, focusable content. */
+/** One scrubbed timeline: title over sky, cloud flyover, stepped uncovering of the photograph, then a travelling card. */
+function buildStoryTimeline(gsap, root) {
+  const node = (name) => root.querySelector(`[data-u2="${name}"]`);
+  const nodes = (name) => root.querySelectorAll(`[data-u2="${name}"]`);
+  const steps = nodes('step');
+  const timeline = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: root, start: 'top top', end: 'bottom bottom', scrub: true } });
+  timeline
+    .fromTo(node('title'), { scale: 1.1 }, { scale: 1, duration: 0.55 }, 0)
+    .fromTo(node('arrive'), { yPercent: 115 }, { yPercent: 0, duration: 0.2 }, 0.14)
+    .fromTo(node('arrive'), { color: '#fbf6ea' }, { color: '#f4c56a', duration: 0.18 }, 0.5)
+    .fromTo(node('cloud-far'), { yPercent: 10, scale: 1 }, { yPercent: -35, scale: 1.2, duration: 0.6 }, 0)
+    .fromTo(node('cloud-near'), { yPercent: 45, scale: 0.9 }, { yPercent: -85, scale: 1.5, duration: 0.55 }, 0.06)
+    .to(node('clouds'), { autoAlpha: 0, duration: 0.14 }, 0.5)
+    .fromTo(nodes('shutter'), { yPercent: 0 }, { yPercent: -101, duration: 0.18, stagger: 0.05 }, 0.3)
+    .fromTo(node('zoom'), { scale: 1.2 }, { scale: 1, duration: 0.46 }, 0.3)
+    .fromTo(node('frame'), { scale: 1, borderRadius: 0 }, { scale: 0.56, borderRadius: 28, duration: 0.22 }, 0.78);
+  [0.34, 0.74].forEach((at, i) => {
+    timeline.fromTo(steps[i + 1], { opacity: 0.65, borderTopColor: 'rgba(251, 246, 234, 0.3)' }, { opacity: 1, borderTopColor: '#f4c56a', duration: 0.12 }, at);
+  });
+}
+
+/** Loads GSAP only when ready; any failure leaves the static passage. Native scroll only. */
+function useStoryTimeline(rootRef, ready) {
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!ready || !root) return undefined;
+    let cancelled = false;
+    let context = null;
+    const reset = () => {
+      context?.revert();
+      context = null;
+      delete root.dataset.motion;
+    };
+    Promise.all([import('gsap'), import('gsap/ScrollTrigger')])
+      .then(([{ gsap }, { ScrollTrigger }]) => {
+        if (cancelled) return;
+        gsap.registerPlugin(ScrollTrigger);
+        root.dataset.motion = 'on'; // sticky layout must exist before the trigger measures
+        context = gsap.context(() => buildStoryTimeline(gsap, root), root);
+      })
+      .catch((error) => {
+        reset();
+        if (import.meta.env.DEV) console.warn('[passage] motion unavailable', error);
+      });
+    return () => { cancelled = true; reset(); };
+  }, [rootRef, ready]);
+}
+
+/** Scroll passage between hero and catalogue. Stage is aria-hidden; caption is real, focusable content. */
 function HeroPassage() {
-  const spatial = useSpatialGate();
-  const ready = useIdleReady(spatial);
+  const enabled = albumFlagOn();
+  const motionCapable = useStoryMotionGate();
+  const saveData = useSaveData();
+  const artReady = useIdleReady(enabled && !saveData);
+  const motionReady = useIdleReady(motionCapable);
+  const rootRef = useRef(null);
+  useStoryTimeline(rootRef, motionReady);
   const d = getDestination('hunza');
-  if (!spatial || !d) return null;
+  if (!enabled || !d) return null;
   const hero = destinationMedia(d.id)?.hero ?? null;
+  const showPhoto = artReady && !!hero;
+  const terrainOn = /^(1|true)$/i.test(String(import.meta.env.VITE_FLAG_TERRAIN ?? '').trim());
   return (
-    <section className="u2-passage" aria-label={`${d.name} chapter`}>
-      <div className="u2-passage__stage" aria-hidden="true">
-        {ready && <MediaImage image={hero} alt="" className="u2-passage__photo" sizes="100vw" />}
-        <ContourArt className="u2-passage__contours" tone="dark" />
-        <span className="u2-passage__ridge" />
-        <span className="u2-passage__scrim" />
-      </div>
-      <div className="u2-passage__caption container-wide">
-        <p className="u2-passage__eyebrow">{regionName(d.region)} · <span className="coord">{formatCoords(d.coords)}</span></p>
-        <p className="u2-passage__line">{d.name}: {d.tagline}</p>
-        <div className="u2-passage__actions">
-          <Link to={`/destinations/${d.id}`} className="btn btn-light-solid">Open the {d.name} guide</Link>
-          <a href="#featured" className="link-arrow">See featured places <ArrowDown size={16} aria-hidden="true" /></a>
+    <section ref={rootRef} className="u2-passage u2-story" aria-labelledby="u2-story-title" data-lite={saveData ? '' : undefined}>
+      <div className="u2-story__pin">
+        <a href="#featured" className="u2-story__skip">Skip to featured places <ArrowDown size={16} aria-hidden="true" /></a>
+        <div className="u2-passage__stage" aria-hidden="true">
+          <span className="u2-story__sky" />
+          <div className="u2-story__frame" data-u2="frame">
+            <div className="u2-story__zoom" data-u2="zoom">
+              {showPhoto && <MediaImage image={hero} alt="" className="u2-passage__photo" sizes="100vw" />}
+            </div>
+          </div>
+          {[0, 1, 2, 3].map((i) => <span key={i} className="u2-story__shutter" data-u2="shutter" style={{ left: `${i * 25}%` }} />)}
+          <div className="u2-story__clouds" data-u2="clouds">
+            <span className="u2-story__cloud u2-story__cloud--far" data-u2="cloud-far" />
+            <span className="u2-story__cloud u2-story__cloud--near" data-u2="cloud-near" />
+          </div>
+          <ContourArt className="u2-story__contours" tone="dark" />
+          <span className="u2-story__scrim" />
         </div>
-        <p className="u2-passage__note">Layered photograph and contour illustration · not a map{hero ? ' · ' : ''}{hero && <MediaCredit image={hero} compact />}</p>
+        <div className="u2-story__layer">
+          <div className="u2-passage__caption container-wide">
+            <p className="u2-passage__eyebrow">{regionName(d.region)} · <span className="coord">{formatCoords(d.coords)}</span></p>
+            <h2 id="u2-story-title" className="u2-story__title" data-u2="title">
+              <span className="u2-story__mask"><span>Start with the sky.</span></span>{' '}
+              <span className="u2-story__mask"><span data-u2="arrive">Arrive in {d.name}.</span></span>
+            </h2>
+            <ol className="u2-story__steps">
+              <li data-u2="step"><strong>Look up</strong> <span>Let the season set your dates.</span></li>
+              <li data-u2="step"><strong>Cross over</strong> <span>An illustrated sky, not a flight path.</span></li>
+              <li data-u2="step"><strong>Arrive</strong> <span>{d.tagline}</span></li>
+            </ol>
+            <div className="u2-passage__actions">
+              <Link to={`/destinations/${d.id}`} className="btn btn-light-solid">Open the {d.name} guide</Link>
+              {terrainOn && <Link to={`/destinations/${d.id}`} className="link-arrow">Find the 3D terrain model in the {d.name} guide <ArrowRight size={16} aria-hidden="true" /></Link>}
+            </div>
+            <p className="u2-passage__note">{showPhoto ? 'Layered photograph and contour illustration' : 'Contour illustration'} · not a map{showPhoto ? ' · ' : ''}{showPhoto && <MediaCredit image={hero} compact />}</p>
+          </div>
+        </div>
       </div>
     </section>
   );
