@@ -9,8 +9,9 @@ import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { recordAuditLog } from '../admin/auditLog.service.js';
 import { createNotification } from '../notifications/notification.service.js';
-import { emailService } from '../../services/email/index.js';
+import { emailService, getEmailProvider } from '../../services/email/index.js';
 import { env } from '../../config/env.js';
+import { escapeRegex } from '../../utils/escapeRegex.js';
 
 // Mirrors bookingRequest.controller.js's safeSendEmail exactly — an email
 // failure must never roll back or fail the real state change it describes.
@@ -60,7 +61,7 @@ export const createSupplierEnquiry = asyncHandler(async (req, res) => {
   const idempotencyKey = rawKey ? String(rawKey) : null;
 
   if (idempotencyKey) {
-    const existing = await SupplierEnquiry.findOne({ userId: req.user._id, idempotencyKey }).select('-adminNotes -supplierNotifications');
+    const existing = await SupplierEnquiry.findOne({ userId: req.user._id, idempotencyKey }).select('-adminNotes -supplierNotifications -supplierNotificationClaim');
     if (existing) {
       ok(res, toCustomerSupplierEnquiry(existing), 'Enquiry already received.', 200);
       return;
@@ -144,7 +145,7 @@ export const listMySupplierEnquiries = asyncHandler(async (req, res) => {
   const filter = { userId: req.user._id };
 
   const [items, total] = await Promise.all([
-    SupplierEnquiry.find(filter).select('-adminNotes -supplierNotifications').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    SupplierEnquiry.find(filter).select('-adminNotes -supplierNotifications -supplierNotificationClaim').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     SupplierEnquiry.countDocuments(filter),
   ]);
 
@@ -152,7 +153,7 @@ export const listMySupplierEnquiries = asyncHandler(async (req, res) => {
 });
 
 export const getMySupplierEnquiry = asyncHandler(async (req, res) => {
-  const doc = await SupplierEnquiry.findOne({ _id: req.params.id, userId: req.user._id }).select('-adminNotes -supplierNotifications');
+  const doc = await SupplierEnquiry.findOne({ _id: req.params.id, userId: req.user._id }).select('-adminNotes -supplierNotifications -supplierNotificationClaim');
   // Same cross-user-isolation pattern as Trip/BookingRequest — a 404 either
   // way, never a 403 that would confirm the id exists.
   if (!doc) throw new ApiError(404, 'Supplier enquiry not found.');
@@ -213,10 +214,11 @@ export const listAdminSupplierEnquiries = asyncHandler(async (req, res) => {
     if (dateTo) filter.startDate.$lte = dateTo;
   }
   if (q) {
+    const pattern = escapeRegex(q);
     filter.$or = [
-      { enquiryNumber: { $regex: q, $options: 'i' } },
-      { customerName: { $regex: q, $options: 'i' } },
-      { customerEmail: { $regex: q, $options: 'i' } },
+      { enquiryNumber: { $regex: pattern, $options: 'i' } },
+      { customerName: { $regex: pattern, $options: 'i' } },
+      { customerEmail: { $regex: pattern, $options: 'i' } },
     ];
   }
 
@@ -306,37 +308,102 @@ export const addSupplierEnquiryNote = asyncHandler(async (req, res) => {
 // contacting the supplier about, and trigger this themselves — exactly
 // the same "human decides, system records" posture already used for
 // BookingRequest's 'confirmed' transition.
-export const notifySupplierForEnquiry = asyncHandler(async (req, res) => {
-  const doc = await SupplierEnquiry.findById(req.params.id);
-  if (!doc) throw new ApiError(404, 'Supplier enquiry not found.');
+//
+// At most one notification per enquiry. An atomic claim is taken before the
+// provider is called and is released only once acceptance has been recorded.
+// A send that fails or times out may still have reached the provider, so the
+// claim is deliberately kept and every retry is refused (fail closed). See
+// docs/BACKEND_STORIES_AND_EMAIL.md for manual recovery.
+const NOTIFY_BLOCKED_STATUSES = ['closed', 'cancelled'];
 
-  const supplier = await Supplier.findById(doc.supplierId).select('publicContactMethods canonicalName');
-  const sourcedEmails = supplier?.publicContactMethods?.email || [];
-  if (!sourcedEmails.length) {
+function assertNotifiable(doc) {
+  if (NOTIFY_BLOCKED_STATUSES.includes(doc.status)) {
+    throw new ApiError(409, `The supplier cannot be notified about an enquiry in status "${doc.status}".`);
+  }
+  if (doc.supplierNotifications.length) {
+    throw new ApiError(409, 'The supplier has already been notified about this enquiry.');
+  }
+  if (doc.supplierNotificationClaim) {
+    throw new ApiError(409, 'A supplier notification for this enquiry is in progress or its outcome is unconfirmed. It will not be sent again.');
+  }
+}
+
+export const notifySupplierForEnquiry = asyncHandler(async (req, res) => {
+  const existing = await SupplierEnquiry.findById(req.params.id);
+  if (!existing) throw new ApiError(404, 'Supplier enquiry not found.');
+  assertNotifiable(existing);
+
+  const supplier = await Supplier.findById(existing.supplierId).select('publicContactMethods');
+  const to = supplier?.publicContactMethods?.email?.find((email) => email?.trim());
+  if (!to) {
     throw new ApiError(409, 'This supplier has no sourced email address on file to notify.');
   }
-  const to = sourcedEmails[0];
 
-  await emailService.sendSupplierNotificationEmail({
-    to,
-    supplierName: doc.supplierSnapshot.canonicalName,
-    enquiryId: doc.enquiryNumber,
-    startDate: doc.startDate,
-    endDate: doc.endDate,
-    travelerCount: doc.travelerCount,
-    serviceRequirements: doc.serviceRequirements,
-    customerContact: doc.preferredContactMethod === 'email' ? doc.customerEmail : (doc.customerPhone || doc.customerEmail),
-  });
+  // Known before any attempt that nothing can be sent, so take no claim.
+  if (getEmailProvider().name === 'unavailable') {
+    throw new ApiError(503, 'Email delivery is not configured. Nothing was sent.');
+  }
 
-  doc.supplierNotifications.push({ sentTo: to, sentAt: new Date(), sentByAdminId: req.user._id });
-  await doc.save();
+  // The filter repeats assertNotifiable so that only one concurrent request
+  // can win, and so a status change since the read above is respected.
+  // timestamps: false keeps an internal claim out of the customer's updatedAt.
+  const doc = await SupplierEnquiry.findOneAndUpdate(
+    {
+      _id: existing._id,
+      status: { $nin: NOTIFY_BLOCKED_STATUSES },
+      'supplierNotifications.0': { $exists: false },
+      supplierNotificationClaim: null,
+    },
+    { $set: { supplierNotificationClaim: { claimedAt: new Date(), claimedByAdminId: req.user._id } } },
+    { returnDocument: 'after', timestamps: false },
+  );
+  if (!doc) {
+    const current = await SupplierEnquiry.findById(existing._id);
+    if (!current) throw new ApiError(404, 'Supplier enquiry not found.');
+    assertNotifiable(current);
+    throw new ApiError(409, 'The enquiry changed while this request was being processed. Nothing was sent.');
+  }
+
+  let updated;
+  try {
+    await emailService.sendSupplierNotificationEmail({
+      to,
+      supplierName: doc.supplierSnapshot.canonicalName,
+      enquiryId: doc.enquiryNumber,
+      startDate: doc.startDate,
+      endDate: doc.endDate,
+      travelerCount: doc.travelerCount,
+      serviceRequirements: doc.serviceRequirements,
+      customerContact: doc.preferredContactMethod === 'email' ? doc.customerEmail : (doc.customerPhone || doc.customerEmail),
+    });
+
+    // Reached only after the provider accepted the message.
+    updated = await SupplierEnquiry.findByIdAndUpdate(
+      doc._id,
+      {
+        $push: { supplierNotifications: { sentTo: to, sentAt: new Date(), sentByAdminId: req.user._id } },
+        $unset: { supplierNotificationClaim: 1 },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!updated) throw new Error('Enquiry disappeared before the notification could be recorded.');
+  } catch (err) {
+    console.error(`[${req.id}] supplier notification unconfirmed for ${doc.enquiryNumber}`, err);
+    await recordAuditLog(req, {
+      action: 'supplierEnquiry.notify-supplier-unconfirmed',
+      resourceType: 'SupplierEnquiry',
+      resourceId: doc._id,
+      summary: `${doc.enquiryNumber}: notification to ${to} has an unconfirmed outcome; resending is blocked.`,
+    });
+    throw new ApiError(500, 'The supplier notification could not be confirmed. It may or may not have been sent, and resending is blocked until it is checked manually.');
+  }
 
   await recordAuditLog(req, {
     action: 'supplierEnquiry.notify-supplier',
     resourceType: 'SupplierEnquiry',
-    resourceId: doc._id,
-    summary: `${doc.enquiryNumber}: notified supplier at ${to}.`,
+    resourceId: updated._id,
+    summary: `${updated.enquiryNumber}: notified supplier at ${to}.`,
   });
 
-  ok(res, doc.toObject(), 'Supplier notified.');
+  ok(res, updated.toObject(), 'Supplier notified.');
 });

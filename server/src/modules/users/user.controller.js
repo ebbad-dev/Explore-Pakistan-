@@ -2,6 +2,7 @@ import { User } from './user.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { recordAuditLog } from '../admin/auditLog.service.js';
+import { escapeRegex } from '../../utils/escapeRegex.js';
 
 // Fields stripped by hand from every .lean() user query below — same set
 // User's toJSON/toObject transform (stripPrivateFields) already removes
@@ -44,7 +45,10 @@ export const listUsers = asyncHandler(async (req, res) => {
   const filter = {};
   if (role) filter.role = role;
   if (accountStatus) filter.accountStatus = accountStatus;
-  if (q) filter.$or = [{ name: { $regex: q, $options: 'i' } }, { email: { $regex: q, $options: 'i' } }];
+  if (q) {
+    const pattern = escapeRegex(q);
+    filter.$or = [{ name: { $regex: pattern, $options: 'i' } }, { email: { $regex: pattern, $options: 'i' } }];
+  }
 
   const [items, total] = await Promise.all([
     User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),

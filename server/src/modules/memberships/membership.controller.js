@@ -12,6 +12,7 @@ import { AuditLog } from '../admin/auditLog.model.js';
 import { User } from '../users/user.model.js';
 import { emailService } from '../../services/email/index.js';
 import { IDEMPOTENCY_KEY_PATTERN } from './membership.validation.js';
+import { escapeRegex } from '../../utils/escapeRegex.js';
 
 function generateOrderRef() {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -294,7 +295,7 @@ export const listAdminPayments = asyncHandler(async (req, res) => {
   const filter = {};
   if (status) filter.status = status;
   if (provider) filter.provider = provider;
-  if (q) filter.orderRef = { $regex: q.trim(), $options: 'i' };
+  if (q) filter.orderRef = { $regex: escapeRegex(q.trim()), $options: 'i' };
 
   const [items, total] = await Promise.all([
     Payment.find(filter).populate('userId', 'name email').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),

@@ -46,7 +46,7 @@ const paymentSchema = new Schema(
     // idempotencyKey pattern exactly.
     idempotencyKey: { type: String, default: null },
 
-    // The provider's own identifiers, once it assigns them — sparse/
+    // The provider's own identifiers, once it assigns them — partial/
     // unique so two different payments can never be credited by the same
     // provider transaction (duplicate-webhook / replay protection).
     providerOrderId: { type: String, default: null },
@@ -65,8 +65,8 @@ const paymentSchema = new Schema(
 );
 
 paymentSchema.index({ userId: 1, createdAt: -1 });
-paymentSchema.index({ providerTransactionId: 1 }, { unique: true, sparse: true });
-paymentSchema.index({ providerOrderId: 1 }, { unique: true, sparse: true });
+paymentSchema.index({ providerTransactionId: 1 }, { unique: true, partialFilterExpression: { providerTransactionId: { $type: 'string' } } });
+paymentSchema.index({ providerOrderId: 1 }, { unique: true, partialFilterExpression: { providerOrderId: { $type: 'string' } } });
 paymentSchema.index(
   { userId: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },

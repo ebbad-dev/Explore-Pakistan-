@@ -3,6 +3,7 @@ import { SourceEvidence } from '../evidence/sourceEvidence.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { recordAuditLog } from '../admin/auditLog.service.js';
+import { escapeRegex } from '../../utils/escapeRegex.js';
 
 // Every field a PATCH is allowed to touch in one ordinary update. Note
 // what is NOT here: `isPublished`. Publishing has its own dedicated
@@ -62,8 +63,8 @@ export const listPublicSuppliers = asyncHandler(async (req, res) => {
   if (destination) filter['location.destinationSlug'] = destination;
   if (q) {
     filter.$or = [
-      { canonicalName: { $regex: q, $options: 'i' } },
-      { alternativeNames: { $regex: q, $options: 'i' } },
+      { canonicalName: { $regex: escapeRegex(q), $options: 'i' } },
+      { alternativeNames: { $regex: escapeRegex(q), $options: 'i' } },
     ];
   }
 
@@ -100,8 +101,8 @@ export const listAdminSuppliers = asyncHandler(async (req, res) => {
   if (isPublished) filter.isPublished = isPublished === 'true';
   if (q) {
     filter.$or = [
-      { canonicalName: { $regex: q, $options: 'i' } },
-      { alternativeNames: { $regex: q, $options: 'i' } },
+      { canonicalName: { $regex: escapeRegex(q), $options: 'i' } },
+      { alternativeNames: { $regex: escapeRegex(q), $options: 'i' } },
     ];
   }
 

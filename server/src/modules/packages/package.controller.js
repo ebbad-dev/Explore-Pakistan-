@@ -4,6 +4,7 @@ import { BookingRequest } from '../booking-requests/bookingRequest.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { recordAuditLog } from '../admin/auditLog.service.js';
+import { escapeRegex } from '../../utils/escapeRegex.js';
 
 export const listPackages = asyncHandler(async (req, res) => {
   const { destination, minDays, maxDays, q, page, limit } = req.query;
@@ -12,7 +13,7 @@ export const listPackages = asyncHandler(async (req, res) => {
   if (destination) filter.destinationSlugs = destination;
   if (minDays) filter['duration.maxDays'] = { $gte: minDays };
   if (maxDays) filter['duration.minDays'] = { $lte: maxDays };
-  if (q) filter.title = { $regex: q, $options: 'i' };
+  if (q) filter.title = { $regex: escapeRegex(q), $options: 'i' };
 
   const [items, total] = await Promise.all([
     Package.find(filter).sort({ priceAmount: 1 }).skip((page - 1) * limit).limit(limit).lean(),
@@ -56,7 +57,7 @@ export const listAdminPackages = asyncHandler(async (req, res) => {
   if (destination) filter.destinationSlugs = destination;
   if (isPublished) filter.isPublished = isPublished === 'true';
   if (availabilityStatus) filter.availabilityStatus = availabilityStatus;
-  if (q) filter.title = { $regex: q, $options: 'i' };
+  if (q) filter.title = { $regex: escapeRegex(q), $options: 'i' };
 
   const [items, total] = await Promise.all([
     Package.find(filter).sort({ updatedAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),

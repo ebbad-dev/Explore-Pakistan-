@@ -8,6 +8,7 @@ import { recordAuditLog } from '../admin/auditLog.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { emailService } from '../../services/email/index.js';
 import { env } from '../../config/env.js';
+import { escapeRegex } from '../../utils/escapeRegex.js';
 
 // Email-provider failure must never roll back or fail the real request
 // it's describing (brief §17) — the request/status change has already
@@ -225,10 +226,11 @@ export const listAdminBookingRequests = asyncHandler(async (req, res) => {
     if (dateTo) filter.startDate.$lte = dateTo;
   }
   if (q) {
+    const pattern = escapeRegex(q);
     filter.$or = [
-      { requestNumber: { $regex: q, $options: 'i' } },
-      { customerName: { $regex: q, $options: 'i' } },
-      { customerEmail: { $regex: q, $options: 'i' } },
+      { requestNumber: { $regex: pattern, $options: 'i' } },
+      { customerName: { $regex: pattern, $options: 'i' } },
+      { customerEmail: { $regex: pattern, $options: 'i' } },
     ];
   }
 

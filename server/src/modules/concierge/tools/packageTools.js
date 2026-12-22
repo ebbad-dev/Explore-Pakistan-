@@ -1,15 +1,5 @@
 import { Package } from '../../packages/package.model.js';
-
-// Escapes every regex-metacharacter in `str` so it can only ever match as
-// a literal substring — never as a pattern, so there is no backtracking
-// surface for a ReDoS attempt and no way for a crafted query to change
-// what the pattern matches. The existing public `GET /packages?q=` route
-// (package.controller.js) does not do this today (a pre-existing,
-// unrelated gap this milestone does not touch) — this tool deliberately
-// does not repeat that gap.
-function escapeRegExp(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+import { escapeRegex } from '../../../utils/escapeRegex.js';
 
 function toSearchResult(p) {
   return {
@@ -52,7 +42,7 @@ function toDetailResult(p) {
 export async function searchPackages({ query, destinationSlug, limit }) {
   const filter = { isPublished: true };
   if (destinationSlug) filter.destinationSlugs = destinationSlug;
-  if (query) filter.title = { $regex: escapeRegExp(query), $options: 'i' };
+  if (query) filter.title = { $regex: escapeRegex(query), $options: 'i' };
 
   const items = await Package.find(filter)
     .sort({ priceAmount: 1 })

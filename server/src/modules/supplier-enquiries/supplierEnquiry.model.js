@@ -105,6 +105,17 @@ const supplierNotificationSchema = new Schema(
   { _id: false },
 );
 
+// Private, admin-only. Present while a supplier notification is in flight,
+// or afterwards if its outcome was never confirmed; either way it blocks
+// another send. Removed once provider acceptance has been recorded.
+const supplierNotificationClaimSchema = new Schema(
+  {
+    claimedAt: { type: Date, required: true },
+    claimedByAdminId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  },
+  { _id: false },
+);
+
 const supplierEnquirySchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -130,6 +141,7 @@ const supplierEnquirySchema = new Schema(
     statusHistory: { type: [statusHistoryEntrySchema], default: [], validate: (v) => v.length <= 50 },
     adminNotes: { type: [adminNoteSchema], default: [], validate: (v) => v.length <= 100 },
     supplierNotifications: { type: [supplierNotificationSchema], default: [], validate: (v) => v.length <= 20 },
+    supplierNotificationClaim: { type: supplierNotificationClaimSchema }, // absent unless claimed
   },
   { timestamps: true },
 );
