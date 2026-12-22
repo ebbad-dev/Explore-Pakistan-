@@ -21,6 +21,12 @@ describe('API behavior when MongoDB becomes unavailable', () => {
     await mongoose.disconnect().catch(() => {});
   });
 
+  it('reports ready when MongoDB actually answers a ping', async () => {
+    const res = await request(app).get('/api/v1/health/ready');
+    expect(res.status).toBe(200);
+    expect(res.body.data.db).toBe('connected');
+  });
+
   it('returns a fast, consistent 500 envelope instead of hanging when the DB connection drops mid-flight', async () => {
     await mongod.stop(); // simulates a real outage: connection was live, now isn't
 

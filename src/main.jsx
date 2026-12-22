@@ -52,6 +52,7 @@ import { PRICE_SNAPSHOT_DATE, TOUR_PACKAGES } from './data/packages.js';
 
 import { MEMBERSHIP_PLANS } from './data/membership.js';
 import { STORIES, STORY_CATEGORIES } from './data/stories.js';
+import { selectHomeStories } from './services/api/stories.js';
 import { QUIZ_QUESTIONS } from './data/quiz.js';
 import { PACKING_RULES, FAQ_ITEMS, SEASON_GUIDE, CURATED_ROUTES, HERO_MEDIA } from './data/content.js';
 import { pkrFormatter, formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel } from './utils/format.js';
@@ -351,7 +352,7 @@ export function routeMeta(pathname, ready = true) {
   if (detail) {
     const [, kind, id] = detail;
     // The catalogue is still loading: stay neutral rather than describe unconfirmed data.
-    if (kind === 'destinations' && !ready) return { description: DEFAULT_DESCRIPTION, canonical: null, noindex: false };
+    if (!ready) return { description: DEFAULT_DESCRIPTION, canonical: null, noindex: false };
     const item = kind === 'destinations' ? getDestination(id) : getStory(id);
     if (item) {
       return {
@@ -2508,7 +2509,7 @@ function HomeCatalog() {
   );
   const [season, setSeason] = useState('autumn');
   const homePackages = ['tt-hunza', 'tt-skardu', 'tt-naran', 'ptt-lahore'].map(getPackage);
-  const homeStories = [STORIES[0], STORIES[2], STORIES[5]];
+  const homeStories = selectHomeStories(STORIES);
   return (
     <>
       <HeroPassage />
@@ -2614,7 +2615,7 @@ function HomeCatalog() {
       <section className="section section--paper" aria-labelledby="stories-title">
         <div className="container-wide">
           <SectionHeading id="stories-title" eyebrow="Stories" title="Culture, food and the road between" action={<Link to="/stories" className="link-arrow">All stories <ArrowRight size={16} aria-hidden="true" /></Link>} />
-          <div className="story-mosaic">{homeStories.map((s, i) => <StoryCard key={s.id} story={s} variant={i === 0 ? 'tall' : 'wide'} />)}</div>
+          {homeStories.length ? <div className="story-mosaic">{homeStories.map((s, i) => <StoryCard key={s.id} story={s} variant={i === 0 ? 'tall' : 'wide'} />)}</div> : <p className="muted">New stories will appear here when published.</p>}
         </div>
       </section>
 
@@ -5646,6 +5647,7 @@ const STORY_IMAGE_HINTS = {
 };
 function storyImage(s) {
   const pool = s.destinationIds.flatMap((id) => destinationMedia(id).gallery);
+  if (s.coverImage) return pool.find(img => img.path === s.coverImage.path) || s.coverImage;
   if (!pool.length) return null;
   const hints = STORY_IMAGE_HINTS[s.id] || [];
   const heroes = new Set(s.destinationIds.map((id) => destinationMedia(id).hero?.id));
@@ -5726,7 +5728,7 @@ function StoryPage() {
           <nav aria-label="Breadcrumb" className="breadcrumb-trail"><Link to="/stories">Stories</Link> <ChevronRight size={14} aria-hidden="true" /> <Link to={`/stories?category=${s.category}`}>{labelOf(STORY_CATEGORIES, s.category)}</Link></nav>
           <h1>{s.title}</h1>
           <p className="story-hero__dek">{s.dek}</p>
-          <p className="story-hero__meta">{readMinutes(s)} min read</p>
+          <p className="story-hero__meta">{s.authorName ? s.authorName + ' · ' : ''}{readMinutes(s)} min read</p>
         </div>
       </header>
       <div className="container-narrow story-body">
@@ -6425,12 +6427,10 @@ function AuthForms() {
     setResendState('sending');
     try {
       await authApi.resendVerification({ email: form.email.trim() });
-    } catch {
-      // The endpoint itself never reveals whether the account exists or is
-      // already verified — any failure here is a network/server problem,
-      // not something to show differently from success.
-    } finally {
       setResendState('sent');
+    } catch {
+      // Transport errors are not account-specific and must not look like success.
+      setResendState('error');
     }
   };
 
@@ -6490,10 +6490,10 @@ function AuthForms() {
           <Mail size={18} aria-hidden="true" />
           <div>
             <strong>Check your email</strong>
-            <p>We’ve sent a verification link to {form.email.trim()}. Open it to activate your account, then sign in.</p>
+            <p>Look for a verification link at {form.email.trim()}. If it does not arrive, request a new link below. Open the link to activate your account.</p>
             <div className="d-flex flex-wrap gap-2">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => switchMode('signin')}>Back to sign in</button>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={resendState !== 'idle'} onClick={resendVerification}>{resendState === 'sent' ? 'Email sent' : resendState === 'sending' ? 'Sending…' : 'Resend email'}</button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={resendState === 'sending' || resendState === 'sent'} onClick={resendVerification}>{resendState === 'sent' ? 'Request received' : resendState === 'error' ? 'Retry request' : resendState === 'sending' ? 'Sending…' : 'Resend email'}</button>
             </div>
           </div>
         </div>
@@ -6502,7 +6502,7 @@ function AuthForms() {
           <Info size={18} aria-hidden="true" />
           <div>
             <strong>Check your email</strong>
-            <p>If an account exists for {form.email.trim()}, we’ve sent a link to reset the password. It expires in an hour.</p>
+            <p>If an account exists for {form.email.trim()}, a reset link may be delivered. If it arrives, it expires in an hour.</p>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => switchMode('signin')}>Back to sign in</button>
           </div>
         </div>
@@ -6514,8 +6514,8 @@ function AuthForms() {
               <div>
                 <p className="mb-0">{serverError}</p>
                 {needsVerification && (
-                  <button type="button" className="btn btn-ghost btn-sm mt-2" disabled={resendState !== 'idle'} onClick={resendVerification}>
-                    {resendState === 'sent' ? 'Verification email sent' : resendState === 'sending' ? 'Sending…' : 'Resend verification email'}
+                  <button type="button" className="btn btn-ghost btn-sm mt-2" disabled={resendState === 'sending' || resendState === 'sent'} onClick={resendVerification}>
+                    {resendState === 'sent' ? 'Request received' : resendState === 'error' ? 'Retry request' : resendState === 'sending' ? 'Sending…' : 'Resend verification email'}
                   </button>
                 )}
               </div>
@@ -7006,7 +7006,7 @@ function VerifyEmailPage() {
   const resend = async (e) => {
     e.preventDefault();
     setResendState('sending');
-    try { await authApi.resendVerification({ email: resendEmail.trim() }); } catch { /* generic response either way */ } finally { setResendState('sent'); }
+    try { await authApi.resendVerification({ email: resendEmail.trim() }); setResendState('sent'); } catch { setResendState('error'); }
   };
 
   return (
@@ -7026,7 +7026,7 @@ function VerifyEmailPage() {
       {(status === 'error' || status === 'missing') && (
         <form className="panel mt-4 phase14-account" onSubmit={resend} noValidate>
           <Field label="Email"><input type="email" className="form-control" value={resendEmail} onChange={(e) => setResendEmail(e.target.value)} autoComplete="email" /></Field>
-          <button type="submit" className="btn btn-primary" disabled={resendState !== 'idle'}>{resendState === 'sent' ? 'Email sent' : resendState === 'sending' ? 'Sending…' : 'Resend verification email'}</button>
+          <button type="submit" className="btn btn-primary" disabled={resendState === 'sending' || resendState === 'sent'}>{resendState === 'sent' ? 'Request received' : resendState === 'error' ? 'Retry request' : resendState === 'sending' ? 'Sending…' : 'Resend verification email'}</button>
         </form>
       )}
     </div>
@@ -7682,7 +7682,7 @@ function AppDataGate({ children }) {
       .then(() => settle('ready'))
       .catch((err) => {
         if (controller.signal.aborted) return;
-        console.error('[Explore Pakistan] failed to load destinations/packages', err);
+        console.error('[Explore Pakistan] failed to load live catalogue', err);
         settle('error');
       })
       .finally(() => window.clearTimeout(timeout));
@@ -7695,13 +7695,13 @@ function AppDataGate({ children }) {
   const retry = () => { document.getElementById('main')?.focus({ preventScroll: true }); setAttempt((n) => n + 1); };
   const pending = (level = 1) => status === 'error' ? (
     <div className="page container-narrow" role="alert">
-      <EmptyState level={level} icon={AlertCircle} title="Couldn’t load destinations and tours" actions={<button type="button" className="btn btn-primary" onClick={retry}>Try again</button>}>
+      <EmptyState level={level} icon={AlertCircle} title="Couldn’t load the travel catalogue" actions={<button type="button" className="btn btn-primary" onClick={retry}>Try again</button>}>
         Check your connection and try again. Live tour rates are unavailable until the catalogue loads.
       </EmptyState>
     </div>
   ) : (
     <div className="page container-narrow">
-      <div aria-busy="true"><EmptyState level={level} icon={Loader2} title="Loading destinations and tours…">
+      <div aria-busy="true"><EmptyState level={level} icon={Loader2} title="Loading the travel catalogue…">
         This usually takes a moment. Live tour rates are loading.
       </EmptyState></div>
       <p className="visually-hidden" role="status">Loading live catalogue.</p>

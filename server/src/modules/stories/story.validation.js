@@ -7,7 +7,12 @@ const sectionInputSchema = z.object({
 }).strict();
 
 const coverImageInputSchema = z.object({
-  url: z.string().trim().min(1).max(2000).nullable().optional(),
+  url: z.string().trim().min(1).max(2000).refine(value => {
+    if (/[\\\u0000-\u0020]/.test(value)) return false;
+    if (value.startsWith('/') && !value.startsWith('//')) return true;
+    try { const parsed = new URL(value); return parsed.protocol === 'https:' && !parsed.username && !parsed.password; }
+    catch { return false; }
+  }, 'Use a local absolute path or HTTPS image URL.').nullable().optional(),
   alt: z.string().trim().max(200).optional(),
 }).strict();
 

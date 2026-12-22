@@ -66,7 +66,7 @@ describe('F1 shell-first catalogue gate',()=>{
     const retry=defer();vi.mocked(hydrateAppData).mockImplementationOnce(()=>catalog.promise).mockImplementationOnce(()=>retry.promise);
     at();const first=home();await settle(auth);
     await act(async()=>{catalog.reject(new Error('offline fixture'));try{await catalog.promise}catch{}});
-    expect(await screen.findByText(/Couldn.t load destinations and tours/)).toBeTruthy();
+    expect(await screen.findByText(/Couldn.t load the travel catalogue/)).toBeTruthy();
     expect(home()).toBe(first);expect(packages()).toBeNull();expect(search().disabled).toBe(true);
     const retryButton=screen.getByRole('button',{name:'Try again'});retryButton.focus();fireEvent.click(retryButton);
     expect(document.activeElement).toBe(document.getElementById('main'));

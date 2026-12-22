@@ -1,21 +1,26 @@
-import { env } from '../../config/env.js';
+import '../../config/env.js';
+import { EmailDeliveryError } from './emailProvider.js';
 import { createMockProvider } from './mockProvider.js';
 import { createResendProvider } from './resendProvider.js';
 import * as templates from './templates.js';
 
-// Selects the real Resend provider only when both an API key and a verified
-// "from" address are configured; otherwise falls back to the mock provider
-// so local development and tests never need real credentials, and never
-// silently pretend an email was sent by a provider that isn't configured.
+// Mock delivery is development/test only. Partial configuration and missing
+// production credentials fail honestly, without contacting any provider.
+export function emailConfiguration(values = process.env) {
+  const key = Boolean(values.EMAIL_PROVIDER_API_KEY?.trim());
+  const from = Boolean(values.EMAIL_FROM?.trim());
+  if (key && from) return { provider: 'resend', configured: true };
+  if (key || from || values.NODE_ENV === 'production') return { provider: 'unavailable', configured: false };
+  return { provider: 'mock', configured: false };
+}
+
 let provider;
 export function getEmailProvider() {
   if (!provider) {
-    provider = (process.env.EMAIL_PROVIDER_API_KEY && process.env.EMAIL_FROM)
-      ? createResendProvider({ apiKey: process.env.EMAIL_PROVIDER_API_KEY, fromAddress: process.env.EMAIL_FROM })
-      : createMockProvider();
-    if (provider.name === 'mock' && env.isProduction) {
-      console.warn('[email] WARNING: running in production with the mock email provider — no real emails will be sent.');
-    }
+    const config = emailConfiguration();
+    if (config.provider === 'resend') provider = createResendProvider({ apiKey: process.env.EMAIL_PROVIDER_API_KEY.trim(), fromAddress: process.env.EMAIL_FROM.trim() });
+    else if (config.provider === 'mock') provider = createMockProvider();
+    else provider = { name: 'unavailable', async sendEmail() { throw new EmailDeliveryError('Email delivery is not configured.'); } };
   }
   return provider;
 }

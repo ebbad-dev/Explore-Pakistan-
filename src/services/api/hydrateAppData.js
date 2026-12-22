@@ -11,6 +11,8 @@
 // import main.jsx without awaiting this).
 import { DESTINATIONS } from '../../data/destinations.js';
 import { TOUR_PACKAGES } from '../../data/packages.js';
+import { STORIES } from '../../data/stories.js';
+import { fetchAllStories } from './stories.js';
 import { fetchAllDestinations } from './destinations.js';
 import { fetchAllPackages } from './packages.js';
 
@@ -20,9 +22,10 @@ function replaceContents(targetArray, nextItems) {
 }
 
 export async function hydrateAppData({ signal } = {}) {
-  const [destinations, packages] = await Promise.all([
+  const [destinations, packages, stories] = await Promise.all([
     fetchAllDestinations({ signal }),
     fetchAllPackages({ signal }),
+    fetchAllStories({ signal }),
   ]);
 
   if (!destinations.length || !packages.length) {
@@ -36,6 +39,7 @@ export async function hydrateAppData({ signal } = {}) {
 
   replaceContents(DESTINATIONS, destinations);
   replaceContents(TOUR_PACKAGES, packages);
-
-  return { destinationCount: destinations.length, packageCount: packages.length };
+  // Empty published stories are valid; never resurrect unpublished content from fixtures.
+  replaceContents(STORIES, stories);
+  return { destinationCount: destinations.length, packageCount: packages.length, storyCount: stories.length };
 }

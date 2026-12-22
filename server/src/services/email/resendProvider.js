@@ -4,7 +4,7 @@ import { EmailDeliveryError } from './emailProvider.js';
 // exist (and be unit-tested in shape) even before the `resend` package or an
 // API key are present — it will only actually be constructed once
 // EMAIL_PROVIDER_API_KEY is configured, during the authentication phase.
-export function createResendProvider({ apiKey, fromAddress }) {
+export function createResendProvider({ apiKey, fromAddress, transport }) {
   if (!apiKey) {
     throw new Error('createResendProvider requires an API key');
   }
@@ -12,7 +12,7 @@ export function createResendProvider({ apiKey, fromAddress }) {
     throw new Error('createResendProvider requires a verified "from" address');
   }
 
-  let client;
+  let client = transport;
   async function getClient() {
     if (!client) {
       const { Resend } = await import('resend');
@@ -33,10 +33,10 @@ export function createResendProvider({ apiKey, fromAddress }) {
         html: message.html,
         text: message.text,
       });
-      if (error) {
-        throw new EmailDeliveryError(`Resend rejected the email: ${error.message || error}`, error);
+      if (error || typeof data?.id !== 'string' || !data.id) {
+        throw new EmailDeliveryError('Email provider did not accept the message.');
       }
-      return { id: data?.id, provider: 'resend' };
+      return { id: data.id, provider: 'resend' };
     },
   };
 }

@@ -59,7 +59,7 @@ describe('migrateStories', () => {
     await destinationFixture();
     await migrateStories({ STORIES: [storyFixture()] });
     const changed = storyFixture({ title: 'The Karakoram Highway, slowly (revised)' });
-    const result = await migrateStories({ STORIES: [changed] });
+    const result = await migrateStories({ STORIES: [changed], overwriteExisting: true });
 
     expect(result.updated).toBe(1);
     expect(result.unchanged).toBe(0);
@@ -73,5 +73,13 @@ describe('migrateStories', () => {
     expect(result.inserted).toBe(1);
     const stored = await Story.findOne({ slug: 'bare-story' });
     expect(stored.coverImage.url).toBeNull();
+  });
+  it('preserves administrator edits, feature flags and unpublished status on normal re-seeding', async () => {
+    await destinationFixture();
+    await migrateStories({ STORIES: [storyFixture()] });
+    await Story.updateOne({ slug: storyFixture().id }, { $set: { title: 'Admin edit', isPublished: false, featured: true } });
+    const report = await migrateStories({ STORIES: [storyFixture()] });
+    expect(report.preserved).toBe(1);
+    expect(await Story.findOne({ slug: storyFixture().id }).lean()).toMatchObject({ title: 'Admin edit', isPublished: false, featured: true });
   });
 });

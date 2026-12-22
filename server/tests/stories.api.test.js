@@ -56,6 +56,15 @@ describe('Stories', () => {
       expect((await request(app).get('/api/v1/stories/no-such-slug')).status).toBe(404);
     });
 
+    it('does not cache published list or detail and never reveals an unpublished update', async () => {
+      const story = await Story.create({slug:'live-story',title:'Live',category:'food'});
+      expect((await request(app).get('/api/v1/stories')).headers['cache-control']).toBe('no-store');
+      expect((await request(app).get('/api/v1/stories/live-story')).headers['cache-control']).toBe('no-store');
+      await Story.updateOne({_id:story._id},{$set:{isPublished:false}});
+      expect((await request(app).get('/api/v1/stories/live-story')).status).toBe(404);
+      expect((await request(app).get('/api/v1/stories')).body.data.items).toEqual([]);
+    });
+
     it('filters by category', async () => {
       await Story.create({ slug: 'heritage-one', title: 'H', category: 'heritage' });
       await Story.create({ slug: 'food-one', title: 'F', category: 'food' });

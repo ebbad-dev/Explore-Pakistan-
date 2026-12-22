@@ -74,12 +74,12 @@ function isUnchanged(existing, incoming) {
   return true;
 }
 
-export async function migrateStories({ STORIES }) {
+export async function migrateStories({ STORIES, overwriteExisting = false }) {
   const allSlugs = [...new Set(STORIES.flatMap((s) => s.destinationIds || []))];
   const destinations = await Destination.find({ slug: { $in: allSlugs } }).select('slug images').lean();
   const destinationsBySlug = new Map(destinations.map((d) => [d.slug, d]));
 
-  let inserted = 0, updated = 0, unchanged = 0;
+  let inserted = 0, updated = 0, unchanged = 0, preserved = 0;
   const verification = [];
 
   for (const story of STORIES) {
@@ -92,9 +92,14 @@ export async function migrateStories({ STORIES }) {
       inserted += 1;
     } else if (isUnchanged(existing, doc)) {
       unchanged += 1;
-    } else {
-      await Story.updateOne({ slug: doc.slug }, { $set: doc });
+    } else if (overwriteExisting) {
+      const { isPublished, featured, ...editorial } = doc;
+      await Story.updateOne({ slug: doc.slug }, { $set: editorial }, { runValidators: true });
       updated += 1;
+    } else {
+      preserved += 1;
+      verification.push({ slug: doc.slug, roundTripOk: true, preserved: true });
+      continue;
     }
 
     const stored = await Story.findOne({ slug: doc.slug }).lean();
@@ -102,7 +107,7 @@ export async function migrateStories({ STORIES }) {
     verification.push({ slug: doc.slug, roundTripOk });
   }
 
-  return { inserted, updated, unchanged, verification };
+  return { inserted, updated, unchanged, preserved, verification };
 }
 
 async function main() {
@@ -118,8 +123,8 @@ async function main() {
   console.log('[migrateStories] connected to database');
 
   try {
-    const result = await migrateStories({ STORIES });
-    console.log(`[migrateStories] inserted=${result.inserted} updated=${result.updated} unchanged=${result.unchanged}`);
+    const result = await migrateStories({ STORIES, overwriteExisting: process.argv.includes('--overwrite-existing') });
+    console.log(`[migrateStories] inserted=${result.inserted} updated=${result.updated} unchanged=${result.unchanged} preserved=${result.preserved}`);
     const failed = result.verification.filter((v) => !v.roundTripOk);
     if (failed.length) {
       console.error('[migrateStories] round-trip verification FAILED for:', failed.map((f) => f.slug));

@@ -6,6 +6,7 @@ import { recordAuditLog } from '../admin/auditLog.service.js';
 // --- Public (no auth) ---
 
 export const listStories = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   const { category, q, featured, page, limit } = req.query;
   const filter = { isPublished: true };
   if (category) filter.category = category;
@@ -13,7 +14,7 @@ export const listStories = asyncHandler(async (req, res) => {
   if (q) filter.$text = { $search: q };
 
   const [items, total] = await Promise.all([
-    Story.find(filter).sort({ publishedAt: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Story.find(filter).sort({ publishedAt: -1, createdAt: -1, slug: 1 }).skip((page - 1) * limit).limit(limit).lean(),
     Story.countDocuments(filter),
   ]);
 
@@ -21,6 +22,7 @@ export const listStories = asyncHandler(async (req, res) => {
 });
 
 export const getStoryBySlug = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   const doc = await Story.findOne({ slug: req.params.slug, isPublished: true }).lean();
   if (!doc) throw new ApiError(404, `No story found for "${req.params.slug}"`);
   ok(res, doc);

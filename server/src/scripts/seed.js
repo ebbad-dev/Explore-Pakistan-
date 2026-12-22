@@ -13,6 +13,7 @@ import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { Destination } from '../modules/destinations/destination.model.js';
 import { Package } from '../modules/packages/package.model.js';
+import { migrateStories } from './migrateStories.js';
 
 // Frontend data modules have no JSX and no non-Node-resolvable imports —
 // they're plain ESM data files, importable directly from the server
@@ -29,7 +30,8 @@ async function loadFrontendData() {
   const { TOUR_PACKAGES } = await import(pathToFileURL(path.join(FRONTEND_SRC, 'data/packages.js')).href);
   const mediaRaw = fs.readFileSync(path.join(FRONTEND_SRC, 'data/destination-media.json'), 'utf8');
   const MEDIA = JSON.parse(mediaRaw);
-  return { DESTINATIONS, TOUR_PACKAGES, MEDIA };
+  const { STORIES } = await import(pathToFileURL(path.join(FRONTEND_SRC, 'data/stories.js')).href);
+  return { DESTINATIONS, TOUR_PACKAGES, MEDIA, STORIES };
 }
 
 // Mirrors destinationMedia() in src/utils/media.js, without importing a
@@ -151,16 +153,18 @@ async function verifyAgainstSource(DESTINATIONS, TOUR_PACKAGES) {
 }
 
 export async function runSeed() {
-  const { DESTINATIONS, TOUR_PACKAGES, MEDIA } = await loadFrontendData();
+  const { DESTINATIONS, TOUR_PACKAGES, MEDIA, STORIES } = await loadFrontendData();
 
   const destDocs = DESTINATIONS.map((d) => toDestinationDoc(d, MEDIA));
   const pkgDocs = TOUR_PACKAGES.map(toPackageDoc);
 
   const destReport = await upsertAll(Destination, destDocs);
   const pkgReport = await upsertAll(Package, pkgDocs);
+  const storyReport = await migrateStories({ STORIES });
   const problems = await verifyAgainstSource(DESTINATIONS, TOUR_PACKAGES);
+  for (const row of storyReport.verification) if (!row.roundTripOk) problems.push(row.slug + ': story verification failed');
 
-  return { destReport, pkgReport, problems, sourceCounts: { destinations: DESTINATIONS.length, packages: TOUR_PACKAGES.length } };
+  return { destReport, pkgReport, storyReport, problems, sourceCounts: { destinations: DESTINATIONS.length, packages: TOUR_PACKAGES.length } };
 }
 
 async function main() {
@@ -169,14 +173,15 @@ async function main() {
     process.exit(1);
   }
   await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 5000 });
-  console.log(`[seed] connected to ${env.mongoUri}`);
+  console.log('[seed] connected to database');
 
-  const { destReport, pkgReport, problems, sourceCounts } = await runSeed();
+  const { destReport, pkgReport, storyReport, problems, sourceCounts } = await runSeed();
 
   console.log('\n[seed] Destinations:', JSON.stringify(destReport, null, 2));
   console.log('\n[seed] Packages:', JSON.stringify(pkgReport, null, 2));
   console.log(`\n[seed] Source counts: ${sourceCounts.destinations} destinations, ${sourceCounts.packages} packages`);
 
+  console.log('[seed] Stories:', JSON.stringify(storyReport, null, 2));
   if (problems.length) {
     console.error('\n[seed] VERIFICATION FAILED:');
     problems.forEach((p) => console.error('  -', p));

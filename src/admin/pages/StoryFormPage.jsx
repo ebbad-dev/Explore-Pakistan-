@@ -54,7 +54,10 @@ export function StoryFormPage() {
     setSaving(true);
     setErrors([]);
     const payload = {
-      ...form,
+      title: form.title, slug: form.slug, category: form.category,
+      dek: form.dek, pullQuote: form.pullQuote, authorName: form.authorName,
+      featured: form.featured, isPublished: form.isPublished,
+      coverImage: { url: form.coverImage.url?.trim() || null, alt: form.coverImage.alt || '' },
       destinationSlugs: Array.isArray(form.destinationSlugs)
         ? form.destinationSlugs
         : String(form.destinationSlugs).split(',').map((s) => s.trim()).filter(Boolean),

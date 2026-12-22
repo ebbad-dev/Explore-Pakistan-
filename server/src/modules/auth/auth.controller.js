@@ -3,7 +3,7 @@ import { User } from '../users/user.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { generateToken, hashToken } from '../../utils/tokens.js';
-import { emailService } from '../../services/email/index.js';
+import { emailService, getEmailProvider } from '../../services/email/index.js';
 import { env } from '../../config/env.js';
 
 const VERIFICATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
@@ -40,6 +40,7 @@ async function issueVerificationEmail(user) {
 export const register = asyncHandler(async (req, res) => {
   const { name, email, password } = req.body; // no role/accountStatus accepted — not in registerSchema at all
 
+  if (getEmailProvider().name === 'unavailable') throw new ApiError(503, 'Account email delivery is temporarily unavailable. Please try again later.');
   const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
 
   let user;
@@ -53,7 +54,10 @@ export const register = asyncHandler(async (req, res) => {
     throw err;
   }
 
-  await issueVerificationEmail(user);
+  try { await issueVerificationEmail(user); } catch {
+    console.error('[email] Registration verification delivery failed.');
+    return ok(res, { id: user._id, name: user.name, email: user.email }, 'Account created, but verification email could not be sent. Request a new verification link.', 201);
+  }
 
   ok(res, { id: user._id, name: user.name, email: user.email }, 'Account created. Check your email to verify your address.', 201);
 });
@@ -138,7 +142,7 @@ export const resendVerification = asyncHandler(async (req, res) => {
   // actually does anything, not by what the client gets told.
   if (!user || user.emailVerified) return genericResponse();
 
-  await issueVerificationEmail(user);
+  try { await issueVerificationEmail(user); } catch { console.error('[email] Verification delivery failed.'); }
   genericResponse();
 });
 
@@ -155,7 +159,8 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   await user.save();
 
   const resetUrl = `${env.appPublicUrl}/reset-password?token=${resetToken}`;
-  await emailService.sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl });
+  try { await emailService.sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl }); }
+  catch { console.error('[email] Password reset delivery failed.'); }
 
   genericResponse();
 });
