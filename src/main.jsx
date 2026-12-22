@@ -2,7 +2,7 @@
 // Core Imports & App Constants
 import {
   Children, cloneElement, Component, createContext, Fragment, lazy, Suspense, useCallback,
-  useContext, useEffect, useId, useMemo, useRef, useState,
+  useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -317,6 +317,79 @@ function useDocumentTitle(title) {
   useEffect(() => {
     document.title = title ? `${title} · Explore Pakistan` : 'Explore Pakistan — Discover, plan and prepare';
   }, [title]);
+}
+
+// Route metadata. Canonical URLs are built only from this allowlist or from known catalogue ids,
+// never from the raw URL, so queries, hashes and private identifiers cannot leak into them.
+const CANONICAL_ORIGIN = 'https://explore-pakistans.netlify.app';
+const DEFAULT_DESCRIPTION = "Discover Pakistan's valleys, coastlines, cities and heritage. Compare places, read source-linked tour rates, and build an itinerary you can print.";
+const NOINDEX_DESCRIPTION = 'This Explore Pakistan page is not listed in search results.';
+export const PUBLIC_DESCRIPTIONS = {
+  '/': DEFAULT_DESCRIPTION,
+  '/explore': 'Browse destinations across Pakistan and filter them by region, interest, season and travel style.',
+  '/packages': 'Read published tour rates in Pakistan with operator sources and the date each rate was checked.',
+  '/map': 'See destinations across Pakistan on a map and get your bearings before planning a route.',
+  '/concierge': 'Describe the trip you have in mind and get a starting itinerary from the travel concierge.',
+  '/quiz': 'Answer a few questions about how you like to travel and get destination suggestions in Pakistan.',
+  '/compare': 'Compare destinations in Pakistan side by side before choosing where to go.',
+  '/stories': 'Read stories about heritage, food, festivals and road journeys in Pakistan.',
+  '/partners': 'Information for travel partners and suppliers who want to work with Explore Pakistan.',
+  '/toolkit': 'Practical travel tools for preparing a trip in Pakistan, from packing to seasonal planning.',
+  '/membership': 'Review the Explore Pakistan membership plans and what each one proposes to include.',
+  '/about': 'About Explore Pakistan and its approach to responsible travel.',
+  '/faq': 'Answers to common questions about planning travel with Explore Pakistan.',
+  '/contact': 'Contact Explore Pakistan with a question about destinations or trip planning.',
+  '/credits': 'Photographers, licences and sources for the images used on Explore Pakistan.',
+};
+
+export function routeMeta(pathname, ready = true) {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (Object.hasOwn(PUBLIC_DESCRIPTIONS, path)) {
+    return { description: PUBLIC_DESCRIPTIONS[path], canonical: `${CANONICAL_ORIGIN}${path}`, noindex: false };
+  }
+  const detail = /^\/(destinations|stories)\/([^/]+)$/.exec(path);
+  if (detail) {
+    const [, kind, id] = detail;
+    // The catalogue is still loading: stay neutral rather than describe unconfirmed data.
+    if (kind === 'destinations' && !ready) return { description: DEFAULT_DESCRIPTION, canonical: null, noindex: false };
+    const item = kind === 'destinations' ? getDestination(id) : getStory(id);
+    if (item) {
+      return {
+        description: kind === 'destinations' ? `${item.name}: ${item.tagline}` : `${item.title}: ${item.dek}`,
+        canonical: `${CANONICAL_ORIGIN}/${kind}/${encodeURIComponent(item.id)}`,
+        noindex: false,
+      };
+    }
+  }
+  return { description: NOINDEX_DESCRIPTION, canonical: null, noindex: true };
+}
+
+function setHeadTag(selector, tag, attributes) {
+  const [node, ...extra] = document.head.querySelectorAll(selector);
+  extra.forEach((item) => item.remove());
+  if (!attributes) { node?.remove(); return; }
+  const target = node || document.head.appendChild(document.createElement(tag));
+  Object.entries(attributes).forEach(([name, value]) => target.setAttribute(name, value));
+}
+
+/** Layout effects run before page title effects, so each page's own title still wins. */
+export function RouteMeta({ pathname, ready = true }) {
+  useLayoutEffect(() => {
+    const admin = pathname === '/admin' || pathname.startsWith('/admin/');
+    document.title = admin ? 'Administration · Explore Pakistan' : 'Explore Pakistan — Discover, plan and prepare';
+  }, [pathname]);
+  useLayoutEffect(() => {
+    const { description, canonical, noindex } = routeMeta(pathname, ready);
+    setHeadTag('meta[name="description"]', 'meta', { name: 'description', content: description });
+    setHeadTag('meta[name="robots"]', 'meta', noindex ? { name: 'robots', content: 'noindex' } : null);
+    setHeadTag('link[rel="canonical"]', 'link', canonical ? { rel: 'canonical', href: canonical } : null);
+  }, [pathname, ready]);
+  return null;
+}
+
+/** Public discovery routes that get the short entrance. Home is left alone. */
+export function isDiscoveryEntrance(pathname) {
+  return /^\/(explore|packages|map|stories(\/[^/]+)?|destinations\/[^/]+)\/?$/.test(pathname);
 }
 
 // Form field
@@ -1424,6 +1497,10 @@ function SiteFooter() {
 function Layout({ children, catalogReady, chromeReady }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const { pathname } = useLocation();
+  // No entrance on the first paint of a visit; only after the pathname has changed.
+  const entryPath = useRef(pathname);
+  if (entryPath.current !== pathname) entryPath.current = null;
+  const routeEnter = entryPath.current === null && catalogReady && isDiscoveryEntrance(pathname);
   const footerInView = useFooterInView();
   const compactTools = useMediaQuery(COMPACT_QUERY, true);
   const [toolsFocused, setToolsFocused] = useState(false);
@@ -1445,10 +1522,10 @@ function Layout({ children, catalogReady, chromeReady }) {
       <ScrollToTop />
       <SiteHeader catalogReady={chromeReady} onSearch={() => setSearchOpen(true)} />
       <main id="main" tabIndex={-1}>
-        {/* Keep the route visible from its first render. */}
-        <motion.div key={pathname} initial={false} animate={{ opacity: 1 }} transition={{ duration: MOTION.base, ease: MOTION.ease }}>
+        {/* Content stays readable from the first frame; the entrance is a brief CSS-only nudge. */}
+        <div key={pathname} className={routeEnter ? 'route-enter' : undefined}>
           {children}
-        </motion.div>
+        </div>
       </main>
       <div className={cx('layout-tools no-print', inlineCompare && 'layout-tools--inline-compare', inlineToolkit && 'layout-tools--toolkit')} onFocusCapture={() => setToolsFocused(true)} onBlurCapture={(e) => setToolsFocused(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))}>
         {chromeReady && <CompareTray tucked={inlineCompare ? false : tuckTools} inline={inlineCompare} />}
@@ -7571,10 +7648,11 @@ function AppShell() {
   const { pathname } = useLocation();
   const { profile } = useApp();
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-    return <RoutedErrorBoundary><Suspense fallback={<main role="status" aria-live="polite" className="page container-narrow">Loading administration…</main>}><AdminApp profile={profile} /></Suspense></RoutedErrorBoundary>;
+    return <><RouteMeta pathname={pathname} /><RoutedErrorBoundary><Suspense fallback={<main role="status" aria-live="polite" className="page container-narrow">Loading administration…</main>}><AdminApp profile={profile} /></Suspense></RoutedErrorBoundary></>;
   }
   return (
     <AppDataGate>{({ ready, chromeReady, pending }) => (
+      <><RouteMeta pathname={pathname} ready={ready} />
       <Layout catalogReady={ready} chromeReady={chromeReady}>
         <RoutedErrorBoundary>
           {ready || pathname === '/' ? <Routes>
@@ -7606,7 +7684,7 @@ function AppShell() {
             <Route path="*" element={<NotFoundPage />} />
           </Routes> : pending()}
         </RoutedErrorBoundary>
-      </Layout>
+      </Layout></>
     )}</AppDataGate>
   );
 }

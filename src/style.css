@@ -2517,3 +2517,25 @@ main { min-height: 60vh; outline: none; }
 }
 /* U2-MOTION:END */
 /* End Phase 14 U2 cinematic motion */
+
+
+/* Phase 14 F3 public editorial polish */
+/* F3: short public route entrance. No fill mode, so no transform remains afterwards. */
+@media (prefers-reduced-motion: no-preference) {
+  .route-enter { animation: route-enter 200ms var(--ease); }
+}
+@keyframes route-enter { from { opacity: .96; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* F3: destination card hover is for fine pointers; keyboard focus gets the same feedback. */
+@media (hover: none), (pointer: coarse) {
+  .dest-card:hover:not(:focus-within) { border-color: var(--line); box-shadow: none; }
+  .dest-card:hover .media-img img { transform: none; }
+}
+.dest-card:has(:focus-visible) { box-shadow: 0 14px 34px -22px rgba(16, 27, 32, .45); }
+.dest-card:has(:focus-visible) .media-img img { transform: scale(1.03); }
+@media (prefers-reduced-motion: reduce) {
+  .dest-card .media-img img { transition: none; }
+  .dest-card:hover .media-img img,
+  .dest-card:has(:focus-visible) .media-img img { transform: none; }
+}
+/* End Phase 14 F3 public editorial polish */
