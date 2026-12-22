@@ -412,7 +412,7 @@ export function ScrollToTop() {
 
 const DEFAULT_PROFILE = { signedIn: false, name: '', email: '', joinedAt: null };
 const DEFAULT_PREFERENCES = { homeCity: 'islamabad', interests: [], pace: 'moderate' };
-const AppContext = createContext(null);
+export const AppContext = createContext(null);
 // Exported so the admin area (src/admin/*), which lives outside this
 // module, can read the same signed-in profile/role/notify state as the
 // public site instead of duplicating any of it.
@@ -508,7 +508,7 @@ function AppProvider({ children }) {
   // server session instead of anything stored in this browser.
   const profile = useMemo(() => (
     authUser
-      ? { signedIn: true, name: authUser.name, email: authUser.email, joinedAt: authUser.createdAt, emailVerified: authUser.emailVerified, role: authUser.role }
+      ? { signedIn: true, ownerKey: authUser.id || authUser._id || authUser.email, name: authUser.name, email: authUser.email, joinedAt: authUser.createdAt, emailVerified: authUser.emailVerified, role: authUser.role }
       : { ...DEFAULT_PROFILE }
   ), [authUser]);
 
@@ -1076,6 +1076,60 @@ function Wordmark() {
   );
 }
 
+const phase14Notes = { who: '', promise: null, startedAt: 0, count: 0, subs: new Set() };
+function phase14NotesEmit() { phase14Notes.subs.forEach((fn) => fn(phase14Notes.count)); }
+function phase14NotesSet(n) { phase14Notes.count = Math.max(0, Number(n) || 0); phase14NotesEmit(); }
+function phase14NotesInvalidate(who, updateCount) {
+  if (phase14Notes.who !== who) return;
+  phase14Notes.promise = null; phase14Notes.startedAt = 0;
+  phase14NotesSet(updateCount(phase14Notes.count));
+}
+const phase14PendingNotes = new Map();
+const PHASE14_ALL_NOTES = Symbol("all notifications");
+// A pending operation is shared across remounts of the same owner panel.
+function phase14BeginNoteMutation(who, id) {
+  if (!who) return null;
+  let pending = phase14PendingNotes.get(who);
+  if (!pending) { pending = new Map(); phase14PendingNotes.set(who, pending); }
+  if (pending.has(id) || pending.has(PHASE14_ALL_NOTES) || (id === PHASE14_ALL_NOTES && pending.size)) return null;
+  let release;
+  const done = new Promise((resolve) => { release = resolve; });
+  pending.set(id, done);
+  return () => {
+    if (pending.get(id) === done) pending.delete(id);
+    if (!pending.size && phase14PendingNotes.get(who) === pending) phase14PendingNotes.delete(who);
+    release();
+  };
+}
+function phase14WaitNoteMutations(who) {
+  const pending = phase14PendingNotes.get(who);
+  return pending?.size ? Promise.all([...pending.values()]) : null;
+}
+function phase14NotesReset() { phase14Notes.who = ''; phase14Notes.promise = null; phase14Notes.startedAt = 0; if (phase14Notes.count) phase14NotesSet(0); }
+// One shared notifications request per visit: the header badge and the account panel reuse the same in-flight or just-finished call.
+function phase14NotesLoad(who, maxAge) {
+  const s = phase14Notes;
+  if (who && s.who && s.who !== who) phase14NotesReset();
+  if (who) s.who = who;
+  if (s.promise && Date.now() - s.startedAt < maxAge) return s.promise;
+  const p = Promise.resolve().then(() => notificationsApi.listNotifications({ page: 1, limit: 20 }));
+  s.promise = p;
+  s.startedAt = Date.now();
+  p.then((data) => { if (s.promise === p) phase14NotesSet(data && data.unreadCount); }, () => { if (s.promise === p) s.promise = null; });
+  return p;
+}
+function phase14UseUnread(signedIn, who, pathname) {
+  const [count, setCount] = useState(() => phase14Notes.count);
+  useEffect(() => {
+    if (!signedIn) { phase14NotesReset(); setCount(0); return undefined; }
+    phase14Notes.subs.add(setCount);
+    setCount(phase14Notes.count);
+    phase14NotesLoad(who, pathname.startsWith('/account') ? 2000 : 60000).catch(() => {});
+    return () => { phase14Notes.subs.delete(setCount); };
+  }, [signedIn, who, pathname]);
+  return signedIn && phase14Notes.who === who ? count : 0;
+}
+
 function SiteHeader({ onSearch, catalogReady }) {
   const { pathname } = useLocation();
   const { profile, authStatus, comparison, ambientPlaying, toggleAmbient } = useApp();
@@ -1083,6 +1137,7 @@ function SiteHeader({ onSearch, catalogReady }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const overHero = pathname === '/' && !scrolled;
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const unread = phase14UseUnread(Boolean(profile.signedIn), profile.ownerKey, pathname);
   return (
     <header className={cx('site-header', overHero ? 'site-header--over' : 'site-header--solid')}>
       <a href="#main" className="skip-link">Skip to content</a>
@@ -1098,6 +1153,7 @@ function SiteHeader({ onSearch, catalogReady }) {
               <Scale size={20} aria-hidden="true" /><span className="badge-dot">{comparison.length}</span>
             </Link>
           )}
+          {profile.signedIn && (<Link to='/account#notifications' className='icon-btn icon-btn--badge d-none d-md-inline-flex' aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}><Bell size={20} aria-hidden='true' />{unread > 0 && <span className='badge-dot' aria-hidden='true'>{unread > 99 ? '99+' : unread}</span>}</Link>)}
           <Link to="/account" className="icon-btn d-none d-md-inline-flex" aria-label={authStatus === 'loading' ? 'Account' : profile.signedIn ? `Account: ${profile.name}` : 'Sign in or create a profile'}>
             {profile.signedIn ? <span className="avatar-initial">{(profile.name || '?').slice(0, 1).toUpperCase()}</span> : <User size={20} aria-hidden="true" />}
           </Link>
@@ -1118,7 +1174,7 @@ function SiteHeader({ onSearch, catalogReady }) {
       <Modal open={menuOpen} onClose={closeMenu} title="Menu" variant="side" className="mobile-menu">
         <nav aria-label="Mobile">
           <ul className="mobile-menu__list">
-            {[{ to: '/', label: 'Home' }, ...NAV_LINKS, { to: '/plan', label: 'Plan a trip' }, { to: '/concierge', label: 'Travel concierge' }, { to: '/quiz', label: 'Quiz me' }, { to: '/saved', label: 'Saved & passport' }, { to: '/toolkit', label: 'Travel toolkit' }, { to: '/compare', label: `Compare${comparison.length ? ` (${comparison.length})` : ''}` }, { to: '/account', label: authStatus === 'loading' ? 'Account' : profile.signedIn ? 'Your account' : 'Sign in' }].map((l) => (
+            {[{ to: '/', label: 'Home' }, ...NAV_LINKS, { to: '/plan', label: 'Plan a trip' }, { to: '/concierge', label: 'Travel concierge' }, { to: '/quiz', label: 'Quiz me' }, { to: '/saved', label: 'Saved & passport' }, { to: '/toolkit', label: 'Travel toolkit' }, { to: '/compare', label: `Compare${comparison.length ? ` (${comparison.length})` : ''}` }, { to: '/account', label: authStatus === 'loading' ? 'Account' : profile.signedIn ? 'Your account' : 'Sign in' }, ...(profile.signedIn ? [{ to: '/account#notifications', label: unread > 0 ? `Notifications (${unread})` : 'Notifications' }] : [])].map((l) => (
               <li key={l.to}><NavLink to={l.to} end={l.to === '/'} onClick={closeMenu}>{l.label}<ChevronRight size={18} aria-hidden="true" /></NavLink></li>
             ))}
           </ul>
@@ -1373,6 +1429,7 @@ function Layout({ children, catalogReady, chromeReady }) {
   const [toolsFocused, setToolsFocused] = useState(false);
   const { conciergeOpen, comparison } = useApp();
   const inlineCompare = comparison.length > 0 && ['/quiz', '/saved', '/concierge'].includes(pathname);
+  const inlineToolkit = pathname === '/toolkit';
   const tuckTools = footerInView && !compactTools && !toolsFocused && !conciergeOpen;
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   useEffect(() => {
@@ -1393,9 +1450,9 @@ function Layout({ children, catalogReady, chromeReady }) {
           {children}
         </motion.div>
       </main>
-      <div className={cx('layout-tools no-print', inlineCompare && 'layout-tools--inline-compare')} onFocusCapture={() => setToolsFocused(true)} onBlurCapture={(e) => setToolsFocused(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))}>
+      <div className={cx('layout-tools no-print', inlineCompare && 'layout-tools--inline-compare', inlineToolkit && 'layout-tools--toolkit')} onFocusCapture={() => setToolsFocused(true)} onBlurCapture={(e) => setToolsFocused(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))}>
         {chromeReady && <CompareTray tucked={inlineCompare ? false : tuckTools} inline={inlineCompare} />}
-        <FloatingWhatsApp tucked={tuckTools} />
+        <FloatingWhatsApp tucked={inlineToolkit ? false : tuckTools} />
         {chromeReady && <ConciergeLauncher tucked={tuckTools} catalogReady={catalogReady} />}
       </div>
       <SiteFooter />
@@ -3118,38 +3175,55 @@ function ReviewsSection({ destinationSlug, destinationName }) {
 // a type-specific switch, so a future notification type needs no frontend
 // change here either.
 function NotificationsPanel() {
-  const { notify } = useApp();
+  const { notify, profile } = useApp();
+  const who = profile.ownerKey;
   const [status, setStatus] = useState('loading'); // loading | ready | error
   const [items, setItems] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
-
+  const [pendingIds, setPendingIds] = useState(() => new Set());
+  const [allPending, setAllPending] = useState(false);
+  const mounted = useRef(false);
   const load = useCallback(() => {
     setStatus('loading');
-    notificationsApi.listNotifications({ page: 1, limit: 20 })
-      .then((data) => { setItems(data.items); setUnreadCount(data.unreadCount); setStatus('ready'); })
-      .catch(() => setStatus('error'));
-  }, []);
-  useEffect(() => { load(); }, [load]);
+    const waiting = phase14WaitNoteMutations(who);
+    const request = waiting ? waiting.then(() => mounted.current ? phase14NotesLoad(who, 2000) : null) : phase14NotesLoad(who, 2000);
+    request.then((data) => { if (mounted.current && data) { setItems(data.items); setUnreadCount(data.unreadCount); setStatus('ready'); } })
+      .catch(() => { if (mounted.current) setStatus('error'); });
+  }, [who]);
+  useEffect(() => { mounted.current = true; load(); return () => { mounted.current = false; }; }, [load]);
 
   const markRead = async (id) => {
+    if (!items.some((n) => n._id === id && !n.readAt)) return;
+    const finish = phase14BeginNoteMutation(who, id);
+    if (!finish) return;
+    setPendingIds((ids) => new Set([...ids, id]));
     try {
       const updated = await notificationsApi.markNotificationRead(id);
-      setItems((list) => list.map((n) => (n._id === id ? updated : n)));
-      setUnreadCount((c) => Math.max(0, c - 1));
+      if (mounted.current) { setItems((list) => list.map((n) => (n._id === id ? updated : n))); setUnreadCount((c) => Math.max(0, c - 1)); }
+      phase14NotesInvalidate(who, (count) => Math.max(0, count - 1));
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not update this notification.', { tone: 'warn' });
+      if (mounted.current) notify(err instanceof ApiError ? err.message : 'Could not update this notification.', { tone: 'warn' });
+    } finally {
+      finish();
+      if (mounted.current) setPendingIds((ids) => { const next = new Set(ids); next.delete(id); return next; });
     }
   };
 
   const markAllRead = async () => {
+    const finish = phase14BeginNoteMutation(who, PHASE14_ALL_NOTES);
+    if (!finish) return;
+    setAllPending(true);
     try {
       await notificationsApi.markAllNotificationsRead();
       const now = new Date().toISOString();
-      setItems((list) => list.map((n) => (n.readAt ? n : { ...n, readAt: now })));
-      setUnreadCount(0);
-      notify('All notifications marked read.');
+      if (mounted.current) { setItems((list) => list.map((n) => (n.readAt ? n : { ...n, readAt: now }))); setUnreadCount(0); }
+      phase14NotesInvalidate(who, () => 0);
+      if (mounted.current) notify('All notifications marked read.');
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not mark all notifications read.', { tone: 'warn' });
+      if (mounted.current) notify(err instanceof ApiError ? err.message : 'Could not mark all notifications read.', { tone: 'warn' });
+    } finally {
+      finish();
+      if (mounted.current) setAllPending(false);
     }
   };
 
@@ -3166,7 +3240,7 @@ function NotificationsPanel() {
       {unreadCount > 0 && (
         <div className="d-flex justify-content-between align-items-center mb-2">
           <span className="small muted">{unreadCount} unread</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={markAllRead}>Mark all read</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={allPending || pendingIds.size > 0} onClick={markAllRead}>Mark all read</button>
         </div>
       )}
       <ul className="plain-list notifications-list">
@@ -3186,9 +3260,10 @@ function NotificationsPanel() {
                     native scroll-to-anchor behaviour the way a bare
                     <a href="#..."> would. */}
                 {n.resourceType === 'Review' && <Link to="/account#my-reviews" className="btn-link-plain">View in My Reviews</Link>}
+                {n.resourceType === 'BookingRequest' && typeof n.resourceId === 'string' && n.resourceId && <Link to={`/account/inquiries/${encodeURIComponent(n.resourceId)}`} className="btn-link-plain">View inquiry summary</Link>}
                 <div className="small muted">{formatDate(n.createdAt)}</div>
               </div>
-              {!n.readAt && <button type="button" className="btn btn-ghost btn-sm" onClick={() => markRead(n._id)}>Mark read</button>}
+              {!n.readAt && <button type="button" className="btn btn-ghost btn-sm" disabled={allPending || pendingIds.has(n._id)} onClick={() => markRead(n._id)}>Mark read</button>}
             </div>
           </li>
         ))}
@@ -5586,7 +5661,7 @@ function ToolkitPage() {
       <header className="page-head page-head--plain container-wide">
         <Eyebrow>Travel toolkit</Eyebrow>
         <h1>Budget, pack and time it right</h1>
-        <nav className="toc" aria-label="On this page"><a href="#budget">Budget calculator</a><a href="#packing">Packing list</a><a href="#seasons">Seasonal guide</a><a href="#routes">Routes</a></nav>
+        <nav className="toc phase14-support" aria-label="On this page"><a href="#budget">Budget calculator</a><a href="#packing">Packing list</a><a href="#seasons">Seasonal guide</a><a href="#routes">Routes</a></nav>
       </header>
       <section id="budget" className="section container-wide" aria-labelledby="budget-h"><h2 id="budget-h" className="h-section">Budget calculator</h2><BudgetCalculator /></section>
       <section id="packing" className="section section--stone" aria-labelledby="packing-h"><div className="container-wide"><h2 id="packing-h" className="h-section">Packing list</h2><PackingList /></div></section>
@@ -5967,7 +6042,7 @@ function AuthForms() {
 
   const tabs = [{ id: 'signin', label: 'Sign in' }, { id: 'register', label: 'Create account' }, { id: 'reset', label: 'Forgot password' }];
   return (
-    <div className="auth-card">
+    <div className="auth-card phase14-account">
       <div className="segmented segmented--wide" role="tablist" aria-label="Account options">
         {tabs.map((t) => <button key={t.id} type="button" role="tab" aria-selected={mode === t.id} className={cx(mode === t.id && 'is-on')} onClick={() => switchMode(t.id)}>{t.label}</button>)}
       </div>
@@ -6093,15 +6168,18 @@ function AccountPage() {
   // has to do it itself once the element exists.
   const { hash } = useLocation();
   useEffect(() => {
-    if (hash !== '#my-reviews') return;
-    const el = document.getElementById('my-reviews');
-    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [hash]);
+    if (hash !== '#my-reviews' && hash !== '#notifications') return;
+    const el = document.getElementById(hash.slice(1));
+    if (el) {
+      el.focus({ preventScroll: true });
+      el.scrollIntoView?.({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    }
+  }, [hash, profile.signedIn]);
 
   if (!profile.signedIn) {
     const art = extraMedia('generated-01-mountain-road-sunrise');
     return (
-      <div className="account-split">
+      <div className="account-split phase14-account">
         <motion.aside className="account-art" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: MOTION.slow, ease: MOTION.ease }}>
           {art ? <img src={art.path} alt="" className="account-art__img" /> : <ContourArt className="account-art__contours" tone="dark" />}
           <div className="account-art__shade" aria-hidden="true" />
@@ -6147,7 +6225,7 @@ function AccountPage() {
         <h1>Salaam, {profile.name}</h1>
         <p className="page-lead">Signed in on this device as {profile.email}.</p>
       </header>
-      <div className="dash-grid">
+      <div className="dash-grid phase14-account">
         <Link to="/membership" className={cx('dash-card dash-card--plan', `dash-card--${plan.id}`)}><Crown size={20} aria-hidden="true" /><span className="muted small">Membership</span><strong>{plan.name}</strong><span className="small">{membershipData?.membership ? `Active until ${formatDate(membershipData.membership.expiresAt)}` : plan.pricePkr ? `${formatPkr(plan.pricePkr)} / year · Upgrade` : 'Free · See plans'}</span></Link>
         <Link to="/plan" className="dash-card"><RouteIcon size={20} aria-hidden="true" /><span className="muted small">Trips</span><strong>{app.trips.length}</strong><span className="small">{Number.isFinite(plan.limits.trips) ? `of ${plan.limits.trips}` : 'Unlimited'}</span></Link>
         <Link to="/saved" className="dash-card"><Heart size={20} aria-hidden="true" /><span className="muted small">Favourites</span><strong>{app.favorites.length}</strong><span className="small">{app.collections.length} collection{app.collections.length === 1 ? '' : 's'}</span></Link>
@@ -6200,8 +6278,8 @@ function AccountPage() {
         </div>
       </div>
       <div className="panel mt-4">
-        <h2 className="h-sub"><Bell size={18} aria-hidden="true" /> Notifications</h2>
-        <NotificationsPanel />
+        <h2 id="notifications" tabIndex={-1} className="h-sub"><Bell size={18} aria-hidden="true" /> Notifications</h2>
+        <NotificationsPanel key={profile.ownerKey} />
       </div>
       <div className="panel mt-4">
         <h2 className="h-sub"><Send size={18} aria-hidden="true" /> My travel inquiries</h2>
@@ -6211,7 +6289,7 @@ function AccountPage() {
         <h2 className="h-sub"><Briefcase size={18} aria-hidden="true" /> My supplier enquiries</h2>
         <MySupplierEnquiriesPanel />
       </div>
-      <div className="panel mt-4" id="my-reviews">
+      <div className="panel mt-4 phase14-account" id="my-reviews" tabIndex={-1}>
         <h2 className="h-sub"><Star size={18} aria-hidden="true" /> My reviews</h2>
         <MyReviewsPanel />
       </div>
@@ -6268,7 +6346,7 @@ function MyInquiriesPanel() {
           return (
             <li key={r._id} className="d-flex flex-wrap justify-content-between align-items-start gap-2 py-2" style={{ borderBottom: '1px solid var(--line)' }}>
               <div>
-                <strong>{r.packageSnapshot.title}</strong>
+                <strong>{r.packageSnapshot.title}</strong> <Link to={`/account/inquiries/${encodeURIComponent(r._id)}`} className='small btn-link-plain'>Open summary</Link>
                 <div className="small muted">
                   {r.requestNumber} · {formatDate(r.startDate)}–{formatDate(r.endDate)} · {r.travelerCount} traveler{r.travelerCount === 1 ? '' : 's'}
                 </div>
@@ -6310,6 +6388,7 @@ function InquiryDetail({ request, onCancelled }) {
     <div>
       <p className="eyebrow">{request.packageSnapshot.operatorName}</p>
       <h3>{request.packageSnapshot.title}</h3>
+      <p className='small'><Link to={`/account/inquiries/${encodeURIComponent(request._id)}`}>Open printable summary</Link></p>
       <dl className="detail-list">
         <div><dt>Status</dt><dd>{BOOKING_STATUS_LABELS[request.status] || request.status}</dd></div>
         <div><dt>Dates</dt><dd>{formatDate(request.startDate)} – {formatDate(request.endDate)}{request.flexibleDates ? ' (flexible)' : ''}</dd></div>
@@ -6388,7 +6467,7 @@ function MySupplierEnquiriesPanel() {
           return (
             <li key={r._id} className="d-flex flex-wrap justify-content-between align-items-start gap-2 py-2" style={{ borderBottom: '1px solid var(--line)' }}>
               <div>
-                <strong>{r.supplierSnapshot.canonicalName}</strong>
+                <strong>{r.supplierSnapshot.canonicalName}</strong> <Link to={`/account/enquiries/${encodeURIComponent(r._id)}`} className='small btn-link-plain'>Open summary</Link>
                 <div className="small muted">
                   {r.enquiryNumber} · {formatDate(r.startDate)}–{formatDate(r.endDate)} · {r.travelerCount} traveler{r.travelerCount === 1 ? '' : 's'}
                 </div>
@@ -6430,6 +6509,7 @@ function SupplierEnquiryDetail({ enquiry, onCancelled }) {
     <div>
       <p className="eyebrow">{PARTNER_BUSINESS_TYPE_LABEL[enquiry.supplierSnapshot.businessType] || enquiry.supplierSnapshot.businessType}</p>
       <h3>{enquiry.supplierSnapshot.canonicalName}</h3>
+      <p className='small'><Link to={`/account/enquiries/${encodeURIComponent(enquiry._id)}`}>Open printable summary</Link></p>
       <dl className="detail-list">
         <div><dt>Status</dt><dd>{SUPPLIER_ENQUIRY_STATUS_LABELS[enquiry.status] || enquiry.status}</dd></div>
         <div><dt>Dates</dt><dd>{formatDate(enquiry.startDate)} – {formatDate(enquiry.endDate)}{enquiry.flexibleDates ? ' (flexible)' : ''}</dd></div>
@@ -6507,7 +6587,7 @@ function VerifyEmailPage() {
       )}
       {status === 'error' && <EmptyState level={1} icon={AlertCircle} title="This link is invalid or has expired">{message}</EmptyState>}
       {(status === 'error' || status === 'missing') && (
-        <form className="panel mt-4" onSubmit={resend} noValidate>
+        <form className="panel mt-4 phase14-account" onSubmit={resend} noValidate>
           <Field label="Email"><input type="email" className="form-control" value={resendEmail} onChange={(e) => setResendEmail(e.target.value)} autoComplete="email" /></Field>
           <button type="submit" className="btn btn-primary" disabled={resendState !== 'idle'}>{resendState === 'sent' ? 'Email sent' : resendState === 'sending' ? 'Sending…' : 'Resend verification email'}</button>
         </form>
@@ -6567,7 +6647,7 @@ function ResetPasswordPage() {
   }
   return (
     <div className="page container-narrow">
-      <header className="page-head page-head--plain"><Eyebrow>Account</Eyebrow><h1>Choose a new password</h1></header>
+      <header className="page-head page-head--plain phase14-account"><Eyebrow>Account</Eyebrow><h1>Choose a new password</h1></header>
       <form className="panel" onSubmit={submit} noValidate>
         {serverError && <p className="field__error"><AlertCircle size={14} aria-hidden="true" /> {serverError}</p>}
         <Field label="New password" error={errors.password} hint="At least 8 characters, with a letter and a number."><PasswordInput value={form.password} onChange={set('password')} autoComplete="new-password" /></Field>
@@ -6690,7 +6770,7 @@ function MembershipPage() {
           {returnBanner.status === 'unknown' && <p>Could not confirm this payment's status right now. Check your account again shortly.</p>}
         </div>
       )}
-      <div className="plan-grid">
+      <div className="plan-grid phase14-account">
         {MEMBERSHIP_PLANS.map((p) => {
           const isCurrent = current.id === p.id;
           const isFree = p.pricePkr === 0;
@@ -6799,7 +6879,7 @@ function AboutPage() {
       <section className="section section--stone" aria-labelledby="resp-h">
         <div className="container-wide">
           <SectionHeading id="resp-h" eyebrow="Responsible travel" title="Leave places better than you found them" />
-          <div className="resp-grid">{notes.map((n) => <div key={n.title} className="resp-card"><n.icon size={22} aria-hidden="true" /><h3>{n.title}</h3><p>{n.body}</p></div>)}</div>
+          <div className="resp-grid phase14-support">{notes.map((n) => <div key={n.title} className="resp-card"><n.icon size={22} aria-hidden="true" /><h3>{n.title}</h3><p>{n.body}</p></div>)}</div>
         </div>
       </section>
       <section className="section container-narrow" aria-labelledby="links-h">
@@ -6829,7 +6909,7 @@ function FaqPage() {
       {list.length === 0 ? (
         <EmptyState icon={HelpCircle} title="No questions match" actions={<Link to="/contact" className="btn btn-primary">Ask us instead</Link>}>Try a different word, or send us your question.</EmptyState>
       ) : (
-        <div className="accordion-list">
+        <div className="accordion-list phase14-support">
           {list.map((f) => {
             const isOpen = open === f.id || Boolean(q);
             return (
@@ -6895,7 +6975,7 @@ function ContactPage() {
     }
   };
   return (
-    <div className="page container-narrow contact-page">
+    <div className="page container-narrow contact-page phase14-support">
       <header className="page-head page-head--plain contact-page__head">
         <Eyebrow>Contact</Eyebrow>
         <h1>Let’s talk about your next journey</h1>
@@ -6964,7 +7044,7 @@ function CreditsPage() {
       {items.length === 0 ? (
         <EmptyState icon={Camera} title="No photo credits to show">The photo library hasn’t been added to this build yet.</EmptyState>
       ) : Object.entries(groups).map(([place, imgs]) => (
-        <section key={place} className="credits-group" aria-labelledby={`cr-${place}`}>
+        <section key={place} className="credits-group phase14-support" aria-labelledby={`cr-${place}`}>
           <h2 id={`cr-${place}`} className="h-sub">{place}</h2>
           <ul className="credits-list">
             {imgs.map((img) => (
@@ -6979,6 +7059,119 @@ function CreditsPage() {
           </ul>
         </section>
       ))}
+    </div>
+  );
+}
+
+const PHASE14_INQUIRY_INACTIVE = ['declined', 'cancelled'];
+const PHASE14_ENQUIRY_INACTIVE = ['closed', 'cancelled'];
+
+// Date-only values are formatted in UTC so a requested day never shifts with the viewer's time zone.
+function phase14DateOnly(value) {
+  const m = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
+  if (!m) return '';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function phase14StatusNote(isInquiry, status) {
+  if (status === 'cancelled') return isInquiry ? 'This inquiry was cancelled. Nothing is active or held for you.' : 'This enquiry was cancelled. Nothing is active or held for you.';
+  if (status === 'declined') return 'The operator declined this inquiry. Nothing is active or held for you.';
+  if (status === 'closed') return 'This enquiry is closed. Nothing is active or held for you.';
+  if (status === 'confirmed') return 'The operator has marked this inquiry as confirmed. Follow their instructions for next steps.';
+  if (status === 'awaiting_customer') return 'The operator is waiting for your reply.';
+  return isInquiry ? 'Your inquiry is still being handled. Nothing has been confirmed yet.' : 'Your enquiry is still being handled. Nothing has been confirmed yet.';
+}
+
+// Direct, owner-checked summary for one travel inquiry or supplier enquiry. Uses the existing GET endpoints only;
+// any failure (missing, wrong owner, network) shows the same safe not-found state. Only allowlisted fields are rendered.
+export function Phase14SummaryPage({ kind }) {
+  const { id } = useParams();
+  const { profile, authStatus } = useApp();
+  return <Phase14OwnerSummary key={JSON.stringify([profile.signedIn, profile.ownerKey, kind, id])} kind={kind} id={id} profile={profile} authStatus={authStatus} />;
+}
+function Phase14OwnerSummary({ kind, id, profile, authStatus }) {
+  const isInquiry = kind === 'inquiry';
+  useDocumentTitle(isInquiry ? 'Travel inquiry receipt' : 'Supplier enquiry summary');
+  const [state, setState] = useState({ phase: 'loading', data: null });
+  useEffect(() => {
+    if (!profile.signedIn) return undefined;
+    let active = true;
+    setState({ phase: 'loading', data: null });
+    Promise.resolve()
+      .then(() => (isInquiry ? bookingRequestsApi.getMyBookingRequest(id) : supplierEnquiriesApi.getMySupplierEnquiry(id)))
+      .then((data) => { if (active) setState(data && typeof data === 'object' ? { phase: 'ready', data } : { phase: 'missing', data: null }); })
+      .catch(() => { if (active) setState({ phase: 'missing', data: null }); });
+    return () => { active = false; };
+  }, [id, isInquiry, profile.signedIn]);
+
+  if (authStatus === 'loading' || (profile.signedIn && state.phase === 'loading')) {
+    return <div className='page container-narrow phase14-summary'><EmptyState level={1} icon={Loader2} title='Loading summary…' /></div>;
+  }
+  if (!profile.signedIn) {
+    return (
+      <div className='page container-narrow phase14-summary'>
+        <EmptyState level={1} icon={Lock} title='Sign in to view this summary' actions={<Link to={`/account?next=${encodeURIComponent(`account/${isInquiry ? 'inquiries' : 'enquiries'}/${id}`)}`} className='btn btn-primary'>Sign in</Link>}>
+          Summaries are only shown to the account that sent them.
+        </EmptyState>
+      </div>
+    );
+  }
+  if (state.phase !== 'ready') {
+    return (
+      <div className='page container-narrow phase14-summary'>
+        <EmptyState level={1} icon={AlertCircle} title='We could not find that summary' actions={<Link to='/account' className='btn btn-primary'>Back to your account</Link>}>
+          Check the link, or open your account to see what you have sent.
+        </EmptyState>
+      </div>
+    );
+  }
+
+  const d = state.data;
+  const snap = (isInquiry ? d.packageSnapshot : d.supplierSnapshot) || {};
+  const labels = isInquiry ? BOOKING_STATUS_LABELS : SUPPLIER_ENQUIRY_STATUS_LABELS;
+  const inactive = (isInquiry ? PHASE14_INQUIRY_INACTIVE : PHASE14_ENQUIRY_INACTIVE).includes(d.status);
+  const history = Array.isArray(d.statusHistory) ? d.statusHistory : [];
+  const latest = history[history.length - 1];
+  const asOf = phase14DateOnly((latest && latest.createdAt) || d.updatedAt || d.createdAt);
+  const start = phase14DateOnly(d.startDate);
+  const end = phase14DateOnly(d.endDate);
+  const dates = start && end ? `${start} to ${end}${d.flexibleDates ? ' (flexible)' : ''}` : '';
+  const price = Number.isFinite(snap.priceAmount) ? `${formatPkr(snap.priceAmount)}${PRICE_BASIS_LABEL[snap.priceBasis] ? ` (${PRICE_BASIS_LABEL[snap.priceBasis]})` : ''}` : '';
+  const rows = (isInquiry ? [
+    ['Reference', typeof d.requestNumber === 'string' ? d.requestNumber : ''],
+    ['Operator', typeof snap.operatorName === 'string' ? snap.operatorName : ''],
+    ['Requested dates', dates],
+    ['Travelers', Number.isFinite(d.travelerCount) ? String(d.travelerCount) : ''],
+    ['Submitted', phase14DateOnly(d.createdAt)],
+    ['Indicative price', price],
+  ] : [
+    ['Reference', typeof d.enquiryNumber === 'string' ? d.enquiryNumber : ''],
+    ['Supplier type', PARTNER_BUSINESS_TYPE_LABEL[snap.businessType] || ''],
+    ['Requested dates', dates],
+    ['Travelers', Number.isFinite(d.travelerCount) ? String(d.travelerCount) : ''],
+    ['Submitted', phase14DateOnly(d.createdAt)],
+    ['What you asked for', typeof d.serviceRequirements === 'string' ? d.serviceRequirements : ''],
+  ]).filter((r) => r[1]);
+  const title = (isInquiry ? snap.title : snap.canonicalName) || (isInquiry ? 'Travel inquiry' : 'Supplier enquiry');
+
+  return (
+    <div className='page container-narrow phase14-summary'>
+      <article className='phase14-summary__sheet' aria-labelledby='phase14-summary-title' data-state={inactive ? 'inactive' : 'open'}>
+        <Eyebrow>{isInquiry ? 'Travel inquiry receipt' : 'Supplier enquiry summary'}</Eyebrow>
+        <h1 id='phase14-summary-title'>{title}</h1>
+        <p className='phase14-summary__status'><strong>{labels[d.status] || 'Status unavailable'}</strong>{asOf ? <span> as of {asOf}</span> : null}</p>
+        <p className='phase14-summary__note'>{phase14StatusNote(isInquiry, d.status)}</p>
+        <p className='phase14-summary__notice'>This page is not a reservation, payment, ticket or voucher.{isInquiry ? ' The listed price is indicative and subject to the operator’s confirmation.' : ' Explore Pakistan does not take bookings or payments on a supplier’s behalf.'}</p>
+        <dl className='detail-list'>
+          {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+        <div className='phase14-summary__actions no-print'>
+          <button type='button' className='btn btn-primary' onClick={() => window.print()}><Printer size={16} aria-hidden='true' /> Print summary</button>
+          <Link to='/account' className='btn btn-ghost'>Back to your account</Link>
+        </div>
+      </article>
     </div>
   );
 }
@@ -7101,6 +7294,8 @@ function AppShell() {
             <Route path="/toolkit" element={<ToolkitPage />} />
             <Route path="/membership" element={<MembershipPage />} />
             <Route path="/account" element={<AccountPage />} />
+            <Route path="/account/inquiries/:id" element={<Phase14SummaryPage kind="inquiry" />} />
+            <Route path="/account/enquiries/:id" element={<Phase14SummaryPage kind="enquiry" />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/about" element={<AboutPage />} />

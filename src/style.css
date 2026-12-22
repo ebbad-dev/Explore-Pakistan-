@@ -2328,3 +2328,72 @@ main { min-height: 60vh; outline: none; }
   .phase14-utility .chat__scroll { scroll-behavior: auto; }
 }
 /* End Phase 14 U4 utilities and passport */
+
+
+/* Phase 14 U5 D1a N1a */
+/* Phase 14 — U5 account, support and summary refinement (scoped) */
+.phase14-account.auth-card { border-radius: var(--r-lg, 16px); box-shadow: none; }
+.phase14-account .segmented button, .phase14-account .btn { min-height: 44px; }
+.phase14-account .form-control, .phase14-account .form-select { min-height: 46px; }
+.phase14-account .account-form__inner h2, .phase14-account.account-split h1 { font-family: var(--font-display, Georgia, serif); font-weight: 400; text-wrap: balance; }
+.phase14-account.account-split .account-form { min-width: 0; }
+.phase14-account.dash-grid { gap: var(--space-3, 1rem); }
+.phase14-account.dash-grid .dash-card { min-height: 44px; min-width: 0; overflow-wrap: anywhere; }
+.phase14-account.plan-grid { gap: var(--space-4, 1.5rem); }
+.phase14-account.plan-grid .plan-card { min-width: 0; }
+.phase14-account.panel .btn-link-plain { display: inline-flex; align-items: center; min-height: 44px; }
+.phase14-account:focus-visible, .phase14-account :focus-visible { outline: 2px solid var(--teal-700, #1d6b68); outline-offset: 2px; }
+.phase14-account.account-split .account-art :focus-visible { outline-color: var(--saffron-500, #eaaf56); }
+
+.phase14-support.toc { display: flex; flex-wrap: wrap; gap: .25rem .5rem; }
+.phase14-support.toc a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .75rem; }
+.phase14-support.resp-grid { gap: var(--space-4, 1.5rem); }
+.phase14-support .resp-card h3, .phase14-support.resp-grid h3 { font-family: var(--font-display, Georgia, serif); font-weight: 400; }
+.phase14-support.accordion-list .acc__h button { min-height: 52px; text-align: left; }
+.phase14-support.contact-page .contact-method { min-height: 64px; }
+.phase14-support.contact-page .form-control, .phase14-support.contact-page .form-select { min-height: 46px; }
+.phase14-support.contact-page .btn { min-height: 44px; }
+.phase14-support.credits-group .credits-list li { min-width: 0; overflow-wrap: anywhere; }
+.phase14-support:focus-visible, .phase14-support :focus-visible { outline: 2px solid var(--teal-700, #1d6b68); outline-offset: 2px; }
+
+.phase14-summary { padding-bottom: 3rem; }
+.phase14-summary__sheet { background: var(--paper, #fbf8f1); border: 1px solid var(--line, #ddd6c6); border-radius: var(--r-lg, 16px); padding: clamp(1.25rem, 4vw, 2.25rem); max-width: 68ch; margin: 0 auto; }
+.phase14-summary__sheet h1 { font-family: var(--font-display, Georgia, serif); font-weight: 400; font-size: clamp(1.7rem, 4vw, 2.4rem); text-wrap: balance; overflow-wrap: anywhere; }
+.phase14-summary__status { margin: .5rem 0 .25rem; font-size: 1.05rem; }
+.phase14-summary__note { margin: 0 0 var(--space-3, 1rem); color: var(--text-main, #1b2a2f); }
+.phase14-summary__notice { margin: 0 0 var(--space-3, 1rem); padding: .6rem .9rem; border-left: 3px solid var(--saffron-500, #eaaf56); font-size: .925rem; }
+.phase14-summary__sheet[data-state='inactive'] .phase14-summary__status strong { text-decoration: line-through; text-decoration-thickness: 1px; }
+.phase14-summary .detail-list dd { overflow-wrap: anywhere; }
+.phase14-summary__actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: var(--space-4, 1.5rem); }
+.phase14-summary__actions .btn { min-height: 44px; }
+.phase14-summary :focus-visible { outline: 2px solid var(--teal-700, #1d6b68); outline-offset: 2px; }
+
+@media (max-width: 991.98px) {
+  .phase14-account.dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767.98px) {
+  .phase14-account.plan-grid { grid-template-columns: minmax(0, 1fr); }
+  .phase14-summary .detail-list > div { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+}
+@media (max-width: 420px) {
+  .phase14-account.dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .phase14-summary__sheet { padding: 1rem; border-radius: var(--r-md, 12px); }
+  .phase14-summary__actions .btn { width: 100%; justify-content: center; }
+}
+@media print {
+  .phase14-summary__sheet { border: 0; padding: 0; max-width: none; }
+  .phase14-summary__actions { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .phase14-account, .phase14-account *, .phase14-support, .phase14-support *, .phase14-summary, .phase14-summary * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+/* End Phase 14 U5 D1a N1a */
+
+/* Phase 14 U5 review: keep contact outside toolkit inputs at every width. */
+.layout-tools.layout-tools--toolkit { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .75rem; padding: var(--space-4) var(--gutter); }
+.layout-tools--toolkit .whatsapp-float { position: static; display: inline-flex; width: auto; height: auto; min-height: 48px; padding: .65rem 1rem; gap: .5rem; border-radius: var(--r-md); box-shadow: none; background: var(--teal-800); }
+.layout-tools--toolkit .whatsapp-float__tip { display: inline; position: static; transform: none; opacity: 1; padding: 0; background: none; box-shadow: none; color: inherit; white-space: normal; }
+.layout-tools--toolkit .whatsapp-float:hover { transform: none; box-shadow: none; }
+
+/* Account hash destinations keep their focused content below the fixed header. */
+#notifications, #my-reviews { scroll-margin-top: calc(var(--header-h) + 1rem); }
