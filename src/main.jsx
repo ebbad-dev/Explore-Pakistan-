@@ -4165,6 +4165,43 @@ function TripList() {
   const [params] = useSearchParams();
   const [name, setName] = useState('');
   const [startCity, setStartCity] = useState('Islamabad');
+  const location = useLocation();
+  const [proposal, setProposal] = useState(undefined);
+  const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  // Keep the draft only while this view is open: strip it from the history entry
+  // so Back or reload cannot bring it back.
+  useEffect(() => {
+    const incoming = location.state?.tripProposal;
+    setProposal(incoming);
+    if (incoming !== undefined) window.history.replaceState({ ...window.history.state, usr: null }, '');
+  }, [location.key, location.state]);
+  const draft = proposal === undefined ? null : checkTripDraft(proposal);
+  const createFromProposal = async () => {
+    if (!draft || creatingRef.current) return;
+    creatingRef.current = true;
+    setCreating(true);
+    const t = await createTrip({
+      name: draft.name,
+      groupSize: draft.groupSize,
+      notes: draft.notes,
+      ...(draft.startCity ? { startCity: draft.startCity } : {}),
+      days: draft.days.map((day) => ({ id: uid('day'), notes: day.notes, stops: day.stops.map((stop) => ({ id: uid('stop'), destinationId: stop.destinationId, note: stop.note })) })),
+    });
+    creatingRef.current = false;
+    if (t) notify(`Created “${t.name}”`);
+    if (!mountedRef.current) return;
+    setCreating(false);
+    if (t) {
+      setProposal(undefined);
+      navigate(`/plan/${t.id}`);
+    }
+  };
   const fromIds = (params.get('from') || '').split(',').filter((id) => getDestination(id));
   const create = async (e, overrides = {}) => {
     e?.preventDefault();
@@ -4185,6 +4222,41 @@ function TripList() {
         <h1>Your trips</h1>
         <p className="page-lead">Guest trips are saved in this browser. Signed-in trips are saved to your account. {Number.isFinite(plan.limits.trips) ? `Your ${plan.name} plan includes up to ${plan.limits.trips} trips.` : `Your ${plan.name} plan includes unlimited trips.`}</p>
       </header>
+      {proposal !== undefined && (draft ? (
+        <section className='panel mb-4 phase14-planner__proposal' aria-labelledby='proposal-heading'>
+          <h2 className='h-sub' id='proposal-heading'>Review suggested trip</h2>
+          <p>Nothing is saved until you choose “Create trip from suggestion”.</p>
+          <p><strong dir='auto'>{draft.name}</strong></p>
+          <p className='small'>{draft.days.length} day{draft.days.length === 1 ? '' : 's'} · {draft.groupSize} traveler{draft.groupSize === 1 ? '' : 's'} · {draft.startCity ? `from ${draft.startCity}` : 'starting city not given (planner default applies; you can change it)'}</p>
+          <ol className='phase14-planner__proposal-days'>
+            {draft.days.map((day, i) => (
+              <li key={i}>
+                <strong>Day {i + 1}</strong>
+                {day.notes && <p dir='auto'>{day.notes}</p>}
+                {day.stops.length > 0 && (
+                  <ul>{day.stops.map((stop, j) => <li key={j} dir='auto'>{getDestination(stop.destinationId).name}{stop.note ? `: ${stop.note}` : ''}</li>)}</ul>
+                )}
+              </li>
+            ))}
+          </ol>
+          {draft.notes && <p className='small' dir='auto'>Trip notes: {draft.notes}</p>}
+          <p className='muted small'>The suggested budget is not copied. Check costs in the planner.</p>
+          <div className='phase14-planner__proposal-actions'>
+            <button type='button' className='btn btn-primary' onClick={createFromProposal} disabled={creating}>{creating ? 'Creating…' : 'Create trip from suggestion'}</button>
+            <button type='button' className='btn btn-ghost' onClick={() => setProposal(undefined)} disabled={creating}>Discard suggestion</button>
+            <Link to='/concierge'>Back to conversation</Link>
+          </div>
+        </section>
+      ) : (
+        <section className='panel mb-4 phase14-planner__proposal' role='alert'>
+          <h2 className='h-sub'>Suggestion unavailable</h2>
+          <p>This suggestion has details the planner can’t accept, so nothing was created. Ask the concierge for a revised plan, or use the New trip form.</p>
+          <div className='phase14-planner__proposal-actions'>
+            <Link to='/concierge' className='btn btn-primary'>Back to conversation</Link>
+            <button type='button' className='btn btn-ghost' onClick={() => setProposal(undefined)}>Dismiss</button>
+          </div>
+        </section>
+      ))}
       {fromIds.length > 0 && (
         <div className="callout mb-4 phase14-planner__callout">
           <RouteIcon size={18} aria-hidden="true" />
@@ -4822,8 +4894,48 @@ function ConciergeItineraryDay({ day, onNavigate }) {
 // object, never parsed from the assistant's own prose. Deliberately has
 // no "Save as trip" action: Phase 10E built proposals without persistent
 // saving, and that remains a separately approved future feature.
+// Checks a trip-shaped draft against the existing trip field limits. Returns a
+// clean copy, or null. Nothing is truncated or substituted.
+function checkTripDraft(draft) {
+  const fits = (value, max) => typeof value === 'string' && value.length <= max;
+  const name = typeof draft?.name === 'string' ? draft.name.trim() : '';
+  if (!name || name.length > 80) return null;
+  if (!Number.isInteger(draft.groupSize) || draft.groupSize < 1 || draft.groupSize > 50) return null;
+  if (!fits(draft.startCity, 100) || !fits(draft.notes, 2000)) return null;
+  if (!Array.isArray(draft.days) || draft.days.length < 1 || draft.days.length > 60) return null;
+  const days = [];
+  for (const day of draft.days) {
+    if (!day || !fits(day.notes, 2000) || !Array.isArray(day.stops) || day.stops.length > 20) return null;
+    const stops = [];
+    for (const stop of day.stops) {
+      if (!stop || typeof stop.destinationId !== 'string' || getDestination(stop.destinationId)?.id !== stop.destinationId || !fits(stop.note, 160)) return null;
+      stops.push({ destinationId: stop.destinationId, note: stop.note });
+    }
+    days.push({ notes: day.notes, stops });
+  }
+  return { name, startCity: draft.startCity.trim(), groupSize: draft.groupSize, notes: draft.notes, days };
+}
+
+function draftFromItinerary(itinerary) {
+  if (!Array.isArray(itinerary?.days)) return null;
+  if (![].concat(itinerary.destinationSlugs || []).every((slug) => getDestination(slug))) return null;
+  return checkTripDraft({
+    name: itinerary.title,
+    startCity: itinerary.origin ?? '',
+    groupSize: itinerary.travelerCount,
+    notes: itinerary.travelNotice ?? '',
+    days: itinerary.days.map((day) => ({
+      notes: day?.notes ?? '',
+      stops: Array.isArray(day?.stops ?? [])
+        ? (day?.stops ?? []).map((stop) => ({ destinationId: stop?.destinationSlug, note: stop?.note ?? '' }))
+        : null,
+    })),
+  });
+}
+
 function ConciergeItineraryCard({ itinerary, onNavigate, catalogReady }) {
   if (!itinerary) return null;
+  const tripProposal = draftFromItinerary(itinerary);
   const knownDestinations = (itinerary.destinationSlugs || []).map((slug) => getDestination(slug)).filter(Boolean);
   return (
     <div className="reply__block itinerary-proposal">
@@ -4856,6 +4968,13 @@ function ConciergeItineraryCard({ itinerary, onNavigate, catalogReady }) {
             <ul className="tick-list small">{itinerary.budget.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
           )}
         </div>
+      )}
+      {tripProposal ? (
+        <Link to='/plan' state={{ tripProposal }} className='btn btn-ghost btn-sm itinerary-proposal__review' onClick={onNavigate}>
+          <RouteIcon size={15} aria-hidden='true' /> Review in trip planner
+        </Link>
+      ) : (
+        <p className='muted small itinerary-proposal__unavailable'>This suggestion can’t be moved to the trip planner as it is. Ask the concierge for a revised day-by-day plan.</p>
       )}
     </div>
   );
@@ -4897,21 +5016,84 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
   const [pendingError, setPendingError] = useState(null); // { forMessageId, text, message } | null
   const scrollRef = useRef(null);
   const abortRef = useRef(null);
-  // Bumped on every new conversation so a late response is discarded.
+  // Bumped on every request, stop and new conversation so a late response is discarded.
   const generationRef = useRef(0);
+  // Id of the user turn awaiting a reply. A ref, so duplicates are blocked before re-render.
+  const inflightRef = useRef(null);
+  const inputRef = useRef(null);
+  const refocusRef = useRef(false);
+  const nearBottomRef = useRef(true);
+  const lastTopRef = useRef(0);
+  const [away, setAway] = useState(false);
   const { messages } = conversation;
+
+  // Unanswered turns are never sent back to the backend as history.
+  const markUnanswered = (id) => setConversation((c) => ({ ...c, messages: c.messages.map((m) => (m.id === id ? { ...m, unanswered: true } : m)) }));
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && nearBottomRef.current) el.scrollTop = el.scrollHeight;
   }, [messages.length, sending]);
 
+  // Restore focus only if it was lost with the composer or Stop, never from elsewhere.
+  useEffect(() => {
+    if (sending || !refocusRef.current) return;
+    refocusRef.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) inputRef.current?.focus({ preventScroll: true });
+  }, [sending]);
+
   // Abort any in-flight request when this view unmounts; a late result is dropped.
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => () => {
+    const id = inflightRef.current;
+    inflightRef.current = null;
+    abortRef.current?.abort();
+    if (id) {
+      generationRef.current += 1;
+      markUnanswered(id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const trackScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    // Only an upward move counts as leaving, so smooth autoscroll is not mistaken for reading.
+    if (near || el.scrollTop < lastTopRef.current) {
+      nearBottomRef.current = near;
+      setAway(!near);
+    }
+    lastTopRef.current = el.scrollTop;
+  };
+
+  const jumpToLatest = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    nearBottomRef.current = true;
+    setAway(false);
+    el.focus({ preventScroll: true });
+    el.scrollTop = el.scrollHeight;
+  };
+
+  const stop = () => {
+    const id = inflightRef.current;
+    if (!id) return;
+    inflightRef.current = null;
+    generationRef.current += 1;
+    abortRef.current?.abort();
+    refocusRef.current = true;
+    markUnanswered(id);
+    setSending(false);
+  };
 
   const clear = () => {
     abortRef.current?.abort();
     generationRef.current += 1;
+    inflightRef.current = null;
+    refocusRef.current = false;
+    nearBottomRef.current = true;
+    setAway(false);
     setPendingError(null);
     setSending(false);
     setInput('');
@@ -4920,13 +5102,13 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
 
   const send = (text, retryMessageId) => {
     const clean = text.trim();
-    if (!clean || sending) return;
+    if (!clean || inflightRef.current) return;
     if (/^start over$/i.test(clean)) { clear(); return; }
 
     // Only real prior user/assistant turns; the message about to be sent
     // travels separately as `message`.
     const history = messages
-      .filter((m) => m.id !== retryMessageId && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
+      .filter((m) => m.id !== retryMessageId && !m.unanswered && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
       .map((m) => ({ role: m.role, content: m.text }));
 
     const userMessageId = retryMessageId || uid('m');
@@ -4939,15 +5121,20 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
 
     const controller = new AbortController();
     abortRef.current = controller;
+    inflightRef.current = userMessageId;
+    nearBottomRef.current = true;
+    setAway(false);
+    generationRef.current += 1;
     const myGeneration = generationRef.current;
 
     conciergeApi.sendConciergeMessage({ message: clean, history }, { signal: controller.signal })
       .then(({ reply, itinerary }) => {
         if (generationRef.current !== myGeneration) return;
-        setConversation((c) => ({ ...c, messages: [...c.messages, { id: uid('m'), role: 'assistant', text: reply, itinerary }] }));
+        setConversation((c) => ({ ...c, messages: [...c.messages.map((m) => (m.id === userMessageId && m.unanswered ? { ...m, unanswered: false } : m)), { id: uid('m'), role: 'assistant', text: reply, itinerary }] }));
       })
       .catch((err) => {
         if (err?.name === 'AbortError' || generationRef.current !== myGeneration) return;
+        markUnanswered(userMessageId);
         setPendingError({
           forMessageId: userMessageId,
           text: clean,
@@ -4955,7 +5142,9 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
         });
       })
       .finally(() => {
-        if (generationRef.current === myGeneration) setSending(false);
+        if (generationRef.current !== myGeneration) return;
+        inflightRef.current = null;
+        setSending(false);
       });
   };
 
@@ -4975,16 +5164,27 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
   };
 
   const inputId = compact ? 'chat-input-compact' : 'chat-input';
+  const keysId = compact ? 'chat-keys-compact' : 'chat-keys';
+
+  const onComposerKeyDown = (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    if (!input.trim()) return;
+    refocusRef.current = true;
+    send(input);
+  };
 
   return (
     <div className={cx('chat phase14-utility phase14-utility--chat', compact && 'chat--compact')}>
-      <div className='chat__scroll' ref={scrollRef} aria-live='polite' aria-busy={sending}>
+      <div className='chat__scroll' ref={scrollRef} onScroll={trackScroll} role='region' aria-label='Chat messages' tabIndex={0} aria-live='polite' aria-busy={sending}>
         {messages.length === 0 ? (
           <div className='chat__welcome'>
             <span className='chat__mark' aria-hidden='true'><Compass size={22} /></span>
             <h3>Where would you like to go?</h3>
             <p>Ask about destinations, tour packages, a budget estimate, or a day-by-day plan — I’ll answer using Explore Pakistan’s real, published listings.</p>
             <p className='chat__lang small'>You can write in English or Urdu (<span lang='ur' dir='rtl'>اردو</span>). Replies come from the same assistant and may be in English.</p>
+            <p className='chat__lang small' lang='ur-Latn'>Roman Urdu mein bhi likh sakte hain, jaise: “Skardu ke liye 4 din ka plan banayein.”</p>
             <div className='suggestion-chips'>{CONCIERGE_SUGGESTIONS.map((s) => <button key={s} type='button' className='suggestion-chip' dir='auto' onClick={() => send(s)}>{s}</button>)}</div>
           </div>
         ) : (
@@ -5002,6 +5202,12 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
                     <button type='button' className='btn-link-plain small' onClick={retry} disabled={sending}>Retry</button>
                   </p>
                 )}
+                {m.unanswered && !sending && pendingError?.forMessageId !== m.id && m.id === messages[messages.length - 1].id && (
+                  <p className='msg__stopped small'>
+                    No reply: this request was stopped or did not finish.{' '}
+                    <button type='button' className='btn-link-plain small' onClick={() => send(m.text, m.id)}>Retry</button>
+                  </p>
+                )}
               </motion.li>
             ))}
             {sending && (
@@ -5013,15 +5219,27 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
           </ul>
         )}
       </div>
+      {away && messages.length > 0 && (
+        <div className='chat__jump'>
+          <button type='button' className='btn btn-ghost btn-sm' onClick={jumpToLatest}><ArrowDown size={15} aria-hidden='true' /> Jump to latest</button>
+        </div>
+      )}
+      {sending && (
+        <div className='chat__waiting'>
+          <span className='muted small'>Waiting for the full reply. It appears all at once.</span>
+          <button type='button' className='btn btn-ghost btn-sm' onClick={stop} onFocus={() => { refocusRef.current = true; }} aria-label='Stop waiting for reply'><Square size={14} aria-hidden='true' /> Stop</button>
+        </div>
+      )}
       <form className='chat__composer' onSubmit={(e) => { e.preventDefault(); send(input); }}>
         <label htmlFor={inputId} className='visually-hidden'>Message the concierge</label>
-        <input id={inputId} className='form-control' dir='auto' value={input} onChange={(e) => setInput(e.target.value)} placeholder='e.g. Plan 5 days in Hunza from Lahore for 2 people' autoComplete='off' enterKeyHint='send' data-autofocus disabled={sending} aria-describedby={compact ? undefined : 'concierge-input-hint'} />
+        <textarea id={inputId} ref={inputRef} className='form-control' rows={2} dir='auto' value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onComposerKeyDown} placeholder='e.g. Plan 5 days in Hunza from Lahore for 2 people' autoComplete='off' enterKeyHint='send' data-autofocus disabled={sending} aria-describedby={compact ? keysId : `concierge-input-hint ${keysId}`} />
         <button type='submit' className='btn btn-accent' disabled={!input.trim() || sending} aria-label='Send'>
           {sending ? <Loader2 size={18} aria-hidden='true' className='spin' /> : <Send size={18} aria-hidden='true' />}
         </button>
       </form>
       <div className='chat__foot'>
         <span className='muted small' id='concierge-input-hint'>Answers draw on Explore Pakistan’s real destinations and packages. Live weather and road conditions aren’t included.</span>
+        <span className='muted small' id={keysId}>Press Enter to send, Shift+Enter for a new line.</span>
         <span className='chat__foot-actions'>
           {messages.length > 0 && <button type='button' className='btn-link-plain small' onClick={clear}><RotateCcw size={13} aria-hidden='true' /> New conversation</button>}
           {compact && <Link to='/concierge' className='btn-link-plain small' onClick={onNavigate}>Open full view</Link>}

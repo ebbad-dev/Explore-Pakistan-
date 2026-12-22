@@ -2397,3 +2397,36 @@ main { min-height: 60vh; outline: none; }
 
 /* Account hash destinations keep their focused content below the fixed header. */
 #notifications, #my-reviews { scroll-margin-top: calc(var(--header-h) + 1rem); }
+
+
+/* Phase 14 C1 C4a */
+/* Phase 14 C1 and C4a */
+.phase14-utility .chat__composer { align-items: flex-end; }
+.phase14-utility .chat__composer textarea.form-control { min-height: 52px; max-height: 9.5rem; border-radius: 20px; padding-block: .8rem; font-size: 1rem; line-height: 1.5; resize: vertical; field-sizing: content; }
+.phase14-utility .chat__waiting, .phase14-utility .chat__jump { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem var(--space-5); border-top: 1px solid var(--line); background: var(--paper); }
+.phase14-utility .chat__jump { justify-content: center; }
+.phase14-utility .chat__waiting > span { flex: 1 1 12rem; min-width: 0; }
+.phase14-utility .chat__waiting .btn, .phase14-utility .chat__jump .btn { min-height: 44px; }
+.phase14-utility .chat__scroll:focus-visible { outline: 2px solid var(--teal-700); outline-offset: -2px; }
+.phase14-utility .msg__stopped { flex-basis: 100%; margin: .4rem 0 0; color: var(--text-muted); text-align: end; }
+.itinerary-proposal .itinerary-proposal__review { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; margin-top: var(--space-3); max-width: 100%; white-space: normal; }
+.itinerary-proposal .itinerary-proposal__unavailable { margin: var(--space-3) 0 0; }
+.phase14-planner .phase14-planner__proposal { min-width: 0; overflow-wrap: anywhere; border-left: 3px solid var(--saffron-500); }
+.phase14-planner .phase14-planner__proposal p { white-space: pre-line; max-width: 68ch; }
+.phase14-planner .phase14-planner__proposal-days { padding-left: 0; list-style: none; }
+.phase14-planner .phase14-planner__proposal-days > li { padding: .6rem 0; border-bottom: 1px dashed var(--line); }
+.phase14-planner .phase14-planner__proposal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.phase14-planner .phase14-planner__proposal-actions > * { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 575.98px) {
+  .phase14-utility .chat__waiting, .phase14-utility .chat__jump { padding-inline: var(--space-3); }
+  .phase14-planner .phase14-planner__proposal-actions > * { width: 100%; }
+}
+/* End Phase 14 C1 and C4a */
+/* End Phase 14 C1 C4a */
+
+/* C1 narrow concierge: keep the transcript readable even with both action rows. */
+@media (max-width: 575.98px) {
+  .phase14-utility--concierge .panel--chat { height: auto; min-height: 0; }
+  .phase14-utility--concierge .panel--chat .chat, .concierge-drawer .phase14-utility.chat { height: auto; flex: 0 0 auto; }
+  .phase14-utility--concierge .chat__scroll, .concierge-drawer .phase14-utility .chat__scroll { flex: 0 0 auto; height: clamp(240px, 44svh, 420px); min-height: 240px; }
+}
