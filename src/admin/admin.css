@@ -190,3 +190,82 @@
   .admin-sidebar.is-open { left: 0; }
   .admin-nav-toggle { display: inline-flex; align-items: center; }
 }
+
+
+/* Phase 14 U6 admin */
+/* U6: task-oriented administrator workspace */
+.admin-shell { background: var(--cream-50, #f8f5ee); }
+.admin-shell .admin-main, .admin-shell .admin-content, .admin-shell .admin-page { min-width: 0; }
+.admin-shell .admin-content { width: 100%; max-width: 88rem; }
+.admin-shell .admin-content:focus { outline: none; }
+.admin-shell .admin-content:focus-visible { outline: 3px solid var(--teal-700, #1f817e); outline-offset: -3px; }
+.admin-shell a:focus-visible, .admin-shell button:focus-visible, .admin-shell input:focus-visible, .admin-shell select:focus-visible, .admin-shell textarea:focus-visible, .admin-shell .admin-table-scroll:focus-visible { outline: 3px solid var(--teal-700, #1f817e); outline-offset: 2px; }
+.admin-shell .admin-sidebar a:focus-visible { outline-color: var(--saffron-500, #e8ad53); outline-offset: -3px; }
+
+.admin-shell .admin-sidebar { overflow-y: auto; overscroll-behavior: contain; height: 100vh; height: 100dvh; }
+.admin-shell .admin-sidebar-brand, .admin-shell .admin-nav-exit { flex-shrink: 0; }
+.admin-shell .admin-sidebar-title { font-family: var(--font-display, Georgia, serif); font-weight: 600; font-size: 1.2rem; }
+.admin-shell .admin-nav { flex: 1 0 auto; gap: 1rem; }
+.admin-shell .admin-nav-group { display: flex; flex-direction: column; gap: .125rem; }
+.admin-shell .admin-nav-heading { padding: 0 .75rem .25rem; font-size: .75rem; font-weight: 700; color: rgba(255, 255, 255, .66); border-bottom: 1px solid rgba(255, 255, 255, .14); margin-bottom: .25rem; }
+.admin-shell .admin-nav-link, .admin-shell .admin-nav-exit { min-height: 2.75rem; }
+
+.admin-shell .admin-topbar { min-height: 3.5rem; }
+.admin-shell .admin-topbar-title { min-width: 0; }
+.admin-shell .admin-topbar-user { min-width: 0; max-width: 60%; }
+.admin-shell .admin-topbar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-shell .admin-role-pill { flex-shrink: 0; }
+.admin-shell .admin-nav-toggle { min-width: 2.75rem; min-height: 2.75rem; flex-shrink: 0; color: inherit; }
+.admin-shell .admin-nav-backdrop { display: none; }
+
+.admin-shell .admin-page h1 { font-family: var(--font-display, Georgia, serif); font-size: 2rem; font-weight: 600; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
+.admin-shell .admin-queue { margin-bottom: 2.5rem; }
+.admin-shell .admin-queue h2, .admin-shell .admin-section-title { font-family: var(--font-display, Georgia, serif); font-size: 1.3rem; font-weight: 600; margin-bottom: .75rem; }
+.admin-shell .admin-queue-list { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink-950, #17262b); background: #fff; }
+.admin-shell .admin-queue-item { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; align-items: center; gap: .5rem 1rem; padding: 1rem; border-bottom: 1px solid var(--line, #e3ded2); }
+.admin-shell .admin-queue-count { font-family: var(--font-display, Georgia, serif); font-size: 2rem; line-height: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--text-muted, #5a6a6e); }
+.admin-shell .admin-queue-item.has-pending .admin-queue-count { color: var(--teal-800, #175f5d); font-weight: 700; }
+.admin-shell .admin-queue-body h3 { font-size: 1rem; font-weight: 700; margin: 0 0 .2rem; }
+.admin-shell .admin-queue-body p { font-size: .875rem; margin: 0; color: var(--text-muted, #5a6a6e); }
+.admin-shell .admin-queue-link { display: inline-flex; align-items: center; justify-content: flex-end; gap: .4rem; min-height: 2.75rem; font-weight: 700; color: var(--teal-800, #175f5d); text-underline-offset: .2em; }
+
+.admin-shell .admin-stat-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0 1.5rem; margin-bottom: 2.5rem; }
+.admin-shell .admin-stat-card { min-width: 0; background: transparent; border: 0; border-top: 1px solid var(--line, #e3ded2); border-radius: 0; padding: 1rem .25rem; }
+.admin-shell .admin-stat-card > div { min-width: 0; overflow-wrap: anywhere; }
+.admin-shell .admin-stat-card svg { flex-shrink: 0; color: var(--teal-800, #175f5d); }
+.admin-shell .admin-stat-card.is-link:hover { border-top-color: var(--teal-700, #1f817e); background: #fff; }
+.admin-shell .admin-stat-value { font-variant-numeric: tabular-nums; }
+.admin-shell .admin-card { border-radius: 0; border-width: 1px 0 0; }
+.admin-shell .admin-card > div { flex-wrap: wrap; gap: .5rem; }
+.admin-shell .admin-card .btn-link-plain { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.admin-shell .admin-activity-summary, .admin-shell .admin-activity-meta, .admin-shell .admin-detail-row dd { min-width: 0; overflow-wrap: anywhere; }
+
+.admin-shell .admin-table-scroll { max-width: 100%; overflow-x: auto; }
+.admin-shell .admin-table { min-width: 40rem; }
+.admin-shell .admin-table th { font-size: .85rem; white-space: nowrap; }
+.admin-shell .admin-table .btn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; }
+.admin-shell .admin-toolbar .form-control, .admin-shell .admin-toolbar .form-select, .admin-shell .admin-toolbar .btn, .admin-shell .admin-pagination .btn, .admin-shell .admin-state-actions .btn { min-height: 2.75rem; }
+.admin-shell .admin-pagination { flex-wrap: wrap; }
+
+@media (max-width: 860px) {
+  .admin-shell .admin-topbar { height: 3.5rem; padding: 0 .75rem; gap: .5rem; z-index: 35; }
+  .admin-shell .admin-nav-toggle { display: inline-flex; align-items: center; justify-content: center; }
+  .admin-shell .admin-sidebar { left: 0; top: 3.5rem; height: calc(100vh - 3.5rem); height: calc(100dvh - 3.5rem); width: min(17rem, 100%); visibility: hidden; transform: translateX(-100%); transition: transform .2s ease, visibility 0s linear .2s; }
+  .admin-shell .admin-sidebar.is-open { visibility: visible; transform: none; transition: transform .2s ease; }
+  .admin-shell .admin-nav-backdrop { display: block; position: fixed; inset: 3.5rem 0 0; z-index: 30; background: rgba(23, 38, 43, .45); }
+}
+
+@media (max-width: 560px) {
+  .admin-shell .admin-content { padding: 1rem; }
+  .admin-shell .admin-topbar-title { display: none; }
+  .admin-shell .admin-topbar-user { margin-left: auto; max-width: calc(100% - 3.25rem); }
+  .admin-shell .admin-page h1 { font-size: 1.65rem; }
+  .admin-shell .admin-queue-item { grid-template-columns: 3.5rem minmax(0, 1fr); padding: 1rem .75rem; }
+  .admin-shell .admin-queue-link { grid-column: 2; justify-content: flex-start; }
+  .admin-shell .admin-toolbar .form-control, .admin-shell .admin-toolbar .form-select { max-width: none; flex: 1 1 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell .admin-sidebar, .admin-shell .admin-sidebar.is-open { transition: none; }
+}
+/* End Phase 14 U6 admin */

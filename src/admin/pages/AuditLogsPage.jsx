@@ -14,6 +14,7 @@ export function AuditLogsPage() {
   const [resourceType, setResourceType] = useState('');
   const [action, setAction] = useState('');
   const [page, setPage] = useState(1);
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -22,19 +23,20 @@ export function AuditLogsPage() {
       .then((data) => { setItems(data.items); setPagination(data.pagination); setState('ready'); })
       .catch((err) => { if (err.name === 'AbortError') return; setState('error'); });
     return () => controller.abort();
-  }, [resourceType, action, page]);
+  }, [resourceType, action, page, reloadToken]);
 
   return (
     <div className="admin-page">
       <h1>Audit logs</h1>
 
       <div className="admin-toolbar">
-        <select className="form-select" value={resourceType} onChange={(e) => { setPage(1); setResourceType(e.target.value); }}>
+        <select className="form-select" aria-label="Filter audit logs by resource type" value={resourceType} onChange={(e) => { setPage(1); setResourceType(e.target.value); }}>
           <option value="">All resource types</option>
           {RESOURCE_TYPES.map((r) => <option key={r} value={r}>{r}</option>)}
         </select>
         <input
           className="form-control"
+          aria-label="Filter audit logs by action"
           placeholder="Filter by action (e.g. destination.publish)…"
           value={action}
           onChange={(e) => { setPage(1); setAction(e.target.value); }}
@@ -42,13 +44,22 @@ export function AuditLogsPage() {
       </div>
 
       {state === 'loading' ? <AdminState icon={Loader2} title="Loading audit logs…" /> : null}
-      {state === 'error' ? <AdminState icon={AlertCircle} title="Couldn't load audit logs">Check your connection and try again.</AdminState> : null}
+      {state === 'error' ? (
+        <AdminState
+          icon={AlertCircle}
+          title="Couldn't load audit logs"
+          actions={<button type="button" className="btn btn-ghost btn-sm" onClick={() => setReloadToken((t) => t + 1)}>Try again</button>}
+        >
+          Check your connection and try again.
+        </AdminState>
+      ) : null}
 
       {state === 'ready' ? (
         <>
           <DataTable
             rows={items}
             keyField="id"
+            label="Audit log table"
             emptyMessage="No administrative activity matches these filters."
             columns={[
               { key: 'summary', header: 'Action', render: (l) => <strong>{l.summary}</strong> },

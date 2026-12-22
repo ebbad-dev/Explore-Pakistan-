@@ -13,7 +13,8 @@ export const REVIEW_STATUS_FILTERS = ['pending', 'published', 'rejected', 'all']
 export const REVIEW_STATUS_LABELS = { pending: 'Pending', published: 'Published', rejected: 'Rejected', all: 'All statuses' };
 
 export function ReviewStatusBadge({ status }) {
-  const tone = status === 'published' ? 'admin-badge-published' : 'admin-badge-draft';
+  const tones = { pending: 'admin-badge-warning', published: 'admin-badge-published', rejected: 'admin-badge-danger' };
+  const tone = tones[status] || 'admin-badge-draft';
   return <span className={`admin-badge ${tone}`}>{REVIEW_STATUS_LABELS[status] || status}</span>;
 }
 
@@ -88,6 +89,7 @@ export function ReviewsPage() {
           <DataTable
             rows={items}
             keyField="id"
+            label="Reviews table"
             emptyMessage={status === 'pending' ? 'No reviews are awaiting approval.' : 'No reviews match these filters.'}
             columns={[
               { key: 'author', header: 'Author', render: (r) => r.author?.name || '—' },
