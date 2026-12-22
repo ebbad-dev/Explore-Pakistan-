@@ -2539,3 +2539,66 @@ main { min-height: 60vh; outline: none; }
   .dest-card:has(:focus-visible) .media-img img { transform: none; }
 }
 /* End Phase 14 F3 public editorial polish */
+
+
+/* Phase 14.1 editorial refinement */
+/* Phase 14.1 editorial refinement: header and mobile menu */
+.site-header .site-nav__link:active { background: rgba(128, 128, 128, .22); }
+.mobile-menu :focus-visible { outline-color: var(--saffron-500); }
+.mobile-menu .dialog-head h2 { color: var(--ivory); }
+.mobile-menu__list .mobile-menu__group + .mobile-menu__group { margin-top: var(--space-6); }
+.mobile-menu__group h3 { font-family: var(--font-ui); font-size: .875rem; font-weight: 700; color: var(--saffron-300); margin: 0; padding-bottom: var(--space-2); border-bottom: 1px solid rgba(234, 175, 86, .45); }
+.mobile-menu__group ul { list-style: none; margin: 0; padding: 0 0 0 var(--space-3); }
+.mobile-menu__group a { min-height: 48px; padding: .6rem .2rem; font-size: 1.3rem; line-height: 1.3; gap: var(--space-3); }
+.mobile-menu__group a svg { flex: none; opacity: .6; }
+
+/* Footer */
+.site-footer__finale { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-5); padding-bottom: var(--space-6); margin-bottom: var(--space-6); border-bottom: 1px solid var(--line-dark); }
+.site-footer__finale h2 { font-size: clamp(2.25rem, 5.5vw, 4.5rem); line-height: 1.04; max-width: 15ch; margin: 0; text-wrap: balance; }
+.site-footer .site-footer__cta, .site-footer .site-footer__cta:hover { color: var(--ink-950); text-decoration: none; }
+.site-footer ul a, .site-footer .site-footer__form-link { display: inline-flex; align-items: center; min-height: 44px; }
+.site-footer li { padding: 0; }
+.site-footer .site-footer__form-link { align-self: flex-start; text-decoration: underline; }
+.site-footer .site-footer__contact-links { align-items: center; gap: .6rem; }
+.site-footer .site-footer__contact-pill { min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+.site-footer .site-footer__contact-pill svg { flex: none; }
+.site-footer .site-footer__contact-pill--email:hover { background: var(--teal-700); color: #fff; }
+@media (max-width: 575.98px) {
+  .site-footer__cta { width: 100%; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .site-footer__cta svg { transition: transform .18s var(--ease); }
+  .site-footer__cta:hover svg { transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-footer__cta:focus-visible svg { transform: translateX(3px); }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .site-footer { view-timeline-name: --site-footer; }
+    .site-footer .site-footer__contours { animation: phase141-contour linear both; animation-timeline: --site-footer; animation-range: entry 0% entry 60%; }
+  }
+}
+@keyframes phase141-contour { from { opacity: .12; transform: translateY(24px); } to { opacity: .35; transform: none; } }
+
+/* Hero */
+.hero .hero__video-toggle { width: 44px; height: 44px; }
+.hero__title::after { content: ''; display: block; width: 4rem; height: 3px; margin-top: var(--space-4); background: var(--saffron-500); transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero__title::after { animation: phase141-rule 600ms var(--ease) both; }
+}
+@keyframes phase141-rule { from { transform: scaleX(.25); } to { transform: scaleX(1); } }
+
+/* Not found */
+.trail-lost { position: relative; overflow: hidden; padding: clamp(2.5rem, 7vw, 5rem) clamp(1.25rem, 5vw, 3.5rem); background: var(--paper); border: 1px solid var(--line); border-top: 4px solid var(--saffron-500); border-radius: var(--r-xl); }
+.trail-lost__contours { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .45; pointer-events: none; }
+.trail-lost > :not(.trail-lost__contours) { position: relative; }
+.trail-lost__compass { display: block; color: var(--teal-800); margin-bottom: var(--space-5); }
+.trail-lost__code { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--teal-800); margin-bottom: var(--space-2); }
+.trail-lost__title { font-size: clamp(2.1rem, 6vw, 3.8rem); max-width: 14ch; text-wrap: balance; }
+.trail-lost__text { max-width: 44ch; color: var(--text-muted); }
+.trail-lost__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
+@media (max-width: 479.98px) {
+  .trail-lost__actions .btn { flex: 1 1 100%; }
+}
+/* End Phase 14.1 editorial refinement */

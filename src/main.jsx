@@ -1210,6 +1210,57 @@ function SiteHeader({ onSearch, catalogReady }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const overHero = pathname === '/' && !scrolled;
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const menuButtonRef = useRef(null);
+  const menuRouteFocus = useRef(null);
+  // ScrollToTop deliberately skips route focus while a dialog exits.
+  // A menu navigation completes that handoff after its dialog detaches.
+  useEffect(() => {
+    const pending = menuRouteFocus.current;
+    if (!pending || menuOpen || pathname === pending.from) return;
+    menuRouteFocus.current = null;
+    if (pathname !== pending.to || Date.now() - pending.started > 5000) return;
+    let observer, timer, stopped = false;
+    const stop = () => {
+      stopped = true;
+      observer?.disconnect();
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerdown', stop, true);
+      document.removeEventListener('keydown', stop, true);
+    };
+    const finish = () => {
+      if (stopped || document.querySelector('.mobile-menu[role="dialog"]')) return;
+      if (document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]')) { stop(); return; }
+      const main = document.getElementById('main');
+      const active = document.activeElement;
+      if (!main || main.contains(active)) { stop(); return; }
+      if (active && active !== document.body && active !== document.documentElement && active !== menuButtonRef.current) { stop(); return; }
+      const heading = Array.from(main.querySelectorAll('h1')).find(node => {
+        if (node.closest('[hidden], [inert], [aria-hidden="true"], [aria-busy="true"]')) return false;
+        const style = window.getComputedStyle(node);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      });
+      if (!heading) return;
+      stop();
+      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    };
+    observer = new MutationObserver(finish);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'aria-hidden', 'aria-busy', 'class', 'style'] });
+    document.addEventListener('pointerdown', stop, true);
+    document.addEventListener('keydown', stop, true);
+    timer = window.setTimeout(stop, 5000);
+    finish();
+    return stop;
+  }, [pathname, menuOpen]);
+  const followMenuLink = (event, to) => {
+    const target = to.split(/[?#]/)[0];
+    menuRouteFocus.current = !event.defaultPrevented && event.button === 0 &&
+      !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
+      !to.includes('#') && target !== pathname
+      ? { from: pathname, to: target, started: Date.now() } : null;
+    closeMenu();
+  };
+
   const unread = phase14UseUnread(Boolean(profile.signedIn), profile.ownerKey, pathname);
   return (
     <header className={cx('site-header', overHero ? 'site-header--over' : 'site-header--solid')}>
@@ -1241,14 +1292,25 @@ function SiteHeader({ onSearch, catalogReady }) {
             {ambientPlaying && <span className="sound-pulse-dot" aria-hidden="true" />}
           </button>
           <Link to="/plan" className="btn btn-accent d-none d-lg-inline-flex">Plan a trip</Link>
-          <button type="button" className="icon-btn d-lg-none" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen}><Menu size={22} aria-hidden="true" /></button>
+          <button type="button" className="icon-btn d-lg-none" ref={menuButtonRef} onClick={() => { menuRouteFocus.current = null; setMenuOpen(true); }} aria-label="Open menu" aria-expanded={menuOpen}><Menu size={22} aria-hidden="true" /></button>
         </div>
       </div>
       <Modal open={menuOpen} onClose={closeMenu} title="Menu" variant="side" className="mobile-menu">
         <nav aria-label="Mobile">
           <ul className="mobile-menu__list">
-            {[{ to: '/', label: 'Home' }, ...NAV_LINKS, { to: '/plan', label: 'Plan a trip' }, { to: '/concierge', label: 'Travel concierge' }, { to: '/quiz', label: 'Quiz me' }, { to: '/saved', label: 'Saved & passport' }, { to: '/toolkit', label: 'Travel toolkit' }, { to: '/compare', label: `Compare${comparison.length ? ` (${comparison.length})` : ''}` }, { to: '/account', label: authStatus === 'loading' ? 'Account' : profile.signedIn ? 'Your account' : 'Sign in' }, ...(profile.signedIn ? [{ to: '/account#notifications', label: unread > 0 ? `Notifications (${unread})` : 'Notifications' }] : [])].map((l) => (
-              <li key={l.to}><NavLink to={l.to} end={l.to === '/'} onClick={closeMenu}>{l.label}<ChevronRight size={18} aria-hidden="true" /></NavLink></li>
+            {[
+              { id: 'discover', title: 'Discover', links: [{ to: '/', label: 'Home' }, ...NAV_LINKS.slice(0, 4), { to: '/quiz', label: 'Quiz me' }] },
+              { id: 'plan', title: 'Plan', links: [{ to: '/plan', label: 'Plan a trip' }, { to: '/concierge', label: 'Travel concierge' }, { to: '/toolkit', label: 'Travel toolkit' }, { to: '/compare', label: `Compare${comparison.length ? ` (${comparison.length})` : ''}` }] },
+              { id: 'you', title: 'You and support', links: [{ to: '/saved', label: 'Saved & passport' }, { to: '/account', label: authStatus === 'loading' ? 'Account' : profile.signedIn ? 'Your account' : 'Sign in' }, ...(profile.signedIn ? [{ to: '/account#notifications', label: unread > 0 ? `Notifications (${unread})` : 'Notifications' }] : []), ...NAV_LINKS.slice(4)] },
+            ].map((group) => (
+              <li key={group.id} className="mobile-menu__group">
+                <h3 id={`mobile-menu-${group.id}`}>{group.title}</h3>
+                <ul aria-labelledby={`mobile-menu-${group.id}`}>
+                  {group.links.map((l) => (
+                    <li key={l.to}><NavLink to={l.to} end={l.to === '/'} onClick={(event) => followMenuLink(event, l.to)}>{l.label}<ChevronRight size={18} aria-hidden="true" /></NavLink></li>
+                  ))}
+                </ul>
+              </li>
             ))}
           </ul>
         </nav>
@@ -1424,6 +1486,10 @@ function SiteFooter() {
     <footer className="site-footer">
       <ContourArt className="site-footer__contours" tone="dark" />
       <div className="container-wide">
+        <div className="site-footer__finale">
+          <h2>Where will Pakistan take you next?</h2>
+          <Link to="/plan" className="btn btn-accent site-footer__cta">Start your itinerary <ArrowRight size={18} aria-hidden="true" /></Link>
+        </div>
         <div className="row g-4 g-lg-5">
           <div className="col-lg-4">
             <Wordmark />
@@ -1431,7 +1497,7 @@ function SiteFooter() {
             <p className="site-footer__note">Package prices are operators’ published starting rates, checked {formatDate(PRICE_SNAPSHOT_DATE)}. Always confirm the final price and availability with the operator.</p>
             <div className="site-footer__contact-direct">
               <span className="site-footer__contact-label">Explore Pakistan Support:</span>
-              <div className="site-footer__contact-links">
+              <div className="site-footer__contact-links site-footer__base-links">
                 <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="site-footer__contact-pill site-footer__contact-pill--whatsapp" title={`WhatsApp: ${CONTACT_WHATSAPP_DISPLAY}`}>
                   <WhatsAppMark size={16} /> <span>{CONTACT_WHATSAPP_DISPLAY}</span>
                 </a>
@@ -1439,6 +1505,7 @@ function SiteFooter() {
                   <Mail size={16} /> <span>{CONTACT_EMAIL}</span>
                 </a>
               </div>
+              <Link to="/contact" className="site-footer__form-link">Contact form</Link>
             </div>
           </div>
           <div className="col-6 col-md-3 col-lg-2">
@@ -1470,11 +1537,8 @@ function SiteFooter() {
             </ul>
           </div>
           <div className="col-6 col-md-3 col-lg-2">
-            <h3>Contact Us</h3>
+            <h3>About</h3>
             <ul>
-              <li><Link to="/contact">Contact form</Link></li>
-              <li><a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="footer-contact-link"><WhatsAppMark size={15} /> WhatsApp</a></li>
-              <li><a href={mailtoHref} className="footer-contact-link"><Mail size={15} /> Email</a></li>
               <li><Link to="/about">About & travel</Link></li>
               <li><Link to="/faq">FAQ</Link></li>
             </ul>
@@ -1482,11 +1546,6 @@ function SiteFooter() {
         </div>
         <div className="site-footer__base">
           <span>© {new Date().getFullYear()} Explore Pakistan</span>
-          <div className="site-footer__base-links">
-            <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="footer-contact-link"><WhatsAppMark size={14} /> {CONTACT_WHATSAPP_DISPLAY}</a>
-            <span aria-hidden="true">•</span>
-            <a href={mailtoHref} className="footer-contact-link"><Mail size={14} /> {CONTACT_EMAIL}</a>
-          </div>
         </div>
       </div>
     </footer>
@@ -2039,7 +2098,7 @@ function Hero({ catalogReady }) {
         <h1 id="hero-title" className="hero__title">
           Pakistan, beyond the expected.
         </h1>
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25, duration: 0.55 }}>
+        <div className="hero__body">
           <p className="hero__lead">Glacial lakes, Mughal cities, desert forts and an empty coastline. Find the right place, see what tours really cost, and plan the journey.</p>
           <form className="hero-search" role="search" onSubmit={submit}>
             <label htmlFor="hero-q" className="visually-hidden">Search destinations</label>
@@ -2054,7 +2113,7 @@ function Hero({ catalogReady }) {
             <Link to="/explore" className="btn btn-light-solid">Explore destinations</Link>
             <button type="button" className="btn btn-outline-light-soft" disabled={!catalogReady} onClick={() => setConciergeOpen(true)}><Compass size={16} aria-hidden="true" /> Plan with the concierge</button>
           </div>
-        </motion.div>
+        </div>
       </div>
       <a href="#featured" className={cx('hero__scroll', scrolled && 'is-hidden')} aria-label="Scroll to featured destinations">
         <ArrowDown size={18} aria-hidden="true" />
@@ -7558,9 +7617,18 @@ function NotFoundPage() {
   useDocumentTitle('Page not found');
   return (
     <div className="page container-narrow">
-      <EmptyState level={1} icon={Compass} title="This trail doesn’t lead anywhere" actions={<><Link to="/" className="btn btn-primary">Go home</Link><Link to="/explore" className="btn btn-ghost">Explore destinations</Link></>}>
-        The page may have moved, or the link was mistyped.
-      </EmptyState>
+      <section className="trail-lost" aria-labelledby="trail-lost-title">
+        <ContourArt className="trail-lost__contours" />
+        <Compass className="trail-lost__compass" size={44} strokeWidth={1.5} aria-hidden="true" />
+        <p className="trail-lost__code">Error 404</p>
+        <h1 id="trail-lost-title" className="trail-lost__title">This trail doesn’t lead anywhere</h1>
+        <p className="trail-lost__text">The page may have moved, or the link was mistyped.</p>
+        <div className="trail-lost__actions">
+          <Link to="/" className="btn btn-primary">Go home</Link>
+          <Link to="/explore" className="btn btn-ghost">Explore destinations</Link>
+          <Link to="/map" className="btn btn-ghost"><MapIcon size={16} aria-hidden="true" /> Open the map</Link>
+        </div>
+      </section>
     </div>
   );
 }
