@@ -59,6 +59,13 @@ describe('Groq provider adapter', () => {
     MockGroq.mockClear();
   });
 
+  it('uses low reasoning for GPT-OSS and stops tool selection on the final bounded call', async () => {
+    mockCreate.mockResolvedValue(successResponse());
+    const tools = [{ type: 'function', function: { name: 'lookup' } }];
+    await makeProvider().generateReply({ messages: [{ role: 'user', content: 'Hi' }], instructions: 'sys', tools, finalCall: true });
+    expect(mockCreate.mock.calls[0][0]).toMatchObject({ reasoning_effort: 'low', include_reasoning: false, tool_choice: 'none', tools });
+  });
+
   it('sends a request through chat.completions.create using the configured model', async () => {
     mockCreate.mockResolvedValue(successResponse());
     const provider = makeProvider({ model: 'openai/gpt-oss-120b' });

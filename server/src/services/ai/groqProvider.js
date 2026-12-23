@@ -27,7 +27,7 @@ export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }
     // the caller, so there is exactly one place that ever decides what the
     // model's system instructions are (brief §9/§14: never built from or
     // overridable by user/tool content).
-    async generateReply({ messages, instructions, tools, signal }) {
+    async generateReply({ messages, instructions, tools, signal, finalCall = false }) {
       const { AuthenticationError, PermissionDeniedError, RateLimitError, APIConnectionTimeoutError, APIConnectionError, InternalServerError, APIUserAbortError } = await import('groq-sdk');
       const groq = await getClient();
 
@@ -48,7 +48,8 @@ export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }
           model,
           messages: fullMessages,
           max_completion_tokens: maxOutputTokens,
-          ...(tools?.length ? { tools } : {}),
+          ...(tools?.length ? { tools, ...(finalCall ? { tool_choice: "none" } : {}) } : {}),
+          ...(/^openai\/gpt-oss-/.test(model) ? { reasoning_effort: "low", include_reasoning: false } : {}),
         }, { signal });
       } catch (err) {
         // Checked by HTTP status first, not only by SDK class — Groq's
