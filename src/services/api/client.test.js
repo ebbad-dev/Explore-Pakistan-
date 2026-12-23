@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { apiFetch, fetchAllPages, ApiError } from './client.js';
+import { apiFetch, fetchAllPages, ApiError, resolveApiBaseUrl } from './client.js';
 
 function jsonResponse(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) };
@@ -62,5 +62,16 @@ describe('fetchAllPages', () => {
     const items = await fetchAllPages('/destinations');
     expect(items).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }]);
     expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('deployment API origin', () => {
+  it('defaults production builds to a same-origin API, never browser localhost', () => {
+    expect(resolveApiBaseUrl(undefined, true)).toBe('/api/v1');
+    expect(resolveApiBaseUrl('  ', true)).toBe('/api/v1');
+  });
+  it('preserves local development and an explicitly configured API', () => {
+    expect(resolveApiBaseUrl(undefined, false)).toBe('http://localhost:4000/api/v1');
+    expect(resolveApiBaseUrl(' https://api.example.invalid/api/v1/ ', true)).toBe('https://api.example.invalid/api/v1');
   });
 });

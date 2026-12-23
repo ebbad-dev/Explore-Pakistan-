@@ -2,7 +2,16 @@
 // envelope (server/src/utils/apiResponse.js) — the one place that knows that
 // shape, so callers just get data back or a thrown ApiError.
 
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/v1').replace(/\/+$/, '');
+export function resolveApiBaseUrl(configured, production) {
+  const selected = typeof configured === 'string' && configured.trim()
+    ? configured.trim()
+    : production ? '/api/v1' : 'http://localhost:4000/api/v1';
+  return selected.replace(/\/+$/, '');
+}
+
+// A production build must never silently send public visitors to their own localhost.
+// The deployment's same-origin proxy forwards /api/v1 to the selected HTTPS backend.
+export const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL, import.meta.env.PROD);
 
 export class ApiError extends Error {
   constructor(message, status, errors = []) {
