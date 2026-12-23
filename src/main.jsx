@@ -25,6 +25,7 @@ import {
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './style.css';
 import AtlasPreview from './components/AtlasPreview.jsx';
+import { DocumentCentre } from './account/DocumentCentre.jsx';
 // Reviewed, locally bundled destination photography.
 import MEDIA from './data/destination-media.json';
 
@@ -6661,6 +6662,7 @@ function AccountPage() {
         <Eyebrow>Account</Eyebrow>
         <h1>Salaam, {profile.name}</h1>
         <p className="page-lead">Signed in on this device as {profile.email}.</p>
+        <p><Link to="/account/documents">Open your document centre</Link></p>
       </header>
       <div className="dash-grid phase14-account">
         <Link to="/membership" className={cx('dash-card dash-card--plan', `dash-card--${plan.id}`)}><Crown size={20} aria-hidden="true" /><span className="muted small">Membership</span><strong>{plan.name}</strong><span className="small">{membershipData?.membership ? `Active until ${formatDate(membershipData.membership.expiresAt)}` : plan.pricePkr ? `${formatPkr(plan.pricePkr)} / year · Upgrade` : 'Free · See plans'}</span></Link>
@@ -7613,6 +7615,11 @@ function Phase14OwnerSummary({ kind, id, profile, authStatus }) {
   );
 }
 
+function DocumentCentrePage() {
+  const { profile, authStatus } = useApp();
+  return <DocumentCentre profile={profile} authStatus={authStatus} />;
+}
+
 function NotFoundPage() {
   useDocumentTitle('Page not found');
   return (
@@ -7741,6 +7748,7 @@ function AppShell() {
             <Route path="/toolkit" element={<ToolkitPage />} />
             <Route path="/membership" element={<MembershipPage />} />
             <Route path="/account" element={<AccountPage />} />
+            <Route path="/account/documents" element={<DocumentCentrePage />} />
             <Route path="/account/inquiries/:id" element={<Phase14SummaryPage kind="inquiry" />} />
             <Route path="/account/enquiries/:id" element={<Phase14SummaryPage kind="enquiry" />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />

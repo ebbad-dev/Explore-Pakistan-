@@ -267,6 +267,45 @@ these checks are the real, independent security boundary.
 | PATCH | `/admin/reviews/:id/status` | required | Body (`.strict()`): `{status: 'published'}` or `{status: 'rejected', reason}` (reason mandatory, trimmed, non-empty, ≤500 chars). No `moderatedByAdminId`/`moderatedAt`/`userId`/`destinationId`/`moderation` accepted — moderator identity/timestamp always come from the session/server clock. `409` for an invalid transition or resubmitting the current status. **Response is `review.toObject()`** (`_id`, raw `userId`/`destinationId`) — a different shape than the list/detail view above; see `docs/REVIEWS.md` §7. Creates a `review.publish`/`review.reject` audit entry and a `review.published`/`review.rejected` notification for the author (fail-safe — a notification failure never fails this request). |
 | DELETE | `/admin/reviews/:id` | required | Permanent. Destination and author account untouched. Creates a `review.delete` audit entry; no notification. |
 
+### Enquiry CSV report — D2
+
+`GET /admin/reports/enquiries.csv` — admin only (`401`/`403` as above), read-only,
+no CSRF. It writes nothing, including no audit-log entry.
+
+| Query | Required | Meaning |
+|---|---|---|
+| `from`, `to` | yes | Real `YYYY-MM-DD` dates, inclusive, matched against the **submission** time as calendar days in Pakistan (Asia/Karachi, UTC+05:00). At most 366 days. |
+| `type` | no | `all` (default), `booking` or `supplier`. |
+| `status` | no | A status valid for the chosen `type`. With `all`, a status that only one record type has returns only that type. |
+
+Any other parameter or invalid value is `400`. More than 5,000 matching records is
+`422`; the report is never silently truncated.
+
+The response is `text/csv; charset=utf-8` (with a byte-order mark), sent as an
+attachment with `Cache-Control: no-store, private` and `X-Report-Row-Count`. No
+match gives a header row only. Fields are RFC 4180 quoted, and text that a
+spreadsheet could run as a formula is prefixed with `'`.
+
+Columns: record type, reference, status, submitted time (`+05:00`), requested
+start and end dates, flexible dates, travellers, and subject (package title, or
+supplier business type). Customer, operator and supplier names, emails, phones,
+free-text requirements, notes and internal ids are never loaded or exported.
+
+The admin UI is at `/admin/reports`, linked from the booking-inquiry and
+supplier-enquiry lists.
+
+## Traveller document centre — D2
+
+`/account/documents` is a frontend route, linked from `/account`. It lists the
+signed-in traveller's own records through the existing `GET /booking-requests/my`
+and `GET /supplier-enquiries/my` endpoints (20 per page) and links to the existing
+printable summaries at `/account/inquiries/:id` and `/account/enquiries/:id`.
+Guests are asked to sign in and no owner endpoint is called.
+
+These summaries are not receipts, tickets or booking confirmations. They can be
+printed from the browser. Generated PDF download is **pending** (D1b): it needs a
+pinned PDF library and a licensed Urdu font.
+
 ## Error shapes
 
 A validation failure (`400`) includes `errors: [{ path, message }, ...]` per

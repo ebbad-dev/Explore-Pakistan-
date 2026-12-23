@@ -24,6 +24,7 @@ import { SupplierEnquiryDetailPage } from './pages/SupplierEnquiryDetailPage.jsx
 import { MembershipsPage } from './pages/MembershipsPage.jsx';
 import { PaymentsPage } from './pages/PaymentsPage.jsx';
 import { PaymentDetailPage } from './pages/PaymentDetailPage.jsx';
+import { ReportsExportPage } from './pages/ReportsExportPage.jsx';
 import './admin.css';
 
 // Frontend route protection is UX only — every admin API call this area
@@ -87,6 +88,7 @@ export function AdminApp({ profile }) {
             <Route path="/admin/suppliers/:id" element={<SupplierDetailPage />} />
             <Route path="/admin/supplier-enquiries" element={<SupplierEnquiriesPage />} />
             <Route path="/admin/supplier-enquiries/:id" element={<SupplierEnquiryDetailPage />} />
+            <Route path="/admin/reports" element={<ReportsExportPage />} />
             <Route path="/admin/memberships" element={<MembershipsPage />} />
             <Route path="/admin/payments" element={<PaymentsPage />} />
             <Route path="/admin/payments/:id" element={<PaymentDetailPage />} />

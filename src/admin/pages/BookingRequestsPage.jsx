@@ -47,6 +47,7 @@ export function BookingRequestsPage() {
           <option value="">All statuses</option>
           {BOOKING_STATUS_IDS.map((s) => <option key={s} value={s}>{BOOKING_STATUS_LABELS[s]}</option>)}
         </select>
+        <Link to="/admin/reports" className="btn btn-ghost">Export CSV report</Link>
       </div>
 
       {state === 'loading' ? <AdminState icon={Loader2} title="Loading inquiries…" /> : null}

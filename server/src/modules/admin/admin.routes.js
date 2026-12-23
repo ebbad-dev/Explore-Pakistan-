@@ -60,6 +60,8 @@ import {
 import {
   listAdminMembershipsQuerySchema, listAdminPaymentsQuerySchema, paymentIdParamSchema, refundPaymentSchema,
 } from '../memberships/membership.validation.js';
+import { exportEnquiriesCsv, noStore } from '../reports/report.controller.js';
+import { enquiryReportQuerySchema } from '../reports/report.validation.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -70,6 +72,9 @@ export const adminRouter = Router();
 adminRouter.use(authenticate, authorize('admin'));
 
 adminRouter.get('/dashboard', getDashboard);
+
+// Read-only CSV export; inherits the admin role check above.
+adminRouter.get('/reports/enquiries.csv', noStore, validate(enquiryReportQuerySchema, 'query'), exportEnquiriesCsv);
 
 adminRouter.get('/destinations', validate(listAdminDestinationsQuerySchema, 'query'), listAdminDestinations);
 adminRouter.get('/destinations/:id', validate(destinationIdParamSchema, 'params'), getAdminDestination);

@@ -49,6 +49,7 @@ export function SupplierEnquiriesPage() {
           <option value="">All statuses</option>
           {SUPPLIER_ENQUIRY_STATUS_IDS.map((s) => <option key={s} value={s}>{SUPPLIER_ENQUIRY_STATUS_LABELS[s]}</option>)}
         </select>
+        <Link to="/admin/reports" className="btn btn-ghost">Export CSV report</Link>
       </div>
 
       {state === 'loading' ? <AdminState icon={Loader2} title="Loading enquiries…" /> : null}

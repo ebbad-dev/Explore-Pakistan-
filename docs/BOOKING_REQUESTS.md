@@ -98,6 +98,16 @@ to both. The `BookingRequest`'s own `packageSnapshot` stays independently readab
 regardless (it doesn't depend on the live `Package` document existing), but the live
 reference itself is still guarded, per the brief's explicit instruction.
 
+## Documents and reports (D2)
+
+Travellers find printable summaries of their own inquiries and supplier enquiries
+at `/account/documents`. Administrators can export a CSV report without personal
+details from `/admin/reports`. See `docs/API_DOCUMENTATION.md` for the rules.
+Generated PDF download is not implemented (pending D1b).
+
+Tests: `server/tests/admin.enquiryReport.test.js`,
+`src/documentCentre.test.jsx`, `src/admin/pages/ReportsExportPage.test.jsx`.
+
 ## Testing
 
 - **Model**: `server/tests/bookingRequest.model.test.js` — defaults, required fields,
