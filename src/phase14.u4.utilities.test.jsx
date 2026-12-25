@@ -52,7 +52,7 @@ describe('U4 concierge', () => {
     expect(screen.getByLabelText('Send').disabled).toBe(true);
     expect(screen.getByText('Where would you like to go?')).toBeTruthy();
     expect(root.querySelectorAll('.suggestion-chip').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Voice input and read-aloud are unavailable/)).toBeTruthy();
+    expect(screen.getByText(/Voice input isn.t offered/)).toBeTruthy();
   });
 
   it('sends Urdu text unchanged and renders messages direction-aware', async () => {

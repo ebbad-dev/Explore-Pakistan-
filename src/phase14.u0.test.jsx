@@ -314,7 +314,7 @@ function contrast(a, b) {
 describe('U0 stylesheet contrast matrix', () => {
   it('resolves the semantic roles from the existing palette and removes undefined colour references', () => {
     expect(root['--text-link']).toBe('var(--teal-800)');
-    expect(root['--border-control'].toUpperCase()).toBe('#7D8B88');
+    expect(root['--border-control'].toUpperCase()).toBe('#8A7866');
     for (const name of ['--teal-300', '--teal-600', '--saffron-400']) {
       expect(resolve(`var(${name})`)).toMatch(/^#[\da-f]{6}$/i);
     }
