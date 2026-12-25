@@ -2627,9 +2627,11 @@ main { min-height: 60vh; outline: none; }
   overflow: hidden;
   background: var(--ink-950);
   clip-path: circle(150% at 50% 42%);
+}
+.splash--closing {
+  clip-path: circle(0% at var(--splash-ox, 50%) var(--splash-oy, 42%));
   transition: clip-path 900ms cubic-bezier(.6, 0, .3, 1);
 }
-.splash--closing { clip-path: circle(0% at 50% 42%); }
 .splash__globe {
   position: absolute;
   top: 50%;

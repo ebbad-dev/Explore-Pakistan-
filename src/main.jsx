@@ -7852,7 +7852,10 @@ function SplashScreen() {
   const [skip] = useState(() => readSplashSkip(pathname));
   const [closing, setClosing] = useState(false);
   const [done, setDone] = useState(skip);
+  const [origin, setOrigin] = useState(null);
   const globeRef = useRef(null);
+  const hostRef = useRef(null);
+  const portalRef = useRef(null);
 
   useEffect(() => {
     if (skip) return undefined;
@@ -7872,6 +7875,15 @@ function SplashScreen() {
       const remaining = Math.max(0, SPLASH_MIN_MS - (Date.now() - start));
       window.setTimeout(() => {
         if (cancelled) return;
+        // Open from the "o" in Explore: the one true literal reading of "opens into a 3D world".
+        if (portalRef.current && hostRef.current) {
+          const o = portalRef.current.getBoundingClientRect();
+          const host = hostRef.current.getBoundingClientRect();
+          setOrigin({
+            x: `${(((o.left + o.right) / 2 - host.left) / host.width) * 100}%`,
+            y: `${(((o.top + o.bottom) / 2 - host.top) / host.height) * 100}%`,
+          });
+        }
         setClosing(true);
         window.setTimeout(() => { if (!cancelled) setDone(true); }, SPLASH_CLOSE_MS);
       }, remaining);
@@ -7881,8 +7893,9 @@ function SplashScreen() {
   }, [skip]);
 
   if (done) return null;
+  const style = origin ? { '--splash-ox': origin.x, '--splash-oy': origin.y } : undefined;
   return (
-    <div className={cx('splash', closing && 'splash--closing')} aria-hidden="true">
+    <div className={cx('splash', closing && 'splash--closing')} aria-hidden="true" ref={hostRef} style={style}>
       <div className="splash__globe" ref={globeRef} />
       <div className="splash__mark">
         {SPLASH_WORDS.map(([word, em], wi) => (
@@ -7890,6 +7903,7 @@ function SplashScreen() {
             {[...word].map((ch, i) => (
               <motion.span
                 key={i}
+                ref={wi === 0 && ch === 'o' ? portalRef : undefined}
                 initial={{ opacity: 0, y: '.4em' }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: .22 + (wi * word.length + i) * .035, duration: .5, ease: [.2, .75, .25, 1] }}
