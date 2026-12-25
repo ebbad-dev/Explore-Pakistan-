@@ -57,8 +57,12 @@ export function createSafepayProvider({ apiKey, secretKey, webhookSecret, sandbo
       const signature = req.headers?.['x-sfpy-signature'], body = req.body;
       if (typeof signature !== 'string' || !/^[a-fA-F0-9]{128}$/.test(signature) || !body?.data || typeof body.data !== 'object') throw new Error('Invalid webhook signature or payload.');
       // Safepay documented SHA-512 HMAC, SDK payload data serialization.
-      const digest = crypto.createHmac('sha512', webhookSecret).update(JSON.stringify(body.data)).digest();
-      if (!crypto.timingSafeEqual(Buffer.from(signature, 'hex'), digest)) throw new Error('Invalid webhook signature.');
+      const actual = Buffer.from(signature, 'hex');
+      const matchesSignature = (payload) => crypto.timingSafeEqual(actual, crypto.createHmac('sha512', webhookSecret).update(payload).digest());
+      // Verify either exact raw JSON bytes or the SDK data-object representation.
+      const signedRawEnvelope = Buffer.isBuffer(req.rawBody) && matchesSignature(req.rawBody);
+      const signedData = matchesSignature(JSON.stringify(body.data));
+      if (!signedRawEnvelope && !signedData) throw new Error('Invalid webhook signature.');
       if (body.version !== '2.0.0' || body.merchant_api_key !== apiKey || !trackerId(body.data.tracker) ||
           !['payment.succeeded','payment.failed'].includes(body.type)) return { ignored: true };
       // Webhook merely triggers trusted reporter reconciliation, never activation.
