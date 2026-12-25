@@ -11,6 +11,8 @@ import { createSafepayProvider } from './safepayProvider.js';
 // "payment provider not configured" rather than ever pretending to charge
 // anyone). PayFast is checked first per the brief's instruction to
 // evaluate it ahead of Safepay.
+const safepayReady = () => Boolean(process.env.SAFEPAY_API_KEY && process.env.SAFEPAY_SECRET_KEY &&
+  process.env.SAFEPAY_WEBHOOK_SECRET && ['sandbox', 'production'].includes(process.env.SAFEPAY_ENV));
 let provider;
 export function getPaymentProvider() {
   if (!provider) {
@@ -19,7 +21,7 @@ export function getPaymentProvider() {
         merchantId: process.env.PAYFAST_MERCHANT_ID,
         securedKey: process.env.PAYFAST_SECURED_KEY,
       });
-    } else if (process.env.SAFEPAY_API_KEY && process.env.SAFEPAY_SECRET_KEY) {
+    } else if (safepayReady()) {
       provider = createSafepayProvider({
         apiKey: process.env.SAFEPAY_API_KEY,
         secretKey: process.env.SAFEPAY_SECRET_KEY,
@@ -42,7 +44,7 @@ export function getPaymentProvider() {
 export function isRealPaymentProviderConfigured() {
   return Boolean(
     (process.env.PAYFAST_MERCHANT_ID && process.env.PAYFAST_SECURED_KEY)
-    || (process.env.SAFEPAY_API_KEY && process.env.SAFEPAY_SECRET_KEY),
+    || safepayReady(),
   );
 }
 

@@ -164,7 +164,8 @@ export const verifyMyPayment = asyncHandler(async (req, res) => {
   }
 
   const provider = getPaymentProvider();
-  const result = await provider.verifyPayment({ providerOrderId: payment.providerOrderId, providerTransactionId: payment.providerTransactionId });
+  if (provider.name !== payment.provider) throw new ApiError(409, 'Payment provider no longer matches this order.');
+  const result = await provider.verifyPayment({ providerOrderId: payment.providerOrderId, providerTransactionId: payment.providerTransactionId, orderRef: payment.orderRef, amount: payment.amount, currency: payment.currency });
   payment.events.push({ source: 'server_verify', payload: result.raw || {} });
 
   if (result.status === 'completed') {
@@ -246,7 +247,12 @@ export const handleWebhook = asyncHandler(async (req, res) => {
     return;
   }
 
+  if (event.ignored || (!event.providerOrderId && !event.providerTransactionId)) {
+    res.status(200).json({ received: true, ignored: true });
+    return;
+  }
   const payment = await Payment.findOne({
+    provider: provider.name,
     $or: [
       { providerOrderId: event.providerOrderId },
       ...(event.providerTransactionId ? [{ providerTransactionId: event.providerTransactionId }] : []),
@@ -261,6 +267,11 @@ export const handleWebhook = asyncHandler(async (req, res) => {
   }
 
   payment.events.push({ source: 'webhook', payload: event.raw || {} });
+  if (provider.name === 'safepay' && payment.status === 'pending') {
+    const result = await provider.verifyPayment({ providerOrderId: payment.providerOrderId, orderRef: payment.orderRef, amount: payment.amount, currency: payment.currency });
+    payment.events.push({ source: 'server_verify', payload: result.raw || {} });
+    event = result;
+  }
 
   if (event.status === 'completed') {
     await finalizePaymentCompleted(payment, event.providerTransactionId);

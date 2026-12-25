@@ -1,103 +1,68 @@
 import crypto from 'node:crypto';
 import { PaymentProvider } from './paymentProvider.js';
 
-// Safepay (getsafepay.com) adapter — the brief's documented alternative to
-// PayFast. Reconstructed from Safepay's public help-center articles and
-// SDK READMEs (sandbox base URL, public/secret API keys, a webhook secret
-// found under Developers > API > Endpoints, and a tracker-token-based
-// checkout redirect), since no credentials exist for this project to test
-// against directly (see docs/PHASE_13_AUDIT.md). Two different order-
-// creation endpoint paths appear across sources of differing age
-// (`/order/v1/init` in an older example, `/order/payments/v3/` in the
-// current Node SDK's example) — this adapter uses the newer one, but it
-// has not been exercised against a live sandbox and must be confirmed by
-// whoever obtains real Safepay sandbox credentials before going live.
-//
-// Webhook signature: Safepay's own docs describe an HMAC signature sent in
-// an `X-SFPY-SIGNATURE` header, computed from the raw webhook body using
-// the merchant's webhook secret, hex-encoded. The specific hash algorithm
-// (assumed SHA-256 below, the overwhelmingly standard default for this
-// pattern) is not stated explicitly in any source found during research —
-// if that assumption is wrong, a genuine webhook will simply fail to
-// verify (fail closed, never fail open) until corrected.
-const SANDBOX_BASE_URL = 'https://sandbox.api.getsafepay.com';
-const PRODUCTION_BASE_URL = 'https://api.getsafepay.com';
-
+// v3 contract checked against actual Safepay sandbox on 2026-12-25:
+// create 201, reporter 200, merchant passport 200 and /embedded/ hosted
+// checkout rendered PKR 100.00. Legacy /order/v1/init returns 404.
 export function createSafepayProvider({ apiKey, secretKey, webhookSecret, sandbox = true }) {
-  const baseUrl = sandbox ? SANDBOX_BASE_URL : PRODUCTION_BASE_URL;
-
+  if (!apiKey || !secretKey) throw new Error('Safepay credentials are not configured.');
+  const environment = sandbox ? 'sandbox' : 'production';
+  const base = sandbox ? 'https://sandbox.api.getsafepay.com' : 'https://api.getsafepay.com';
+  const checkoutBase = sandbox ? 'https://sandbox.api.getsafepay.com/embedded/' : 'https://getsafepay.com/embedded/';
+  const headers = { 'Content-Type': 'application/json', 'X-SFPY-MERCHANT-SECRET': secretKey };
+  const request = async (path, body) => {
+    const response = await fetch(base + path, { headers, ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }), signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('Safepay request failed (' + response.status + ').');
+    return response.json();
+  };
+  const trackerId = (value) => typeof value === 'string' && /^track_[a-zA-Z0-9-]+$/.test(value);
+  const minor = (amount) => Math.round(amount * 100);
+  const orderId = (t) => { const value = t?.metadata?.order_id ?? t?.metadata?.data?.order_id; return typeof value === 'object' ? value?.value : value; };
+  const merchant = (t) => typeof t?.client === 'object' ? t.client.api_key : t?.client;
+  const matches = (t, { providerOrderId, orderRef, amount, currency }) => (
+    trackerId(t?.token) && t.token === providerOrderId && merchant(t) === apiKey &&
+    t.environment === environment && t.mode === 'payment' && orderId(t) === orderRef &&
+    Number.isFinite(amount) && t.purchase_totals?.base_amount?.amount === minor(amount) &&
+    t.purchase_totals?.base_amount?.currency === currency
+  );
   return new (class SafepayProvider extends PaymentProvider {
-    // eslint-disable-next-line class-methods-use-this
     get name() { return 'safepay'; }
-
-    // eslint-disable-next-line class-methods-use-this
     async createCheckoutSession({ orderRef, amount, currency, returnUrl, cancelUrl }) {
-      const res = await fetch(`${baseUrl}/order/payments/v3/`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          client: apiKey,
-          amount: Math.round(amount * 100), // minor units, matching the SDK examples' integer amounts
-          currency,
-          merchant_metadata: { order_ref: orderRef },
-          intent: 'CYBERSOURCE',
-          mode: 'payment',
-        }),
+      if (!Number.isFinite(amount) || amount <= 0 || currency !== 'PKR') throw new Error('Invalid Safepay checkout amount.');
+      const data = await request('/order/payments/v3/', {
+        merchant_api_key: apiKey, amount: minor(amount), currency, intent: 'CYBERSOURCE', mode: 'payment', entry_mode: 'raw',
+        metadata: { source: 'explore-pakistan', order_id: orderRef },
       });
-      if (!res.ok) throw new Error(`Safepay order creation failed (${res.status}).`);
-      const data = await res.json();
-      const tracker = data?.data?.tracker || data?.tracker;
-      if (!tracker) throw new Error('Safepay did not return a tracker token for this order.');
-
-      const checkoutUrl = new URL('/checkout/', sandbox ? 'https://sandbox.getsafepay.com' : 'https://getsafepay.com');
-      checkoutUrl.searchParams.set('tracker', tracker);
-      checkoutUrl.searchParams.set('source', 'hosted');
-      checkoutUrl.searchParams.set('env', sandbox ? 'sandbox' : 'production');
-      checkoutUrl.searchParams.set('cancel_url', cancelUrl);
-      checkoutUrl.searchParams.set('redirect_url', returnUrl);
-
-      return { checkoutUrl: checkoutUrl.toString(), method: 'GET', providerOrderId: tracker };
+      const t = data?.data?.tracker;
+      if (!matches(t, { providerOrderId: t?.token, orderRef, amount, currency })) throw new Error('Safepay returned an inconsistent checkout tracker.');
+      const auth = await request('/client/passport/v1/token', {});
+      if (typeof auth?.data !== 'string' || !auth.data) throw new Error('Safepay did not return a checkout passport.');
+      const url = new URL(checkoutBase);
+      url.search = new URLSearchParams({ environment, tbt: auth.data, tracker: t.token, source: 'hosted', order_id: orderRef, redirect_url: returnUrl, cancel_url: cancelUrl });
+      return { checkoutUrl: url.toString(), method: 'GET', providerOrderId: t.token };
     }
-
-    // eslint-disable-next-line class-methods-use-this
-    async verifyPayment({ providerOrderId }) {
-      const res = await fetch(`${baseUrl}/order/v1/${encodeURIComponent(providerOrderId)}/`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-      });
-      if (!res.ok) return { status: 'pending', providerTransactionId: null, raw: { httpStatus: res.status } };
-      const data = await res.json();
-      const state = data?.data?.state || data?.state;
-      const status = state === 'TRACKER_ENDED' || state === 'paid' ? 'completed'
-        : state === 'failed' || state === 'TRACKER_CANCELLED' ? 'failed'
-        : 'pending';
-      return { status, providerTransactionId: data?.data?.id || data?.id || null, raw: data };
+    async verifyPayment(expected) {
+      if (!trackerId(expected.providerOrderId)) return { status: 'pending', providerTransactionId: null, raw: { reason: 'invalid tracker' } };
+      let t;
+      try {
+        const data = await request('/reporter/api/v1/payments/' + encodeURIComponent(expected.providerOrderId));
+        t = data?.data?.tracker ?? data?.data;
+      } catch { return { status: 'pending', providerTransactionId: null, raw: { reason: 'provider unavailable' } }; }
+      if (!matches(t, expected)) return { status: 'pending', providerTransactionId: null, raw: { reason: 'verification mismatch' } };
+      const status = t.state === 'TRACKER_ENDED' ? 'completed' : ['TRACKER_CANCELLED','TRACKER_ABANDONED'].includes(t.state) ? 'failed' : 'pending';
+      return { status, providerTransactionId: status === 'completed' ? t.token : null, raw: { tracker: t.token, state: t.state, amount: t.purchase_totals.base_amount.amount, currency: t.purchase_totals.base_amount.currency } };
     }
-
     parseWebhookEvent(req) {
-      const signature = req.headers['x-sfpy-signature'];
-      if (!signature) throw new Error('Missing Safepay webhook signature header.');
-
-      const rawBody = req.rawBody || JSON.stringify(req.body || {});
-      const expected = crypto.createHmac('sha256', secretKey || webhookSecret || '').update(rawBody).digest('hex');
-      const a = Buffer.from(String(signature));
-      const b = Buffer.from(expected);
-      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-        throw new Error('Safepay webhook signature did not verify.');
-      }
-
-      const body = req.body || {};
-      const tracker = body?.tracker || body?.data?.tracker;
-      const state = body?.type || body?.data?.state;
-      const status = String(state).toLowerCase().includes('fail') ? 'failed' : 'completed';
-      return {
-        providerOrderId: tracker,
-        providerTransactionId: body?.data?.id || body?.id || null,
-        status,
-        raw: body,
-      };
+      if (!webhookSecret) throw new Error('Safepay webhook secret is missing.');
+      const signature = req.headers?.['x-sfpy-signature'], body = req.body;
+      if (typeof signature !== 'string' || !/^[a-fA-F0-9]{128}$/.test(signature) || !body?.data || typeof body.data !== 'object') throw new Error('Invalid webhook signature or payload.');
+      // Safepay documented SHA-512 HMAC, SDK payload data serialization.
+      const digest = crypto.createHmac('sha512', webhookSecret).update(JSON.stringify(body.data)).digest();
+      if (!crypto.timingSafeEqual(Buffer.from(signature, 'hex'), digest)) throw new Error('Invalid webhook signature.');
+      if (body.version !== '2.0.0' || body.merchant_api_key !== apiKey || !trackerId(body.data.tracker) ||
+          !['payment.succeeded','payment.failed'].includes(body.type)) return { ignored: true };
+      // Webhook merely triggers trusted reporter reconciliation, never activation.
+      return { providerOrderId: body.data.tracker, providerTransactionId: null, status: 'pending', raw: { eventType: body.type, tracker: body.data.tracker, state: body.data.state } };
     }
   })();
 }
