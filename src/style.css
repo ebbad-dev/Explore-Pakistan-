@@ -1687,11 +1687,9 @@ main { min-height: 60vh; outline: none; }
 @keyframes u2-approach { from { transform: scale(1.02); } to { transform: scale(1.3); } }
 @keyframes u2-contours { from { transform: translateY(8%) scale(1.04); } to { transform: translateY(-6%) scale(1.14); } }
 @keyframes u2-ridge { from { transform: translateY(24%); } to { transform: translateY(-4%) scale(1.06); } }
-.globe-badge { position: absolute; inset: 0; }
-.globe-badge canvas { display: block; }
 @supports (animation-timeline: view()) {
   @media (min-width: 1024px) and (min-height: 601px) and (prefers-reduced-motion: no-preference) {
-    .hero, .u2-passage, .detail-hero, .story-hero { --u2-ap-x: 80%; --u2-ap-r: clamp(4rem, 7vw, 7rem); }
+    .hero, .u2-passage { --u2-ap-x: 80%; --u2-ap-r: clamp(4rem, 7vw, 7rem); }
     .u2-aperture { display: block; position: absolute; z-index: 1; left: var(--u2-ap-x); bottom: 0; width: calc(var(--u2-ap-r) * 2); aspect-ratio: 1; transform: translate(-50%, 50%); border-radius: 50%; overflow: hidden; border: 1px solid var(--saffron-500); background: var(--ink-900); pointer-events: none; }
     .u2-aperture .contour-art { width: 100%; height: 100%; opacity: .6; }
 
@@ -1741,20 +1739,6 @@ main { min-height: 60vh; outline: none; }
   padding-top: 1.25rem;
   border-top: 2px solid var(--u3-brass);
 }
-.page-head__seal {
-  display: none;
-  position: absolute;
-  top: 1.25rem;
-  right: 0;
-  width: 4.5rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  overflow: hidden;
-  border: 1px solid var(--saffron-500);
-  background: var(--ink-900);
-}
-.page-head__seal .contour-art { width: 100%; height: 100%; opacity: .6; }
-@media (min-width: 1024px) { .page-head__seal { display: block; } }
 .page--explore .page-head h1, .page--packages .page-head h1, .page--stories .page-head h1, .page--partners .page-head h1 {
   font-family: 'DM Serif Display', Georgia, serif;
   font-weight: 400;

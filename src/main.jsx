@@ -2071,38 +2071,6 @@ function HeroMedia({ videoOk, setVideoOk }) {
   );
 }
 
-/** A tiny rotating globe, mounted over whatever ContourArt fallback sits beneath it in the DOM.
- *  Used anywhere a small circular decorative mark appears on a wide, motion-capable viewport —
- *  the hero's aperture badge and the editorial pages' header seals share this one mount. If WebGL
- *  construction throws, the ContourArt underneath simply stays visible. */
-function GlobeBadge({ className }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    let cancelled = false;
-    let dispose = null;
-    import('./components/atlasGlobe.js').then(({ mountGlobe }) => {
-      if (cancelled || !ref.current) return;
-      try { dispose = mountGlobe({ container: ref.current }).dispose; }
-      catch { /* no WebGL here: the contour illustration underneath still shows */ }
-    }).catch(() => {});
-    return () => { cancelled = true; dispose?.(); };
-  }, []);
-  return <div className={cx('globe-badge', className)} ref={ref} />;
-}
-
-/** The small circular "seal" used in editorial page headers (Explore, Packages, Stories, Partners):
- *  a dark badge with the brand's contour motif, promoted to a tiny rotating globe on capable viewports. */
-function PageHeadSeal() {
-  const motionCapable = useStoryMotionGate();
-  if (!motionCapable) return null;
-  return (
-    <div className="page-head__seal" aria-hidden="true">
-      <ContourArt tone="dark" />
-      <GlobeBadge />
-    </div>
-  );
-}
-
 function Hero({ catalogReady }) {
   const [videoOk, setVideoOk] = useState(false);
   const navigate = useNavigate();
@@ -2124,7 +2092,7 @@ function Hero({ catalogReady }) {
     <section className="hero" aria-labelledby="hero-title">
       <HeroMedia videoOk={videoOk} setVideoOk={setVideoOk} />
       <div className="hero__shade" aria-hidden="true" />
-      {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /><GlobeBadge /></div>}
+      {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /></div>}
       <div className="hero__content container-wide">
         {!videoOk && HERO_MEDIA.poster && HERO_MEDIA.posterCaption && (
           <p className="hero__coords">
@@ -2854,7 +2822,6 @@ function ExplorePage() {
   return (
     <div className='page page--explore'>
       <header className='page-head page-head--u3 container-wide'>
-        <PageHeadSeal />
         <Eyebrow>Explore</Eyebrow>
         <h1>Find your place in Pakistan</h1>
         <div className='explore-search'>
@@ -3643,7 +3610,6 @@ function DestinationPage() {
   const [lightbox, setLightbox] = useState(null);
   useDocumentTitle(d ? d.name : 'Destination not found');
   useEffect(() => { if (d) recordView(d.id); }, [d, recordView]);
-  const spatial = useSpatialGate();
   if (!d) return <NotFoundPage />;
 
   const pkgs = packagesFor(d.id);
@@ -3659,7 +3625,6 @@ function DestinationPage() {
       <header className="detail-hero">
         <DestinationImage destination={d} className="detail-hero__img" eager />
         <div className="detail-hero__shade" aria-hidden="true" />
-        {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /><GlobeBadge /></div>}
         <div className="container-wide detail-hero__content">
           <nav aria-label="Breadcrumb" className="breadcrumb-trail">
             <Link to="/explore">Explore</Link> <ChevronRight size={14} aria-hidden="true" />
@@ -3807,7 +3772,6 @@ function PackagesPage() {
   return (
     <div className='page container-wide page--packages'>
       <header className='page-head page-head--plain packages-head'>
-        <PageHeadSeal />
         <Eyebrow>Tour rates</Eyebrow>
         <h1>Published starting rates</h1>
         <p className='page-lead'>Each rate comes from a named operator’s own website, checked on {formatDate(PRICE_SNAPSHOT_DATE)}. They are starting points for comparison — not quotes, and not a guarantee of availability.</p>
@@ -5785,7 +5749,6 @@ function StoriesPage() {
   return (
     <div className='page container-wide page--stories'>
       <header className='page-head page-head--plain stories-head'>
-        <PageHeadSeal />
         <Eyebrow>Stories</Eyebrow>
         <h1>Heritage, food, festivals and the open road</h1>
         <div className='stories-tools'>
@@ -5812,7 +5775,6 @@ function StoryPage() {
   const s = getStory(id);
   const app = useApp();
   useDocumentTitle(s ? s.title : 'Story not found');
-  const spatial = useSpatialGate();
   if (!s) return <NotFoundPage />;
   const dests = s.destinationIds.map(getDestination).filter(Boolean);
   const saved = app.storyBookmarks.includes(s.id);
@@ -5822,7 +5784,6 @@ function StoryPage() {
       <header className="story-hero">
         <MediaImage image={storyImage(s)} className="story-hero__img" eager label={dests[0]?.name} sizes="100vw" />
         <div className="story-hero__shade" aria-hidden="true" />
-        {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /><GlobeBadge /></div>}
         <div className="container-narrow story-hero__content">
           <nav aria-label="Breadcrumb" className="breadcrumb-trail"><Link to="/stories">Stories</Link> <ChevronRight size={14} aria-hidden="true" /> <Link to={`/stories?category=${s.category}`}>{labelOf(STORY_CATEGORIES, s.category)}</Link></nav>
           <h1>{s.title}</h1>
@@ -6047,7 +6008,6 @@ function PartnersPage() {
   return (
     <div className='page container-wide page--partners'>
       <header className='page-head page-head--plain partners-head'>
-        <PageHeadSeal />
         <Eyebrow>Partners & suppliers</Eyebrow>
         <h1>Businesses Explore Pakistan has researched and verified where possible</h1>
         <p className='muted partners-head__intro'>
@@ -7896,6 +7856,24 @@ function SplashScreen() {
   const globeRef = useRef(null);
   const hostRef = useRef(null);
   const portalRef = useRef(null);
+  const closedRef = useRef(skip);
+
+  // Shared by the natural timer and by a visitor skipping early (click/Escape/Enter): measure
+  // the aperture's origin once, start the close transition, and release the hero's own globe.
+  const closeNow = useCallback(() => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    if (portalRef.current && hostRef.current) {
+      const o = portalRef.current.getBoundingClientRect();
+      const host = hostRef.current.getBoundingClientRect();
+      setOrigin({
+        x: `${(((o.left + o.right) / 2 - host.left) / host.width) * 100}%`,
+        y: `${(((o.top + o.bottom) / 2 - host.top) / host.height) * 100}%`,
+      });
+    }
+    setClosing(true);
+    window.setTimeout(() => { setDone(true); }, SPLASH_CLOSE_MS);
+  }, []);
 
   useEffect(() => {
     if (skip) return undefined;
@@ -7913,31 +7891,30 @@ function SplashScreen() {
     fontsReady.then(() => {
       if (cancelled) return;
       const remaining = Math.max(0, SPLASH_MIN_MS - (Date.now() - start));
-      window.setTimeout(() => {
-        if (cancelled) return;
-        // Open from the "o" in Explore: the one true literal reading of "opens into a 3D world".
-        if (portalRef.current && hostRef.current) {
-          const o = portalRef.current.getBoundingClientRect();
-          const host = hostRef.current.getBoundingClientRect();
-          setOrigin({
-            x: `${(((o.left + o.right) / 2 - host.left) / host.width) * 100}%`,
-            y: `${(((o.top + o.bottom) / 2 - host.top) / host.height) * 100}%`,
-          });
-        }
-        setClosing(true);
-        window.setTimeout(() => { if (!cancelled) setDone(true); }, SPLASH_CLOSE_MS);
-      }, remaining);
+      // Open from the "o" in Explore: the one true literal reading of "opens into a 3D world".
+      window.setTimeout(() => { if (!cancelled) closeNow(); }, remaining);
     });
+    const onKey = (e) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') closeNow(); };
+    window.addEventListener('keydown', onKey);
     try { window.sessionStorage.setItem(SPLASH_SESSION_KEY, '1'); } catch { /* private mode: it may replay */ }
-    return () => { cancelled = true; if (disposeGlobe) disposeGlobe(); };
-  }, [skip]);
+    return () => { cancelled = true; window.removeEventListener('keydown', onKey); if (disposeGlobe) disposeGlobe(); };
+  }, [skip, closeNow]);
 
   if (done) return null;
   const style = origin ? { '--splash-ox': origin.x, '--splash-oy': origin.y } : undefined;
   return (
-    <div className={cx('splash', closing && 'splash--closing')} aria-hidden="true" ref={hostRef} style={style}>
-      <div className="splash__globe" ref={globeRef} />
-      <div className="splash__mark">
+    <div
+      className={cx('splash', closing && 'splash--closing')}
+      role="button"
+      tabIndex={0}
+      aria-label="Skip intro and go to Explore Pakistan"
+      onClick={closeNow}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') closeNow(); }}
+      ref={hostRef}
+      style={style}
+    >
+      <div className="splash__globe" ref={globeRef} aria-hidden="true" />
+      <div className="splash__mark" aria-hidden="true">
         {SPLASH_WORDS.map(([word, em], wi) => (
           <div key={word} className={cx('splash__word', em && 'splash__word--em')}>
             {[...word].map((ch, i) => (
@@ -7952,7 +7929,7 @@ function SplashScreen() {
           </div>
         ))}
       </div>
-      <div className="splash__progress">
+      <div className="splash__progress" aria-hidden="true">
         <motion.div
           className="splash__progress-fill"
           initial={{ scaleX: 0 }}
@@ -7960,7 +7937,7 @@ function SplashScreen() {
           transition={{ duration: SPLASH_MIN_MS / 1000, ease: 'linear' }}
         />
       </div>
-      <p className="splash__caption">Loading the atlas…</p>
+      <p className="splash__caption" aria-hidden="true">Explore Pakistan — tap or press Esc to skip</p>
     </div>
   );
 }
