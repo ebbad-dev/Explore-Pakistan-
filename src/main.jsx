@@ -2071,6 +2071,24 @@ function HeroMedia({ videoOk, setVideoOk }) {
   );
 }
 
+/** The hero's small circular badge, promoted from a flat contour illustration to an actual tiny rotating
+ *  globe — only where the aperture badge itself is already enabled (wide, motion-capable, not save-data).
+ *  The ContourArt underneath stays mounted as the fallback if WebGL construction throws. */
+function HeroGlobeBadge() {
+  const ref = useRef(null);
+  useEffect(() => {
+    let cancelled = false;
+    let dispose = null;
+    import('./components/atlasGlobe.js').then(({ mountGlobe }) => {
+      if (cancelled || !ref.current) return;
+      try { dispose = mountGlobe({ container: ref.current }).dispose; }
+      catch { /* no WebGL here: the contour illustration underneath still shows */ }
+    }).catch(() => {});
+    return () => { cancelled = true; dispose?.(); };
+  }, []);
+  return <div className="hero__globe-badge" ref={ref} />;
+}
+
 function Hero({ catalogReady }) {
   const [videoOk, setVideoOk] = useState(false);
   const navigate = useNavigate();
@@ -2092,7 +2110,7 @@ function Hero({ catalogReady }) {
     <section className="hero" aria-labelledby="hero-title">
       <HeroMedia videoOk={videoOk} setVideoOk={setVideoOk} />
       <div className="hero__shade" aria-hidden="true" />
-      {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /></div>}
+      {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /><HeroGlobeBadge /></div>}
       <div className="hero__content container-wide">
         {!videoOk && HERO_MEDIA.poster && HERO_MEDIA.posterCaption && (
           <p className="hero__coords">
