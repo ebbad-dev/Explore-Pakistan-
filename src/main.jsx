@@ -7829,11 +7829,94 @@ function AppShell() {
   );
 }
 
+// Cinematic one-time entrance: shown only for the home page's first mount in a session, and
+// skipped entirely under reduced motion or save-data (those visitors go straight to the real
+// page rather than sit through a flourish). The real app mounts underneath immediately, so the
+// catalogue fetch is already in flight by the time the splash closes.
+const SPLASH_SESSION_KEY = 'ep:splash-shown';
+const SPLASH_MIN_MS = 2200;
+const SPLASH_CLOSE_MS = 900;
+const SPLASH_WORDS = [['Explore', false], ['Pakistan', true]];
+
+function readSplashSkip(pathname) {
+  if (pathname !== '/' || typeof window === 'undefined') return true;
+  const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const saveData = Boolean(window.navigator?.connection?.saveData);
+  let shown = true;
+  try { shown = window.sessionStorage.getItem(SPLASH_SESSION_KEY) === '1'; } catch { shown = false; }
+  return reduce || saveData || shown;
+}
+
+function SplashScreen() {
+  const { pathname } = useLocation();
+  const [skip] = useState(() => readSplashSkip(pathname));
+  const [closing, setClosing] = useState(false);
+  const [done, setDone] = useState(skip);
+  const globeRef = useRef(null);
+
+  useEffect(() => {
+    if (skip) return undefined;
+    let cancelled = false;
+    let disposeGlobe = null;
+    const start = Date.now();
+    if (globeRef.current) {
+      import('./components/atlasGlobe.js').then(({ mountGlobe }) => {
+        if (cancelled || !globeRef.current) return;
+        try { disposeGlobe = mountGlobe({ container: globeRef.current }).dispose; }
+        catch { /* no WebGL on this device: the splash still works without the globe */ }
+      }).catch(() => {});
+    }
+    const fontsReady = document.fonts?.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();
+    fontsReady.then(() => {
+      if (cancelled) return;
+      const remaining = Math.max(0, SPLASH_MIN_MS - (Date.now() - start));
+      window.setTimeout(() => {
+        if (cancelled) return;
+        setClosing(true);
+        window.setTimeout(() => { if (!cancelled) setDone(true); }, SPLASH_CLOSE_MS);
+      }, remaining);
+    });
+    try { window.sessionStorage.setItem(SPLASH_SESSION_KEY, '1'); } catch { /* private mode: it may replay */ }
+    return () => { cancelled = true; if (disposeGlobe) disposeGlobe(); };
+  }, [skip]);
+
+  if (done) return null;
+  return (
+    <div className={cx('splash', closing && 'splash--closing')} aria-hidden="true">
+      <div className="splash__globe" ref={globeRef} />
+      <div className="splash__mark">
+        {SPLASH_WORDS.map(([word, em], wi) => (
+          <div key={word} className={cx('splash__word', em && 'splash__word--em')}>
+            {[...word].map((ch, i) => (
+              <motion.span
+                key={i}
+                initial={{ opacity: 0, y: '.4em' }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: .22 + (wi * word.length + i) * .035, duration: .5, ease: [.2, .75, .25, 1] }}
+              >{ch}</motion.span>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="splash__progress">
+        <motion.div
+          className="splash__progress-fill"
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ duration: SPLASH_MIN_MS / 1000, ease: 'linear' }}
+        />
+      </div>
+      <p className="splash__caption">Loading the atlas…</p>
+    </div>
+  );
+}
+
 export function App() {
   return (
     <BrowserRouter>
       <MotionConfig reducedMotion="user">
         <AppProvider>
+          <SplashScreen />
           <AppShell />
         </AppProvider>
       </MotionConfig>
