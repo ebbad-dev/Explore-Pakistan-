@@ -2071,10 +2071,11 @@ function HeroMedia({ videoOk, setVideoOk }) {
   );
 }
 
-/** The hero's small circular badge, promoted from a flat contour illustration to an actual tiny rotating
- *  globe — only where the aperture badge itself is already enabled (wide, motion-capable, not save-data).
- *  The ContourArt underneath stays mounted as the fallback if WebGL construction throws. */
-function HeroGlobeBadge() {
+/** A tiny rotating globe, mounted over whatever ContourArt fallback sits beneath it in the DOM.
+ *  Used anywhere a small circular decorative mark appears on a wide, motion-capable viewport —
+ *  the hero's aperture badge and the editorial pages' header seals share this one mount. If WebGL
+ *  construction throws, the ContourArt underneath simply stays visible. */
+function GlobeBadge({ className }) {
   const ref = useRef(null);
   useEffect(() => {
     let cancelled = false;
@@ -2086,7 +2087,20 @@ function HeroGlobeBadge() {
     }).catch(() => {});
     return () => { cancelled = true; dispose?.(); };
   }, []);
-  return <div className="hero__globe-badge" ref={ref} />;
+  return <div className={cx('globe-badge', className)} ref={ref} />;
+}
+
+/** The small circular "seal" used in editorial page headers (Explore, Packages, Stories, Partners):
+ *  a dark badge with the brand's contour motif, promoted to a tiny rotating globe on capable viewports. */
+function PageHeadSeal() {
+  const motionCapable = useStoryMotionGate();
+  if (!motionCapable) return null;
+  return (
+    <div className="page-head__seal" aria-hidden="true">
+      <ContourArt tone="dark" />
+      <GlobeBadge />
+    </div>
+  );
 }
 
 function Hero({ catalogReady }) {
@@ -2110,7 +2124,7 @@ function Hero({ catalogReady }) {
     <section className="hero" aria-labelledby="hero-title">
       <HeroMedia videoOk={videoOk} setVideoOk={setVideoOk} />
       <div className="hero__shade" aria-hidden="true" />
-      {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /><HeroGlobeBadge /></div>}
+      {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /><GlobeBadge /></div>}
       <div className="hero__content container-wide">
         {!videoOk && HERO_MEDIA.poster && HERO_MEDIA.posterCaption && (
           <p className="hero__coords">
@@ -2840,6 +2854,7 @@ function ExplorePage() {
   return (
     <div className='page page--explore'>
       <header className='page-head page-head--u3 container-wide'>
+        <PageHeadSeal />
         <Eyebrow>Explore</Eyebrow>
         <h1>Find your place in Pakistan</h1>
         <div className='explore-search'>
@@ -3790,6 +3805,7 @@ function PackagesPage() {
   return (
     <div className='page container-wide page--packages'>
       <header className='page-head page-head--plain packages-head'>
+        <PageHeadSeal />
         <Eyebrow>Tour rates</Eyebrow>
         <h1>Published starting rates</h1>
         <p className='page-lead'>Each rate comes from a named operator’s own website, checked on {formatDate(PRICE_SNAPSHOT_DATE)}. They are starting points for comparison — not quotes, and not a guarantee of availability.</p>
@@ -5767,6 +5783,7 @@ function StoriesPage() {
   return (
     <div className='page container-wide page--stories'>
       <header className='page-head page-head--plain stories-head'>
+        <PageHeadSeal />
         <Eyebrow>Stories</Eyebrow>
         <h1>Heritage, food, festivals and the open road</h1>
         <div className='stories-tools'>
@@ -6026,6 +6043,7 @@ function PartnersPage() {
   return (
     <div className='page container-wide page--partners'>
       <header className='page-head page-head--plain partners-head'>
+        <PageHeadSeal />
         <Eyebrow>Partners & suppliers</Eyebrow>
         <h1>Businesses Explore Pakistan has researched and verified where possible</h1>
         <p className='muted partners-head__intro'>
