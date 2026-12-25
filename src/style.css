@@ -2536,7 +2536,7 @@ main { min-height: 60vh; outline: none; }
 @media (prefers-reduced-motion: no-preference) {
   .route-enter { animation: route-enter 200ms var(--ease); }
 }
-@keyframes route-enter { from { opacity: .96; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes route-enter { from { opacity: .92; transform: translateY(9px); } to { opacity: 1; transform: none; } }
 
 /* F3: destination card hover is for fine pointers; keyboard focus gets the same feedback. */
 @media (hover: none), (pointer: coarse) {

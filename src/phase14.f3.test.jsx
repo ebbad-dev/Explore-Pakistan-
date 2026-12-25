@@ -70,9 +70,9 @@ describe('F3 route metadata', () => {
 });
 
 describe('F3 page entrance and app transitions', () => {
-  it('selects discovery routes only', () => {
-    for (const path of ['/explore', '/packages', '/map', '/stories', '/stories/a', '/destinations/hunza']) expect(isDiscoveryEntrance(path)).toBe(true);
-    for (const path of ['/', '/account', '/plan', '/saved', '/contact', '/reset-password', '/admin']) expect(isDiscoveryEntrance(path)).toBe(false);
+  it('enters on every public route, leaving only home and admin alone', () => {
+    for (const path of ['/explore', '/packages', '/map', '/stories', '/stories/a', '/destinations/hunza', '/account', '/plan', '/saved', '/contact', '/reset-password']) expect(isDiscoveryEntrance(path)).toBe(true);
+    for (const path of ['/', '/admin', '/admin/secret-123']) expect(isDiscoveryEntrance(path)).toBe(false);
   });
   it('skips first paint, enters on navigation and keeps titles and metadata current', async () => {
     window.history.pushState({}, '', '/explore?region=gilgit-baltistan&token=abc');
@@ -82,7 +82,7 @@ describe('F3 page entrance and app transitions', () => {
     expect(canonical()).toBe(`${ORIGIN}/explore`);
     go('/about');
     await waitFor(() => expect(document.title).toBe('About and responsible travel · Explore Pakistan'));
-    expect(wrapper().classList.contains('route-enter')).toBe(false);
+    expect(wrapper().classList.contains('route-enter')).toBe(true);
     go('/stories');
     await waitFor(() => expect(wrapper().classList.contains('route-enter')).toBe(true));
     await waitFor(() => expect(document.title).toBe('Stories · Explore Pakistan'));
@@ -90,7 +90,7 @@ describe('F3 page entrance and app transitions', () => {
     await waitFor(() => expect(robots()).toBe('noindex'));
     expect(canonical()).toBeUndefined();
     expect(description()).not.toContain('secret-123');
-    expect(wrapper().classList.contains('route-enter')).toBe(false);
+    expect(wrapper().classList.contains('route-enter')).toBe(true);
   });
   it('only animates the entrance when motion is allowed', () => {
     expect(read('src/style.css')).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.route-enter \{ animation: route-enter 200ms/);

@@ -390,9 +390,10 @@ export function RouteMeta({ pathname, ready = true }) {
   return null;
 }
 
-/** Public discovery routes that get the short entrance. Home is left alone. */
+/** Every public route gets the short entrance on navigation. Home has its own
+ * cinematic hero intro instead, and the admin area is a separate layout. */
 export function isDiscoveryEntrance(pathname) {
-  return /^\/(explore|packages|map|stories(\/[^/]+)?|destinations\/[^/]+)\/?$/.test(pathname);
+  return pathname !== '/' && !pathname.startsWith('/admin');
 }
 
 // Form field
