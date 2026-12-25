@@ -30,6 +30,13 @@ async function loadFrontendData() {
   const { TOUR_PACKAGES } = await import(pathToFileURL(path.join(FRONTEND_SRC, 'data/packages.js')).href);
   const mediaRaw = fs.readFileSync(path.join(FRONTEND_SRC, 'data/destination-media.json'), 'utf8');
   const MEDIA = JSON.parse(mediaRaw);
+  const migrated = JSON.parse(fs.readFileSync(path.join(FRONTEND_SRC, 'data/cloudinary-catalogue.json'), 'utf8'));
+  for (const entry of Object.values(MEDIA.destinations || {})) {
+    for (const img of entry.images || []) {
+      const asset = migrated[img.path];
+      if (asset) { img.cloudinaryUrl = asset.url; img.cloudinaryPublicId = asset.publicId; }
+    }
+  }
   const { STORIES } = await import(pathToFileURL(path.join(FRONTEND_SRC, 'data/stories.js')).href);
   return { DESTINATIONS, TOUR_PACKAGES, MEDIA, STORIES };
 }
@@ -40,11 +47,11 @@ function imagesFor(destinationId, MEDIA) {
   const entry = (MEDIA.destinations || {})[destinationId];
   const approved = (entry?.images || []).filter((img) => img.approved && img.path);
   return approved.map((img, i) => ({
-    url: img.path,
+    url: img.cloudinaryUrl || img.path,
     alt: img.alt || `${destinationId} photo ${i + 1}`,
     order: i,
-    provider: 'local',
-    providerPublicId: null,
+    provider: img.cloudinaryUrl ? 'cloudinary' : 'local',
+    providerPublicId: img.cloudinaryPublicId || null,
     licenseUrl: img.licenseUrl || null,
     credit: img.author ? `${img.author}${img.license ? ` · ${img.license}` : ''}` : null,
   }));

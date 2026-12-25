@@ -62,6 +62,11 @@ export const uploadImage = asyncHandler(async (req, res) => {
 export const deleteImage = asyncHandler(async (req, res) => {
   const { publicId } = req.query;
   if (!publicId) throw new ApiError(400, 'publicId is required.');
+  // Content-addressed catalogue assets are shared by destinations, stories,
+  // and the approved public media manifest. Never delete them via this route.
+  if (publicId.startsWith('explore-pakistan/catalogue/')) {
+    throw new ApiError(409, 'This shared catalogue image cannot be deleted through the admin upload manager.');
+  }
 
   // Prevent accidental deletion of an image referenced by a destination
   // (the only model with provider/providerPublicId fields today) — same
