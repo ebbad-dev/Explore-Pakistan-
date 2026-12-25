@@ -25,6 +25,7 @@
     "express-session": "^1.19.0",
     "file-type": "^22.3.0",
     "fontkit": "2.0.4",
+    "google-auth-library": "^11.4.1",
     "groq-sdk": "^1.6.0",
     "helmet": "^8.0.0",
     "mongoose": "^9.13.4",

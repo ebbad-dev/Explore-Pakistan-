@@ -44,9 +44,9 @@ function note(overrides = {}) {
 
 const notFound = () => Promise.reject(Object.assign(new Error('Not found'), { status: 404 }));
 
-async function mount(path, { user = USER, notifications, booking = {}, supplier = {} } = {}) {
+async function mount(path, { user = USER, notifications, booking = {}, supplier = {}, googleEnabled = false } = {}) {
   vi.resetModules();
-  vi.doMock('./services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(user) }));
+  vi.doMock('./services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(user), googleStatus: () => Promise.resolve({enabled:googleEnabled}), googleSignInUrl: () => '/api/v1/auth/google/start' }));
   vi.doMock('./services/api/notifications.js', () => notifications || {
     listNotifications: vi.fn(() => Promise.resolve(page([]))), markNotificationRead: vi.fn(), markAllNotificationsRead: vi.fn(),
   });
@@ -286,4 +286,10 @@ describe('Phase 14 U5 pending notification mutation safety', () => {
     await act(async () => resolveOne()); await screen.findByRole('link', { name: 'Notifications, 1 unread' });
     expect(await screen.findByText('Your review was published')).toBeTruthy(); expect(screen.getAllByRole('button', { name: 'Mark read' })).toHaveLength(1); expect(one).toHaveBeenCalledTimes(1); expect(list.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
+});
+
+
+describe('Google sign-in availability',()=>{
+  it('shows the real start link only when the server enables OAuth',async()=>{await mount('/account',{user:null,googleEnabled:true});const link=await screen.findByRole('link',{name:'Continue with Google'});expect(link.getAttribute('href')).toBe('/api/v1/auth/google/start');});
+  it('keeps the button hidden if Google credentials are unavailable',async()=>{await mount('/account',{user:null});await screen.findByText('Sign in or create an account');expect(screen.queryByRole('link',{name:'Continue with Google'})).toBeNull();});
 });

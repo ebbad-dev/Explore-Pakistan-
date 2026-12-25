@@ -6420,6 +6420,8 @@ function AuthForms() {
   const [registered, setRegistered] = useState(false); // "check your email" screen after a successful register
   const [resetRequested, setResetRequested] = useState(false); // generic confirmation after a forgot-password submit
   const [resendState, setResendState] = useState('idle'); // 'idle' | 'sending' | 'sent'
+  const [googleEnabled,setGoogleEnabled] = useState(false);
+  useEffect(() => { const controller = new AbortController(); Promise.resolve().then(() => authApi.googleStatus({signal:controller.signal})).then(x => { if (!controller.signal.aborted) setGoogleEnabled(Boolean(x.enabled)); }).catch(() => {}); return () => controller.abort(); }, []);
   const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setServerError(''); setNeedsVerification(false); };
   const next = params.get('next');
 
@@ -6510,6 +6512,8 @@ function AuthForms() {
         </div>
       ) : (
         <form onSubmit={submit} noValidate className="mt-4">
+          {params.get('oauth') && <p className="field__error" role="alert">{params.get('oauth') === 'cancelled' ? 'Google sign-in was cancelled.' : 'Google sign-in could not be completed. Try again or sign in with email. Existing accounts must first verify their email.'}</p>}
+          {googleEnabled && mode !== 'reset' && <a className="btn btn-ghost w-100 mb-3" href={authApi.googleSignInUrl()}>Continue with Google</a>}
           {serverError && (
             <div className="callout callout--plain callout--warn mb-3" role="alert">
               <AlertCircle size={18} aria-hidden="true" />

@@ -6,8 +6,11 @@
 // in the same page load can go stale. Fetching immediately before each
 // mutation keeps this correct without the caller having to reason about it.
 
-import { apiFetch } from './client.js';
+import { apiFetch, API_BASE_URL } from './client.js';
 import { mutateWithCsrf as mutate } from './csrf.js';
+
+export function googleStatus({ signal } = {}) { return apiFetch('/auth/google/status', { signal }); }
+export const googleSignInUrl = () => API_BASE_URL + '/auth/google/start';
 
 export function register({ name, email, password, confirmPassword }, { signal } = {}) {
   return mutate('/auth/register', { body: { name, email, password, confirmPassword }, signal });

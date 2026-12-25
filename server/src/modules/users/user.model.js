@@ -11,7 +11,7 @@ export const ACCOUNT_STATUS_IDS = ['active', 'suspended'];
 // passing req.body through, but this constant documents the boundary in one
 // place and is used by tests that assert against it.
 export const PROTECTED_FIELDS = [
-  'role', 'accountStatus', 'passwordHash', 'emailVerified',
+  'role', 'accountStatus', 'passwordHash', 'emailVerified', 'googleSubject',
   'verificationTokenHash', 'verificationTokenExpiresAt',
   'passwordResetTokenHash', 'passwordResetTokenExpiresAt', 'passwordChangedAt',
 ];
@@ -39,6 +39,7 @@ const userSchema = new Schema(
       set: (v) => String(v).trim().toLowerCase(),
     },
     passwordHash: { type: String, required: true, select: false },
+    googleSubject: { type: String, select: false },
 
     role: { type: String, enum: ROLE_IDS, default: 'traveler' },
     accountStatus: { type: String, enum: ACCOUNT_STATUS_IDS, default: 'active' },
@@ -72,6 +73,7 @@ const userSchema = new Schema(
 // (.select('+passwordHash')), e.g. the login lookup itself.
 function stripPrivateFields(_doc, ret) {
   delete ret.passwordHash;
+  delete ret.googleSubject;
   delete ret.verificationTokenHash;
   delete ret.verificationTokenExpiresAt;
   delete ret.passwordResetTokenHash;
@@ -82,5 +84,6 @@ function stripPrivateFields(_doc, ret) {
 }
 
 userSchema.index({ role: 1 });
+userSchema.index({ googleSubject: 1 }, { unique: true, sparse: true });
 
 export const User = mongoose.model('User', userSchema);

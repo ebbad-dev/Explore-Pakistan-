@@ -14,6 +14,8 @@ import {
   forgotPassword, resetPassword, changePassword,
 } from './auth.controller.js';
 
+import { googleStatus, startGoogle, finishGoogle } from './googleOAuth.controller.js';
+
 export const authRouter = Router();
 
 // Skipped under the test suite — the functional auth tests legitimately
@@ -63,6 +65,10 @@ authRouter.get('/csrf-token', (req, res) => {
   const csrfToken = generateCsrfToken(req, res);
   ok(res, { csrfToken });
 });
+
+authRouter.get('/google/status', googleStatus);
+authRouter.get('/google/start', authLimiter, startGoogle);
+authRouter.get('/google/callback', authLimiter, finishGoogle);
 
 authRouter.post('/register', authLimiter, doubleCsrfProtection, validate(registerSchema, 'body'), register);
 authRouter.post('/login', authLimiter, doubleCsrfProtection, validate(loginSchema, 'body'), login);
