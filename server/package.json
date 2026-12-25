@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "argon2": "^0.45.2",
+    "bidi-js": "1.0.3",
     "cloudinary": "^2.11.0",
     "connect-mongo": "^6.0.0",
     "cookie-parser": "^1.4.7",
@@ -23,10 +24,12 @@
     "express-rate-limit": "^7.4.1",
     "express-session": "^1.19.0",
     "file-type": "^22.3.0",
+    "fontkit": "2.0.4",
     "groq-sdk": "^1.6.0",
     "helmet": "^8.0.0",
     "mongoose": "^9.13.4",
     "multer": "^2.5.0",
+    "pdfkit": "0.21.0",
     "resend": "^6.42.0",
     "zod": "^4.6.7"
   },

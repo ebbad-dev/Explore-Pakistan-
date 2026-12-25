@@ -4,6 +4,7 @@ import { AlertCircle, Loader2 } from 'lucide-react';
 import * as adminApi from '../../services/api/admin.js';
 import { useAdmin } from '../context/AdminContext.jsx';
 import { AdminState } from '../components/AdminState.jsx';
+import { PdfDownloadButton } from '../../components/PdfDownloadButton.jsx';
 import { Field, TextInput, SelectInput, CheckboxInput } from '../components/FormFields.jsx';
 import { BOOKING_STATUS_IDS, BOOKING_STATUS_LABELS, BookingStatusBadge } from './BookingRequestsPage.jsx';
 
@@ -105,6 +106,9 @@ export function BookingRequestDetailPage() {
   return (
     <div className="admin-page">
       <h1>{request.requestNumber}</h1>
+      <div style={{ marginBottom: '1rem' }}>
+        <PdfDownloadButton admin kind="inquiry" id={request._id} reference={request.requestNumber} />
+      </div>
 
       <div className="admin-card" style={{ marginBottom: '1.5rem' }}>
         <div className="admin-form-grid">

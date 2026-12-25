@@ -62,6 +62,9 @@ import {
 } from '../memberships/membership.validation.js';
 import { exportEnquiriesCsv, noStore } from '../reports/report.controller.js';
 import { enquiryReportQuerySchema } from '../reports/report.validation.js';
+import { downloadAdminBookingSummary } from '../booking-requests/bookingSummary.controller.js';
+import { downloadAdminSupplierSummary } from '../supplier-enquiries/supplierSummary.controller.js';
+import { noStore as pdfNoStore } from '../../services/pdf/pdfResponse.js';
 
 // Everything under /api/v1/admin requires a real session AND the admin
 // role — authenticate() alone is not enough, matching the brief's explicit
@@ -69,7 +72,13 @@ import { enquiryReportQuerySchema } from '../reports/report.validation.js';
 // security boundary.
 export const adminRouter = Router();
 
+// Ahead of authentication so that 401/403 are uncacheable too.
+adminRouter.use(['/booking-requests/:id/summary.pdf', '/supplier-enquiries/:id/summary.pdf'], pdfNoStore);
+
 adminRouter.use(authenticate, authorize('admin'));
+
+adminRouter.get('/booking-requests/:id/summary.pdf', validate(bookingRequestIdParamSchema, 'params'), downloadAdminBookingSummary);
+adminRouter.get('/supplier-enquiries/:id/summary.pdf', validate(supplierEnquiryIdParamSchema, 'params'), downloadAdminSupplierSummary);
 
 adminRouter.get('/dashboard', getDashboard);
 

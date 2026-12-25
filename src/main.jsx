@@ -26,6 +26,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import './style.css';
 import AtlasPreview from './components/AtlasPreview.jsx';
 import { DocumentCentre } from './account/DocumentCentre.jsx';
+import { PdfDownloadButton } from './components/PdfDownloadButton.jsx';
 // Reviewed, locally bundled destination photography.
 import MEDIA from './data/destination-media.json';
 
@@ -7532,7 +7533,7 @@ export function Phase14SummaryPage({ kind }) {
 }
 function Phase14OwnerSummary({ kind, id, profile, authStatus }) {
   const isInquiry = kind === 'inquiry';
-  useDocumentTitle(isInquiry ? 'Travel inquiry receipt' : 'Supplier enquiry summary');
+  useDocumentTitle(isInquiry ? 'Travel inquiry summary' : 'Supplier enquiry summary');
   const [state, setState] = useState({ phase: 'loading', data: null });
   useEffect(() => {
     if (!profile.signedIn) return undefined;
@@ -7598,7 +7599,7 @@ function Phase14OwnerSummary({ kind, id, profile, authStatus }) {
   return (
     <div className='page container-narrow phase14-summary'>
       <article className='phase14-summary__sheet' aria-labelledby='phase14-summary-title' data-state={inactive ? 'inactive' : 'open'}>
-        <Eyebrow>{isInquiry ? 'Travel inquiry receipt' : 'Supplier enquiry summary'}</Eyebrow>
+        <Eyebrow>{isInquiry ? 'Travel inquiry summary' : 'Supplier enquiry summary'}</Eyebrow>
         <h1 id='phase14-summary-title'>{title}</h1>
         <p className='phase14-summary__status'><strong>{labels[d.status] || 'Status unavailable'}</strong>{asOf ? <span> as of {asOf}</span> : null}</p>
         <p className='phase14-summary__note'>{phase14StatusNote(isInquiry, d.status)}</p>
@@ -7608,6 +7609,7 @@ function Phase14OwnerSummary({ kind, id, profile, authStatus }) {
         </dl>
         <div className='phase14-summary__actions no-print'>
           <button type='button' className='btn btn-primary' onClick={() => window.print()}><Printer size={16} aria-hidden='true' /> Print summary</button>
+          <PdfDownloadButton kind={kind} id={id} reference={(isInquiry ? d.requestNumber : d.enquiryNumber) || ''} className='btn btn-ghost' />
           <Link to='/account' className='btn btn-ghost'>Back to your account</Link>
         </div>
       </article>

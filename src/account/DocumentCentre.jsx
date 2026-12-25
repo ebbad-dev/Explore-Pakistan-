@@ -1,18 +1,20 @@
-// Owner-only document centre: links to the printable detail summaries of the
-// signed-in traveller's own inquiries and enquiries. Uses the existing owner
-// list endpoints only; it creates no records, receipts or bookings.
+// Owner-only document centre: printable detail summaries and PDF downloads of
+// the signed-in traveller's own inquiries and enquiries. Uses owner endpoints
+// only; it creates no records, receipts or bookings.
 // Session state arrives as props, which avoids an import cycle with main.jsx.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listMyBookingRequests } from '../services/api/bookingRequests.js';
 import { listMySupplierEnquiries } from '../services/api/supplierEnquiries.js';
+import { PdfDownloadButton } from '../components/PdfDownloadButton.jsx';
 
 const PAGE_SIZE = 20;
 
 const SECTIONS = [
   {
     id: 'inquiries',
+    kind: 'inquiry',
     heading: 'Travel inquiry summaries',
     noun: 'travel inquiries',
     load: (...args) => listMyBookingRequests(...args),
@@ -25,6 +27,7 @@ const SECTIONS = [
   },
   {
     id: 'enquiries',
+    kind: 'enquiry',
     heading: 'Supplier enquiry summaries',
     noun: 'supplier enquiries',
     load: (...args) => listMySupplierEnquiries(...args),
@@ -94,6 +97,9 @@ function DocumentSection({ section }) {
                 <Link className="small" to={`/account/${section.id}/${encodeURIComponent(item._id)}`}>
                   Open printable summary<span className="visually-hidden"> for {section.reference(item)}</span>
                 </Link>
+                <div className="mt-1">
+                  <PdfDownloadButton kind={section.kind} id={item._id} reference={section.reference(item)} />
+                </div>
               </li>
             );
           })}
@@ -135,8 +141,8 @@ export function DocumentCentre({ profile, authStatus }) {
       {authStatus !== 'loading' && profile.signedIn ? (
         <>
           <p className="small muted">
-            A summary is not a receipt, ticket, voucher or confirmation of a booking or payment. You can print one with
-            your browser; PDF download is not available yet.
+            A summary is not a receipt, ticket, voucher or confirmation of a booking or payment. You can download one
+            as a PDF or print it with your browser.
           </p>
           {/* Keyed by owner so one account's records never survive a switch to another. */}
           {SECTIONS.map((section) => <DocumentSection key={`${profile.ownerKey}:${section.id}`} section={section} />)}

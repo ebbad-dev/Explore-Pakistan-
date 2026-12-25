@@ -4,6 +4,7 @@ import { AlertCircle, Loader2 } from 'lucide-react';
 import * as adminApi from '../../services/api/admin.js';
 import { useAdmin } from '../context/AdminContext.jsx';
 import { AdminState } from '../components/AdminState.jsx';
+import { PdfDownloadButton } from '../../components/PdfDownloadButton.jsx';
 import { Field, SelectInput } from '../components/FormFields.jsx';
 import { SUPPLIER_ENQUIRY_STATUS_LABELS, SupplierEnquiryStatusBadge } from './SupplierEnquiriesPage.jsx';
 
@@ -101,6 +102,9 @@ export function SupplierEnquiryDetailPage() {
   return (
     <div className="admin-page">
       <h1>{enquiry.enquiryNumber}</h1>
+      <div style={{ marginBottom: '1rem' }}>
+        <PdfDownloadButton admin kind="enquiry" id={enquiry._id} reference={enquiry.enquiryNumber} />
+      </div>
 
       <div className="admin-card" style={{ marginBottom: '1.5rem' }}>
         <div className="admin-form-grid">

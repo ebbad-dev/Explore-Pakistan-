@@ -59,8 +59,8 @@ describe('Document centre route', () => {
     expect(screen.getByText('Status: Acknowledged')).toBeTruthy();
     expect(screen.getByRole('link', { name: /for EP-20260601-ABCDEF/ }).getAttribute('href')).toBe('/account/inquiries/req-1');
     expect(screen.getByRole('link', { name: /for EQ-20260601-ABCDEF/ }).getAttribute('href')).toBe('/account/enquiries/enq-1');
-    expect(screen.getByText(/PDF download is not available yet/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /download/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /Download PDF for EP-20260601-ABCDEF/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Download PDF for EQ-20260601-ABCDEF/ })).toBeTruthy();
     expect(inquiries).toHaveBeenCalledWith({ page: 1, limit: 20 }, expect.anything());
   });
 

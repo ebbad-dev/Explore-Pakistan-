@@ -8,12 +8,19 @@ import {
 import {
   createBookingRequestSchema, listMyBookingRequestsQuerySchema, bookingRequestIdParamSchema, cancelBookingRequestSchema,
 } from './bookingRequest.validation.js';
+import { downloadMyBookingSummary } from './bookingSummary.controller.js';
+import { noStore } from '../../services/pdf/pdfResponse.js';
 
 export const bookingRequestRouter = Router();
+
+// Ahead of authentication so that errors are uncacheable too.
+bookingRequestRouter.use('/:id/summary.pdf', noStore);
 
 // Every route requires a real session — no guest booking in this phase
 // (brief §2/§14), matching every other authenticated-only resource here.
 bookingRequestRouter.use(authenticate);
+
+bookingRequestRouter.get('/:id/summary.pdf', validate(bookingRequestIdParamSchema, 'params'), downloadMyBookingSummary);
 
 bookingRequestRouter.get('/my', validate(listMyBookingRequestsQuerySchema, 'query'), listMyBookingRequests);
 bookingRequestRouter.get('/:id', validate(bookingRequestIdParamSchema, 'params'), getMyBookingRequest);

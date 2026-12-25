@@ -77,10 +77,10 @@ describe('Phase 14 inquiry and enquiry summary routes', () => {
     expect(screen.queryByText('Hunza Valley Trek')).toBeNull();
   });
 
-  it('renders the travel inquiry receipt for the owner with status, as-of date and date-only dates', async () => {
+  it('renders the travel inquiry summary for the owner with status, as-of date and date-only dates', async () => {
     const getMock = vi.fn(() => Promise.resolve(INQUIRY));
     await mount('/account/inquiries/req-secret-id', { booking: { getMyBookingRequest: getMock } });
-    await screen.findByText('Travel inquiry receipt');
+    await screen.findByText('Travel inquiry summary');
     expect(getMock).toHaveBeenCalledWith('req-secret-id');
     expect(screen.getByRole('heading', { name: 'Hunza Valley Trek' })).toBeTruthy();
     expect(screen.getByText('Pending')).toBeTruthy();
@@ -106,7 +106,7 @@ describe('Phase 14 inquiry and enquiry summary routes', () => {
     expect(screen.getByText('Acknowledged')).toBeTruthy();
     expect(screen.getByText(/not a reservation, payment, ticket or voucher/i)).toBeTruthy();
     expect(screen.getByText('A 3-day guided trek for 2 people.')).toBeTruthy();
-    expect(screen.queryByText('Travel inquiry receipt')).toBeNull();
+    expect(screen.queryByText('Travel inquiry summary')).toBeNull();
   });
 
   it('shows a safe not-found state for a supplier enquiry owned by another account', async () => {
@@ -137,7 +137,7 @@ describe('Phase 14 inquiry and enquiry summary routes', () => {
 
   it('keeps raw ids, admin notes, actors, contacts, idempotency and provider records out of the page', async () => {
     await mount('/account/inquiries/req-secret-id', { booking: { getMyBookingRequest: () => Promise.resolve(INQUIRY) } });
-    await screen.findByText('Travel inquiry receipt');
+    await screen.findByText('Travel inquiry summary');
     const text = document.body.textContent;
     ['SENTINEL_ADMIN_NOTE', 'SENTINEL_ACTOR', 'SENTINEL_HISTORY_MESSAGE', 'SENTINEL_IDEMPOTENCY', 'SENTINEL_INTERNAL', 'sentinel-contact@example.invalid', 'req-secret-id'].forEach((s) => {
       expect(text.includes(s)).toBe(false);

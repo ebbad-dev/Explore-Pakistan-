@@ -8,12 +8,19 @@ import {
 import {
   createSupplierEnquirySchema, listMySupplierEnquiriesQuerySchema, supplierEnquiryIdParamSchema, cancelSupplierEnquirySchema,
 } from './supplierEnquiry.validation.js';
+import { downloadMySupplierSummary } from './supplierSummary.controller.js';
+import { noStore } from '../../services/pdf/pdfResponse.js';
 
 export const supplierEnquiryRouter = Router();
+
+// Ahead of authentication so that errors are uncacheable too.
+supplierEnquiryRouter.use('/:id/summary.pdf', noStore);
 
 // No guest enquiries — matches every other authenticated-only customer
 // resource here (Trip, BookingRequest, Favorite).
 supplierEnquiryRouter.use(authenticate);
+
+supplierEnquiryRouter.get('/:id/summary.pdf', validate(supplierEnquiryIdParamSchema, 'params'), downloadMySupplierSummary);
 
 supplierEnquiryRouter.get('/my', validate(listMySupplierEnquiriesQuerySchema, 'query'), listMySupplierEnquiries);
 supplierEnquiryRouter.get('/:id', validate(supplierEnquiryIdParamSchema, 'params'), getMySupplierEnquiry);
