@@ -3643,6 +3643,7 @@ function DestinationPage() {
   const [lightbox, setLightbox] = useState(null);
   useDocumentTitle(d ? d.name : 'Destination not found');
   useEffect(() => { if (d) recordView(d.id); }, [d, recordView]);
+  const spatial = useSpatialGate();
   if (!d) return <NotFoundPage />;
 
   const pkgs = packagesFor(d.id);
@@ -3658,6 +3659,7 @@ function DestinationPage() {
       <header className="detail-hero">
         <DestinationImage destination={d} className="detail-hero__img" eager />
         <div className="detail-hero__shade" aria-hidden="true" />
+        {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /><GlobeBadge /></div>}
         <div className="container-wide detail-hero__content">
           <nav aria-label="Breadcrumb" className="breadcrumb-trail">
             <Link to="/explore">Explore</Link> <ChevronRight size={14} aria-hidden="true" />
@@ -5810,6 +5812,7 @@ function StoryPage() {
   const s = getStory(id);
   const app = useApp();
   useDocumentTitle(s ? s.title : 'Story not found');
+  const spatial = useSpatialGate();
   if (!s) return <NotFoundPage />;
   const dests = s.destinationIds.map(getDestination).filter(Boolean);
   const saved = app.storyBookmarks.includes(s.id);
@@ -5819,6 +5822,7 @@ function StoryPage() {
       <header className="story-hero">
         <MediaImage image={storyImage(s)} className="story-hero__img" eager label={dests[0]?.name} sizes="100vw" />
         <div className="story-hero__shade" aria-hidden="true" />
+        {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /><GlobeBadge /></div>}
         <div className="container-narrow story-hero__content">
           <nav aria-label="Breadcrumb" className="breadcrumb-trail"><Link to="/stories">Stories</Link> <ChevronRight size={14} aria-hidden="true" /> <Link to={`/stories?category=${s.category}`}>{labelOf(STORY_CATEGORIES, s.category)}</Link></nav>
           <h1>{s.title}</h1>
