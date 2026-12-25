@@ -493,7 +493,7 @@ export async function mountTerrain(options) {
   };
 
   const scene = new Scene();
-  scene.background = new Color('#101B20');
+  scene.background = new Color('#19110C');
   const camera = new PerspectiveCamera(FOV_DEG, 1, 100, 200000);
   const projected = new Vector3();
   const view = { heading: 0, zoom: 1 };

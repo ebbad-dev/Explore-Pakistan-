@@ -4120,9 +4120,9 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
   const icon = useCallback((selected, label) => ({
     path: window.google.maps.SymbolPath.CIRCLE,
     scale: selected ? 11 : label ? 10 : 7,
-    fillColor: selected ? '#EAAF56' : '#1F817E',
+    fillColor: selected ? '#C79638' : '#96431F',
     fillOpacity: 1,
-    strokeColor: '#101B20',
+    strokeColor: '#19110C',
     strokeWeight: selected ? 3 : 2,
   }), []);
 
@@ -5206,20 +5206,76 @@ function ConciergeItineraryCard({ itinerary, onNavigate, catalogReady }) {
 // breaks and paragraphs preserved, nothing else. Never
 // dangerouslySetInnerHTML, never a Markdown/HTML renderer: the model's
 // text is treated strictly as data, not markup.
+// Minimal, dependency-free rendering for the concierge's own prose: **bold**,
+// "- "/"1. " lists and "| a | b |" tables. Anything else stays plain text.
+function renderInline(line, keyBase) {
+  return line.split(/(\*\*[^*]+\*\*)/g).map((part, i) => {
+    const m = part.match(/^\*\*([^*]+)\*\*$/);
+    return m ? <strong key={`${keyBase}-${i}`}>{m[1]}</strong> : <Fragment key={`${keyBase}-${i}`}>{part}</Fragment>;
+  });
+}
+function renderReplyBlock(block, i) {
+  const lines = block.split('\n');
+  const isTableRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+  const isTableRule = (l) => /^\s*\|[\s:|-]+\|\s*$/.test(l);
+  if (lines.length > 1 && lines.every(isTableRow)) {
+    const toCells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+    const [head, ...rest] = lines.filter((l) => !isTableRule(l)).map(toCells);
+    return (
+      <div className="reply__table-wrap" key={i}>
+        <table className="reply__table">
+          <thead><tr>{head.map((c, j) => <th key={j}>{renderInline(c, `${i}-h${j}`)}</th>)}</tr></thead>
+          <tbody>{rest.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k}>{renderInline(c, `${i}-${j}-${k}`)}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+    );
+  }
+  const nonBlank = lines.filter((l) => l.trim());
+  if (nonBlank.length && nonBlank.every((l) => /^\s*([-*]|\d+\.)\s+/.test(l))) {
+    const Tag = /^\s*\d+\./.test(nonBlank[0]) ? 'ol' : 'ul';
+    return <Tag className="reply__list" key={i}>{nonBlank.map((l, j) => <li key={j}>{renderInline(l.replace(/^\s*([-*]|\d+\.)\s+/, ''), `${i}-${j}`)}</li>)}</Tag>;
+  }
+  return (
+    <p key={i}>
+      {lines.map((line, j) => (
+        <Fragment key={j}>
+          {j > 0 && <br />}
+          {renderInline(line, `${i}-${j}`)}
+        </Fragment>
+      ))}
+    </p>
+  );
+}
+
 function AssistantReply({ text, itinerary, onNavigate, catalogReady }) {
   const paragraphs = (text || '').split(/\n{2,}/).filter(Boolean);
+  const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  const { notify } = useApp();
+  const [speaking, setSpeaking] = useState(false);
+  useEffect(() => () => { if (canSpeak) window.speechSynthesis.cancel(); }, [canSpeak]);
+  const toggleSpeak = () => {
+    if (speaking) { window.speechSynthesis.cancel(); setSpeaking(false); return; }
+    window.speechSynthesis.cancel();
+    const spoken = text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^\s*\|.*\|\s*$/gm, '').replace(/^\s*[-*]\s+/gm, '');
+    const u = new SpeechSynthesisUtterance(spoken);
+    u.lang = 'en-GB';
+    u.rate = 0.95;
+    u.onend = () => setSpeaking(false);
+    u.onerror = (e) => {
+      setSpeaking(false);
+      if (!['interrupted', 'canceled'].includes(e.error)) notify('Your device couldn’t read this aloud.', { tone: 'warn' });
+    };
+    window.speechSynthesis.speak(u);
+    setSpeaking(true);
+  };
   return (
     <div className="reply">
-      {(paragraphs.length ? paragraphs : ['']).map((para, i) => (
-        <p key={i}>
-          {para.split('\n').map((line, j) => (
-            <Fragment key={j}>
-              {j > 0 && <br />}
-              {line}
-            </Fragment>
-          ))}
-        </p>
-      ))}
+      {(paragraphs.length ? paragraphs : ['']).map(renderReplyBlock)}
+      {canSpeak && text && (
+        <button type="button" className={cx('btn-link-plain small reply__listen', speaking && 'is-on')} aria-pressed={speaking} onClick={toggleSpeak}>
+          {speaking ? <Square size={13} aria-hidden="true" /> : <Volume2 size={13} aria-hidden="true" />} {speaking ? 'Stop reading' : 'Listen'}
+        </button>
+      )}
       {itinerary && <ConciergeItineraryCard itinerary={itinerary} onNavigate={onNavigate} catalogReady={catalogReady} />}
     </div>
   );
@@ -5254,7 +5310,8 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (el && nearBottomRef.current) el.scrollTop = el.scrollHeight;
+    // Nothing sent yet: leave the welcome screen at its natural top position.
+    if (el && messages.length > 0 && nearBottomRef.current) el.scrollTop = el.scrollHeight;
   }, [messages.length, sending]);
 
   // Restore focus only if it was lost with the composer or Stop, never from elsewhere.
@@ -5466,7 +5523,7 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
           {messages.length > 0 && <button type='button' className='btn-link-plain small' onClick={clear}><RotateCcw size={13} aria-hidden='true' /> New conversation</button>}
           {compact && <Link to='/concierge' className='btn-link-plain small' onClick={onNavigate}>Open full view</Link>}
         </span>
-        <p className='chat__voice muted small' id='concierge-voice-note'><VolumeX size={13} aria-hidden='true' /> Voice input and read-aloud are unavailable. This app can’t confirm that speech stays on your device, so the microphone is never used. Type in English or Urdu instead.</p>
+        <p className='chat__voice muted small' id='concierge-voice-note'><VolumeX size={13} aria-hidden='true' /> Replies can be read aloud. Voice input isn’t offered — this app can’t confirm speech stays on your device.</p>
       </div>
     </div>
   );

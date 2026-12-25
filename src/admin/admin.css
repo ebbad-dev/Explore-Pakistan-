@@ -9,13 +9,13 @@
   display: flex;
   min-height: 100vh;
   background: var(--stone-100, #f3f1ec);
-  color: var(--text-main, #17262b);
+  color: var(--text-main, #19110c);
 }
 
 .admin-sidebar {
   width: 240px;
   flex: 0 0 240px;
-  background: var(--ink-950, #17262b);
+  background: var(--ink-950, #19110c);
   color: #fff;
   display: flex;
   flex-direction: column;
@@ -41,7 +41,7 @@
   color: rgba(255, 255, 255, .78); text-decoration: none; font-weight: 600; font-size: .92rem;
 }
 .admin-nav-link:hover { background: rgba(255, 255, 255, .08); color: #fff; }
-.admin-nav-link.is-active { background: var(--teal-700, #1f817e); color: #fff; }
+.admin-nav-link.is-active { background: var(--teal-700, #96431f); color: #fff; }
 
 .admin-nav-exit {
   display: flex; align-items: center; gap: .5rem;
@@ -65,7 +65,7 @@
 .admin-topbar-title { font-weight: 700; flex: 1; }
 .admin-topbar-user { display: flex; align-items: center; gap: .5rem; font-size: .9rem; }
 .admin-role-pill {
-  background: var(--saffron-500, #e8ad53); color: var(--ink-950, #17262b);
+  background: var(--saffron-500, #c79638); color: var(--ink-950, #19110c);
   font-size: .72rem; font-weight: 800; padding: .15rem .5rem; border-radius: 999px;
 }
 
@@ -80,7 +80,7 @@
   display: flex; flex-direction: column; align-items: center; gap: .5rem;
   text-align: center; padding: 3rem 1rem; color: var(--text-muted, #5a6a6e);
 }
-.admin-state h2 { font-size: 1.05rem; margin: 0; color: var(--text-main, #17262b); }
+.admin-state h2 { font-size: 1.05rem; margin: 0; color: var(--text-main, #19110c); }
 .admin-state-actions { margin-top: .5rem; }
 
 .admin-empty {
@@ -97,7 +97,7 @@
   background: #fff; border: 1px solid var(--line, #e3ded2); border-radius: var(--r-md, 12px);
   padding: 1rem; color: inherit; text-decoration: none;
 }
-.admin-stat-card.is-link:hover { border-color: var(--teal-700, #1f817e); }
+.admin-stat-card.is-link:hover { border-color: var(--teal-700, #96431f); }
 .admin-stat-value { font-size: 1.5rem; font-weight: 800; line-height: 1; }
 .admin-stat-label { font-weight: 700; font-size: .85rem; margin-top: .15rem; }
 .admin-stat-meta { font-size: .78rem; color: var(--text-muted, #5a6a6e); margin-top: .1rem; }
@@ -155,7 +155,7 @@
   position: fixed; bottom: 1rem; right: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 60;
 }
 .admin-toast {
-  background: var(--ink-950, #17262b); color: #fff; padding: .6rem 1rem; border-radius: var(--r-sm, 8px);
+  background: var(--ink-950, #19110c); color: #fff; padding: .6rem 1rem; border-radius: var(--r-sm, 8px);
   display: flex; align-items: center; gap: .75rem; min-width: 220px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
 }
 .admin-toast-error { background: var(--danger, #a93f3a); }
@@ -198,9 +198,9 @@
 .admin-shell .admin-main, .admin-shell .admin-content, .admin-shell .admin-page { min-width: 0; }
 .admin-shell .admin-content { width: 100%; max-width: 88rem; }
 .admin-shell .admin-content:focus { outline: none; }
-.admin-shell .admin-content:focus-visible { outline: 3px solid var(--teal-700, #1f817e); outline-offset: -3px; }
-.admin-shell a:focus-visible, .admin-shell button:focus-visible, .admin-shell input:focus-visible, .admin-shell select:focus-visible, .admin-shell textarea:focus-visible, .admin-shell .admin-table-scroll:focus-visible { outline: 3px solid var(--teal-700, #1f817e); outline-offset: 2px; }
-.admin-shell .admin-sidebar a:focus-visible { outline-color: var(--saffron-500, #e8ad53); outline-offset: -3px; }
+.admin-shell .admin-content:focus-visible { outline: 3px solid var(--teal-700, #96431f); outline-offset: -3px; }
+.admin-shell a:focus-visible, .admin-shell button:focus-visible, .admin-shell input:focus-visible, .admin-shell select:focus-visible, .admin-shell textarea:focus-visible, .admin-shell .admin-table-scroll:focus-visible { outline: 3px solid var(--teal-700, #96431f); outline-offset: 2px; }
+.admin-shell .admin-sidebar a:focus-visible { outline-color: var(--saffron-500, #c79638); outline-offset: -3px; }
 
 .admin-shell .admin-sidebar { overflow-y: auto; overscroll-behavior: contain; height: 100vh; height: 100dvh; }
 .admin-shell .admin-sidebar-brand, .admin-shell .admin-nav-exit { flex-shrink: 0; }
@@ -221,7 +221,7 @@
 .admin-shell .admin-page h1 { font-family: var(--font-display, Georgia, serif); font-size: 2rem; font-weight: 600; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
 .admin-shell .admin-queue { margin-bottom: 2.5rem; }
 .admin-shell .admin-queue h2, .admin-shell .admin-section-title { font-family: var(--font-display, Georgia, serif); font-size: 1.3rem; font-weight: 600; margin-bottom: .75rem; }
-.admin-shell .admin-queue-list { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink-950, #17262b); background: #fff; }
+.admin-shell .admin-queue-list { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink-950, #19110c); background: #fff; }
 .admin-shell .admin-queue-item { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; align-items: center; gap: .5rem 1rem; padding: 1rem; border-bottom: 1px solid var(--line, #e3ded2); }
 .admin-shell .admin-queue-count { font-family: var(--font-display, Georgia, serif); font-size: 2rem; line-height: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--text-muted, #5a6a6e); }
 .admin-shell .admin-queue-item.has-pending .admin-queue-count { color: var(--teal-800, #175f5d); font-weight: 700; }
@@ -233,7 +233,7 @@
 .admin-shell .admin-stat-card { min-width: 0; background: transparent; border: 0; border-top: 1px solid var(--line, #e3ded2); border-radius: 0; padding: 1rem .25rem; }
 .admin-shell .admin-stat-card > div { min-width: 0; overflow-wrap: anywhere; }
 .admin-shell .admin-stat-card svg { flex-shrink: 0; color: var(--teal-800, #175f5d); }
-.admin-shell .admin-stat-card.is-link:hover { border-top-color: var(--teal-700, #1f817e); background: #fff; }
+.admin-shell .admin-stat-card.is-link:hover { border-top-color: var(--teal-700, #96431f); background: #fff; }
 .admin-shell .admin-stat-value { font-variant-numeric: tabular-nums; }
 .admin-shell .admin-card { border-radius: 0; border-width: 1px 0 0; }
 .admin-shell .admin-card > div { flex-wrap: wrap; gap: .5rem; }
