@@ -25,6 +25,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import './style.css';
 import AtlasPreview from './components/AtlasPreview.jsx';
 import AgentFilm from './components/AgentFilm.jsx';
+import { InkText } from './components/InkText.jsx';
 import { DocumentCentre } from './account/DocumentCentre.jsx';
 import { PdfDownloadButton } from './components/PdfDownloadButton.jsx';
 // Reviewed, locally bundled destination photography.
@@ -362,6 +363,7 @@ export const PUBLIC_DESCRIPTIONS = {
   '/faq': 'Answers to common questions about planning travel with Explore Pakistan.',
   '/contact': 'Contact Explore Pakistan with a question about destinations or trip planning.',
   '/credits': 'Photographers, licences and sources for the images used on Explore Pakistan.',
+  '/privacy': 'What Explore Pakistan collects, why, who processes it, and how to have it deleted.',
 };
 
 export function routeMeta(pathname, ready = true) {
@@ -1511,6 +1513,7 @@ function SiteFooter() {
         <div className="site-footer__base">
           <span>© {new Date().getFullYear()} Explore Pakistan</span>
           <Link to="/credits" className="site-footer__credits">Photo credits</Link>
+          <Link to="/privacy" className="site-footer__credits">Privacy</Link>
         </div>
       </div>
       <p className="site-footer__wordmark" aria-hidden="true">
@@ -1766,8 +1769,8 @@ function PackageDetails({ pkg }) {
         <div>
           <strong>Membership</strong>
           {eligible.length ? (
-            <p>Under Explore Pakistan’s proposed membership terms, {eligible.join(' and ')} members would receive a saving on this starting rate.{member ? ` For your ${member.plan.name} plan: ${formatPkr(member.base)} − ${Math.round(member.rate * 100)}% (${formatPkr(member.discount)}) = ${formatPkr(member.price)}.` : ''} This is our programme, not an operator discount.</p>
-          ) : <p>This package is not part of the proposed member savings.</p>}
+            <p><InkText>{`Under Explore Pakistan’s proposed membership terms, ${eligible.join(' and ')} members would receive a saving on this starting rate.${member ? ` For your ${member.plan.name} plan: ${formatPkr(member.base)} − ${Math.round(member.rate * 100)}% (${formatPkr(member.discount)}) = ${formatPkr(member.price)}.` : ''} This is our programme, not an operator discount.`}</InkText></p>
+          ) : <p><InkText>This package is not part of the proposed member savings.</InkText></p>}
         </div>
       </div>
       <div className="d-flex gap-2 flex-wrap mt-3">
@@ -1799,7 +1802,7 @@ function BookingInquiryForm({ pkg }) {
         <Send size={18} aria-hidden="true" />
         <div>
           <strong>Submit a travel inquiry</strong>
-          <p>Sign in to send a travel inquiry for this package — we&rsquo;ll use your account name and verified email to follow up.</p>
+          <p><InkText>Sign in to send a travel inquiry for this package — we’ll use your account name and verified email to follow up.</InkText></p>
           <Link to={`/account?next=${next}`} className="btn btn-primary btn-sm">Sign in to continue</Link>
         </div>
       </div>
@@ -1812,7 +1815,7 @@ function BookingInquiryForm({ pkg }) {
         <CheckCircle2 size={18} aria-hidden="true" />
         <div>
           <strong>Inquiry sent — reference {result.requestNumber}</strong>
-          <p>This is not a confirmed reservation. We&rsquo;ll review it and keep you updated on its status.</p>
+          <p><InkText>This is not a confirmed reservation. We’ll review it and keep you updated on its status.</InkText></p>
           <Link to="/account" className="btn btn-sm btn-primary">View my inquiries</Link>
         </div>
       </div>
@@ -1921,7 +1924,7 @@ function SupplierEnquiryForm({ supplier, sourceTripId, sourceDestinationSlug, on
         <Send size={18} aria-hidden="true" />
         <div>
           <strong>Send an enquiry</strong>
-          <p>Sign in to send an enquiry to this supplier — we&rsquo;ll use your account name and verified email to follow up.</p>
+          <p><InkText>Sign in to send an enquiry to this supplier — we’ll use your account name and verified email to follow up.</InkText></p>
           <Link to="/account" className="btn btn-primary btn-sm">Sign in to continue</Link>
         </div>
       </div>
@@ -1934,10 +1937,7 @@ function SupplierEnquiryForm({ supplier, sourceTripId, sourceDestinationSlug, on
         <CheckCircle2 size={18} aria-hidden="true" />
         <div>
           <strong>Enquiry sent — reference {result.enquiryNumber}</strong>
-          <p>
-            This is not a confirmed booking. Explore Pakistan doesn&rsquo;t take bookings or payments on a
-            supplier&rsquo;s behalf — we&rsquo;ll pass this along and keep you updated.
-          </p>
+          <p><InkText>This is not a confirmed booking. Explore Pakistan doesn’t take bookings or payments on a supplier’s behalf — we’ll pass this along and keep you updated.</InkText></p>
           <Link to="/account" className="btn btn-sm btn-primary">View my enquiries</Link>
         </div>
       </div>
@@ -3706,7 +3706,7 @@ function ReviewsSection({ destinationSlug, destinationName }) {
             <Pencil size={18} aria-hidden="true" />
             <div>
               <strong>Share your experience</strong>
-              <p>Sign in to write a review for {destinationName}.</p>
+              <p><InkText>{`Sign in to write a review for ${destinationName}.`}</InkText></p>
               <Link to={`/account?next=${signInNext}`} className="btn btn-primary btn-sm">Sign in to write a review</Link>
             </div>
           </div>
@@ -4057,7 +4057,7 @@ function DestinationPage() {
                 <Info size={18} aria-hidden="true" />
                 <div>
                   <strong>No sourced tour rate yet</strong>
-                  <p>We only show prices we can link to an operator’s own page. Plan this one yourself and add your own cost estimates in the trip planner.</p>
+                  <p><InkText>We only show prices we can link to an operator’s own page. Plan this one yourself and add your own cost estimates in the trip planner.</InkText></p>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => app.requestAddToTrip(d.id)}>Plan it myself</button>
                 </div>
               </div>
@@ -4101,7 +4101,7 @@ function PackagesPage() {
         <Info size={18} aria-hidden='true' />
         <div>
           <strong>How to read these prices</strong>
-          <p>“From” means an advertised starting rate. We show the price basis exactly as the operator states it — and say so when it isn’t stated. Inclusions, dates and final prices are set by the operator.</p>
+          <p><InkText>“From” means an advertised starting rate. We show the price basis exactly as the operator states it — and say so when it isn’t stated. Inclusions, dates and final prices are set by the operator.</InkText></p>
         </div>
       </div>
       <div className='packages-filter d-flex flex-wrap gap-2 mb-3' role='group' aria-label='Filter by region'>
@@ -4791,7 +4791,7 @@ function TripList() {
           <RouteIcon size={18} aria-hidden="true" />
           <div>
             <strong>Start a trip with {fromIds.map((id) => getDestination(id).name).join(' and ')}?</strong>
-            <p>We’ll add a day for each suggested night. You can rearrange everything afterwards.</p>
+            <p><InkText>We’ll add a day for each suggested night. You can rearrange everything afterwards.</InkText></p>
             <button type="button" className="btn btn-primary btn-sm" onClick={createFromIds}>Create this trip</button>
           </div>
         </div>
@@ -6356,7 +6356,7 @@ function PartnersPage() {
           an active partnership.
         </p>
         {isAccommodation && (
-          <p className='partners-stays-note'>Browse accommodation businesses listed in our directory. Confirm prices and availability directly with each business.</p>
+          <p className='partners-stays-note'><InkText>Browse accommodation businesses listed in our directory. Confirm prices and availability directly with each business.</InkText></p>
         )}
         <div className='stories-tools'>
           <label className='visually-hidden' htmlFor='partner-q'>Search partners</label>
@@ -6749,7 +6749,7 @@ function SavedPage() {
           <div className='passport__meter' role='img' aria-label={`${pct}% of destinations visited`}><span style={{ '--pct': `${pct}%` }} /><strong>{pct}%</strong></div>
         </div>
         <p className='passport__stats'>{visitedRegions.size} of {REGIONS.length} regions · {visitedCats.size} of {CATEGORIES.length} kinds of place</p>
-        <p className='phase14-passport__truth small'>Stamps are kept on this device only and are never added for you. A place is stamped only when you select it. Saving or planning a place does not count as visiting it.</p>
+        <p className='phase14-passport__truth small'><InkText>Stamps are kept on this device only and are never added for you. A place is stamped only when you select it. Saving or planning a place does not count as visiting it.</InkText></p>
         <div className='phase14-passport__feedback'>
           <p className='phase14-passport__status' role='status'>{lastMark ? (lastMark.marked ? `Marked ${lastMark.name} as visited on this device.` : `Removed the visited stamp for ${lastMark.name}.`) : ''}</p>
           {lastMark && <div className='phase14-passport__undo'><button type='button' className='btn btn-ghost btn-sm' onClick={undoMark}><RotateCcw size={14} aria-hidden='true' /> Undo</button></div>}
@@ -6940,7 +6940,7 @@ function AuthForms({ variant, mode: controlledMode, onModeChange }) {
           <Mail size={18} aria-hidden="true" />
           <div>
             <strong>Check your email</strong>
-            <p>Look for a verification link at {form.email.trim()}. If it does not arrive, request a new link below. Open the link to activate your account.</p>
+            <p><InkText>{`Look for a verification link at ${form.email.trim()}. If it does not arrive, request a new link below. Open the link to activate your account.`}</InkText></p>
             <div className="d-flex flex-wrap gap-2">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => switchMode('signin')}>Back to sign in</button>
               <button type="button" className="btn btn-ghost btn-sm" disabled={resendState === 'sending' || resendState === 'sent'} onClick={resendVerification}>{resendState === 'sent' ? 'Request received' : resendState === 'error' ? 'Retry request' : resendState === 'sending' ? 'Sending…' : 'Resend email'}</button>
@@ -6952,7 +6952,7 @@ function AuthForms({ variant, mode: controlledMode, onModeChange }) {
           <Info size={18} aria-hidden="true" />
           <div>
             <strong>Check your email</strong>
-            <p>If an account exists for {form.email.trim()}, a reset link may be delivered. If it arrives, it expires in an hour.</p>
+            <p><InkText>{`If an account exists for ${form.email.trim()}, a reset link may be delivered. If it arrives, it expires in an hour.`}</InkText></p>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => switchMode('signin')}>Back to sign in</button>
           </div>
         </div>
@@ -7016,7 +7016,7 @@ function AuthForms({ variant, mode: controlledMode, onModeChange }) {
 }
 
 // The way in.
-const GATE_OPEN_PATHS = ['/verify-email', '/reset-password', '/credits'];
+const GATE_OPEN_PATHS = ['/verify-email', '/reset-password', '/credits', '/privacy'];
 // On unless the build sets VITE_AUTH_GATE=off.
 const authGateOn = () => import.meta.env.VITE_AUTH_GATE !== 'off';
 const BOARDING_TITLES = { signin: 'Welcome aboard', register: 'Get your ticket', reset: 'Reset your password' };
@@ -7066,7 +7066,7 @@ function LandingFinale({ onBoard }) {
           <button type="button" className="btn btn-platform-ink" onClick={() => onBoard('register')}>Create an account</button>
         </div>
       </div>
-      <p className="landing-finale__fine">© {new Date().getFullYear()} Explore Pakistan · Heights are approximate, in metres above mean sea level · <Link to="/credits">Photo credits</Link></p>
+      <p className="landing-finale__fine">© {new Date().getFullYear()} Explore Pakistan · Heights are approximate, in metres above mean sea level · <Link to="/credits">Photo credits</Link> · <Link to="/privacy">Privacy</Link></p>
     </section>
   );
 }
@@ -8126,6 +8126,70 @@ function CreditsPage() {
   );
 }
 
+// Public on purpose: Google's consent screen and anyone deciding whether to sign up must be able to read it.
+const PRIVACY_UPDATED = '2026-12-26';
+function PrivacyPage() {
+  useDocumentTitle('Privacy policy');
+  return (
+    <div className="page container-narrow privacy">
+      <header className="page-head page-head--plain">
+        <Eyebrow>Privacy</Eyebrow>
+        <h1>Privacy policy</h1>
+        <p className="page-lead">What Explore Pakistan collects, why we need it, who processes it for us, and how to have it removed. Last updated {formatDate(PRIVACY_UPDATED)}.</p>
+      </header>
+      <section aria-labelledby="pv-collect">
+        <h2 id="pv-collect" className="h-sub">What we collect</h2>
+        <ul className="plain-list">
+          <li><strong>Your account.</strong> Your name, email address and a one-way hash of your password (never the password itself). Optional profile details you choose to add: phone, home city, interests and travel pace.</li>
+          <li><strong>Google sign-in.</strong> If you continue with Google we receive only your name, your email address and Google’s account ID for you. We do not get your contacts, files, calendar or any other Google data.</li>
+          <li><strong>What you create.</strong> Trips, saved places, reviews, booking inquiries (dates, number of travellers, phone and how you’d like to be contacted) and supplier enquiries.</li>
+          <li><strong>Membership payments.</strong> Checkout happens on Safepay’s own page. We never see or store card details; we keep the plan, amount, status and Safepay’s reference. Payments currently run in Safepay’s test (sandbox) mode.</li>
+          <li><strong>Concierge chats.</strong> What you type to the AI concierge is sent to our AI provider to write the reply. We do not save the conversation.</li>
+        </ul>
+      </section>
+      <section aria-labelledby="pv-cookies">
+        <h2 id="pv-cookies" className="h-sub">Cookies and this device</h2>
+        <p>We set one session cookie to keep you signed in and one security cookie that protects forms from forgery. Preferences, guest trips, passport stamps and packing lists are kept in your browser’s own storage. We use no advertising, analytics or tracking cookies.</p>
+      </section>
+      <section aria-labelledby="pv-use">
+        <h2 id="pv-use" className="h-sub">How we use it</h2>
+        <p>To run your account, save your plans, answer your inquiries and send account emails: email verification, password resets and updates on an inquiry you made. We do not sell your data, share it for advertising, or send marketing email.</p>
+      </section>
+      <section aria-labelledby="pv-processors">
+        <h2 id="pv-processors" className="h-sub">Who processes it for us</h2>
+        <ul className="plain-list">
+          <li>MongoDB (hosted database), Render (our API server) and Vercel (this website).</li>
+          <li>Resend, which delivers our account emails.</li>
+          <li>Google, for sign-in and the map page.</li>
+          <li>Groq, which generates concierge replies.</li>
+          <li>Cloudinary, which hosts destination photos.</li>
+          <li>Safepay, which handles membership checkout.</li>
+        </ul>
+      </section>
+      <section aria-labelledby="pv-google">
+        <h2 id="pv-google" className="h-sub">Google user data</h2>
+        <p>Explore Pakistan’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements. Your Google name and email are used only to create and sign in to your Explore Pakistan account.</p>
+      </section>
+      <section aria-labelledby="pv-keep">
+        <h2 id="pv-keep" className="h-sub">How long we keep it, and your choices</h2>
+        <p>Your account data stays while your account exists. Email verification links expire after 24 hours and password reset links after one hour. You can edit your profile on the Account page at any time. To have your account and everything in it deleted, ask through the Contact page and we will remove it.</p>
+      </section>
+      <section aria-labelledby="pv-security">
+        <h2 id="pv-security" className="h-sub">Security</h2>
+        <p>Passwords are hashed with Argon2id, every connection uses HTTPS, forms are protected against cross-site request forgery, and sign-in attempts are rate limited.</p>
+      </section>
+      <section aria-labelledby="pv-children">
+        <h2 id="pv-children" className="h-sub">Children</h2>
+        <p>Explore Pakistan is not directed at children under 13, and we do not knowingly collect their data.</p>
+      </section>
+      <section aria-labelledby="pv-changes">
+        <h2 id="pv-changes" className="h-sub">Changes</h2>
+        <p>If this policy changes we will update the date at the top of this page.</p>
+      </section>
+    </div>
+  );
+}
+
 const PHASE14_INQUIRY_INACTIVE = ['declined', 'cancelled'];
 const PHASE14_ENQUIRY_INACTIVE = ['closed', 'cancelled'];
 
@@ -8225,7 +8289,7 @@ function Phase14OwnerSummary({ kind, id, profile, authStatus }) {
         <h1 id='phase14-summary-title'>{title}</h1>
         <p className='phase14-summary__status'><strong>{labels[d.status] || 'Status unavailable'}</strong>{asOf ? <span> as of {asOf}</span> : null}</p>
         <p className='phase14-summary__note'>{phase14StatusNote(isInquiry, d.status)}</p>
-        <p className='phase14-summary__notice'>This page is not a reservation, payment, ticket or voucher.{isInquiry ? ' The listed price is indicative and subject to the operator’s confirmation.' : ' Explore Pakistan does not take bookings or payments on a supplier’s behalf.'}</p>
+        <p className='phase14-summary__notice'><InkText>{`This page is not a reservation, payment, ticket or voucher.${isInquiry ? ' The listed price is indicative and subject to the operator’s confirmation.' : ' Explore Pakistan does not take bookings or payments on a supplier’s behalf.'}`}</InkText></p>
         <dl className='detail-list'>
           {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
@@ -8460,6 +8524,7 @@ function AppShell() {
             <Route path="/faq" element={<FaqPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/credits" element={<CreditsPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes> : pending()}
         </RoutedErrorBoundary>

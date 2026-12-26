@@ -323,7 +323,7 @@
 
 .admin-modal { border-radius: 0; border: 3px solid var(--board-ink, #111); box-shadow: 8px 8px 0 var(--board-ink, #111); }
 .admin-modal h2 { font-family: var(--font-display); font-weight: 900; letter-spacing: .04em; text-transform: uppercase; }
-.admin-toast { border-radius: 0; border-left: 6px solid var(--board, #f2c200); box-shadow: 5px 5px 0 rgba(0, 0, 0, .25); }
+.admin-toast { border-radius: 0; border: 2px solid var(--board, #f2c200); box-shadow: 5px 5px 0 rgba(0, 0, 0, .25); }
 .admin-shell .admin-form-section { font-family: var(--font-display); font-weight: 900; font-size: 1.1rem; letter-spacing: .06em; text-transform: uppercase; border-top: 3px solid var(--board-ink, #111); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -331,7 +331,8 @@
 }
 
 /* Demo admin guardrail */
-.admin-toast-guard { background: var(--board-ink, #111); color: #fff; border-left-color: var(--board, #f2c200); max-width: 30rem; }
+.admin-toast-guard { display: grid; grid-template-columns: 1fr auto; row-gap: .45rem; background: var(--board-ink, #111); color: #fff; max-width: 30rem; }
+.admin-toast-guard::before { content: 'Safeguard'; grid-column: 1 / -1; justify-self: start; padding: .2rem .5rem; background: var(--board, #f2c200); color: var(--board-ink, #111); font: 900 .72rem/1 var(--font-display, sans-serif); letter-spacing: .12em; text-transform: uppercase; }
 .admin-demo-pill { display: inline-flex; align-items: center; padding: .2rem .55rem; background: var(--board, #f2c200); color: var(--board-ink, #111); font: 800 .72rem/1 var(--font-display, sans-serif); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 
 /* Sign out sits with the account, in the same plate language as the role pill. */

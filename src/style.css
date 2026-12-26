@@ -3164,3 +3164,77 @@ html.is-riding .landing-bar:focus-within { translate: 0 0; }
   .atlas .schematic-map__label { display: none; }
   .atlas .schematic-map__dot { width: 10px; height: 10px; margin: -5px 0 0 -5px; box-shadow: 0 0 0 2px rgba(242, 194, 0, .2), 0 0 10px rgba(242, 194, 0, .55); }
 }
+
+/* Dispatch slips: notes typed on old yellow paper, in place of the side-stripe callouts. */
+:root {
+  --slip: #F3E5BC;
+  --slip-ink: #1F1B12;
+  --slip-rule: rgba(31, 27, 18, .5);
+  --font-type: 'Courier Prime', 'Courier New', ui-monospace, monospace;
+  --slip-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .3 0 0 0 0 .1 0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.callout, .boarding .callout, .callout--plain,
+.page--packages .packages-note, .page--partners .partners-stays-note,
+.phase14-summary__notice, .narration {
+  position: relative;
+  display: block;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--slip-rule);
+  border-radius: 2px;
+  background-color: var(--slip);
+  background-image:
+    var(--slip-grain),
+    radial-gradient(120% 90% at 0% 0%, rgba(255, 251, 232, .6), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(150, 104, 22, .16), transparent 62%);
+  color: var(--slip-ink);
+  box-shadow: 0 1px 0 rgba(31, 27, 18, .06), 0 14px 24px -18px rgba(31, 27, 18, .55);
+}
+/* A ticket stub: the icon sits behind a torn-off perforation. */
+.callout:has(> svg) { padding-left: 3.6rem; }
+.callout > svg { position: absolute; left: 1.05rem; top: 1.15rem; color: var(--slip-ink); }
+.callout:has(> svg)::before { content: ''; position: absolute; top: .5rem; bottom: .5rem; left: 2.85rem; border-left: 1.5px dashed rgba(31, 27, 18, .38); }
+.callout > div > strong:first-child { display: block; margin-bottom: .2rem; font-family: var(--font-display); font-weight: 800; font-size: 1rem; letter-spacing: .08em; text-transform: uppercase; color: var(--slip-ink); }
+.callout p, .page--packages .packages-note p, .page--partners .partners-stays-note,
+.phase14-summary__notice, .narration__text {
+  font-family: var(--font-type);
+  font-size: .95rem;
+  line-height: 1.6;
+  color: var(--slip-ink);
+  text-shadow: 0 0 .04em rgba(31, 27, 18, .35);
+}
+.page--packages .packages-note { max-width: 80ch; }
+.page--partners .partners-stays-note { max-width: 68ch; margin: 0 0 1rem; }
+.callout .btn { margin-top: .35rem; }
+.callout--warn { border-color: rgba(150, 30, 26, .7); }
+.callout--warn > svg, .callout--warn > div > strong:first-child { color: #96201C; }
+/* The same notes on dark or card surfaces lose the stripe and keep the typewriter voice. */
+.page--explore .note { border-left: 0; padding-left: 0; font-family: var(--font-type); }
+.phase14-passport .phase14-passport__truth { border-left: 0; padding-left: 0; font-family: var(--font-type); }
+.phase14-utility .fit-box { border-left: 0; border: 1px dashed rgba(31, 27, 18, .35); border-radius: 2px; }
+.partner-card { border-left: 1px solid var(--u3-line); }
+.phase14-planner .phase14-planner__card { border-left: 1px solid var(--line); }
+.phase14-planner .phase14-planner__details, .phase14-planner .phase14-planner__proposal { border-left: 0; }
+.phase14-utility .msg--assistant .msg__bubble { border-left-width: 1px; }
+@media (max-width: 640px) { .phase14-planner .phase14-planner__card { border-left-width: 1px; } }
+
+/* Ink typewriter: each letter strikes the paper, then the carriage caret blinks twice. */
+.ink { --ink-step: 20ms; --ink-total: 0ms; }
+.ink__word { white-space: nowrap; }
+.ink__c { --i: 0; display: inline-block; }
+.ink.is-armed .ink__c { opacity: 0; }
+.ink.is-inked .ink__c { animation: ink-strike 280ms cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i) * var(--ink-step)); }
+.ink.is-inked::after { content: ''; display: inline-block; width: .55em; height: 1.05em; margin-left: .1em; vertical-align: -.16em; background: currentColor; opacity: 0; animation: ink-caret .9s steps(1, end) var(--ink-total) 2; }
+@keyframes ink-strike {
+  0% { opacity: 0; transform: translateY(-.1em) scale(1.12); text-shadow: 0 0 .3em rgba(31, 27, 18, .9); }
+  45% { opacity: 1; transform: none; text-shadow: 0 0 .1em rgba(0, 0, 0, .8); }
+  100% { opacity: 1; transform: none; text-shadow: 0 0 .04em rgba(31, 27, 18, .35); }
+}
+@keyframes ink-caret { 0% { opacity: 1; } 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ink.is-armed .ink__c, .ink.is-inked .ink__c { opacity: 1; animation: none; }
+  .ink.is-inked::after { display: none; }
+}
+@media print {
+  .ink .ink__c { opacity: 1 !important; animation: none !important; }
+  .ink::after { display: none !important; }
+}
