@@ -676,30 +676,6 @@ function drawBoard(stop) {
   return tex;
 }
 
-/**
- * Warms the browser cache with every file the scene loads (heights, painted cover, imagery, relief,
- * baked light, class maps), a few at a time and at low priority, so that mounting the scene later
- * (after sign-in) only has to build it. Safe to call more than once.
- */
-let prefetching = null;
-export function prefetchIndusAssets() {
-  if (prefetching) return prefetching;
-  prefetching = fetch(`${ASSETS}indus-terrain.json`).then((r) => r.json()).then(async (m) => {
-    const files = [m.height?.file, m.cover?.file, m.sat?.file, m.light?.file, m.detail?.file];
-    (m.patches || []).forEach((p) => files.push(p.heightFile, p.cover, p.classMap, p.sat, p.light, p.detail));
-    const list = files.filter(Boolean).map((f) => ASSETS + f);
-    let next = 0;
-    const worker = async () => {
-      while (next < list.length) {
-        const url = list[next]; next += 1;
-        try { await (await fetch(url, { priority: 'low' })).blob(); } catch { /* the scene will fetch it itself */ }
-      }
-    };
-    await Promise.all([worker(), worker(), worker()]);
-  }).catch(() => {});
-  return prefetching;
-}
-
 export async function mountIndusScene({ container, stops, onProgress, signal }) {
   // Honest loading progress for the page, 0 to 1: every file the scene fetches (the late imagery
   // included) counts for 55%, building and compiling the world for the rest. It reaches 1 only when

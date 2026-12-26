@@ -44,6 +44,8 @@ server-side — nothing account-related lives only in the browser.
 
 - React 18 + Vite 6, `react-router-dom` v7 for client-side routing
 - Bootstrap 5 and custom CSS (`src/style.css`) for layout/styling
+- `three` (WebGL) for the scroll-driven 3D Indus journey on the landing page
+- `gsap` ScrollTrigger + `lenis` smooth scroll for scroll storytelling
 - `framer-motion` for motion/transitions, `lucide-react` for icons
 - Vitest + React Testing Library for component/integration tests
 
@@ -69,29 +71,68 @@ HTTP (`VITE_API_BASE_URL`), never by importing its code.
 
 ```text
 .
-├── src/                      # Frontend (React + Vite)
-│   ├── main.jsx              # App shell, routing, and most page/view components
-│   ├── admin/                # Admin dashboard (separate layout, mounted at /admin)
-│   ├── data/                 # Static reference data (taxonomy, packing rules, etc.)
-│   ├── hooks/                # Shared React hooks
-│   ├── services/api/         # Backend API client modules (one per resource)
-│   └── utils/                # Pure domain/formatting helpers
-├── server/                   # Backend (Express + MongoDB)
+├── index.html                # Vite entry HTML
+├── src/                      # FRONTEND (React + Vite)
+│   ├── main.jsx              # App shell, router (<Routes>), and the page components
+│   ├── style.css             # Design system: tokens, layout, motion
+│   ├── admin/                # Admin dashboard, lazy-loaded at /admin/*
+│   │   ├── AdminApp.jsx      #   admin router
+│   │   ├── layouts/ pages/   #   sidebar layout + one page per resource
+│   │   └── components/ context/ hooks/
+│   ├── components/           # Landing 3D scene (indus*.js), agent film, map atlas
+│   ├── services/api/         # The ONLY code that calls the backend: client.js
+│   │                         #   (fetch + CSRF + cookies) and one module per resource
+│   ├── data/                 # Static reference data (taxonomy, stations, border)
+│   ├── hooks/ utils/         # Shared hooks; pure formatting/domain helpers
+│   └── *.test.jsx            # Frontend tests (Vitest + Testing Library)
+├── public/                   # Static assets: images, fonts, terrain data
+├── server/                   # BACKEND (Node.js + Express + MongoDB)
 │   ├── src/
-│   │   ├── app.js            # Express app wiring: middleware, routers
-│   │   ├── server.js         # HTTP server entry point
-│   │   ├── config/           # Environment/config loading
-│   │   ├── middleware/       # Auth, CSRF, validation, error handling, sessions
-│   │   ├── modules/          # One folder per resource (model + controller +
-│   │   │                     #   routes + validation), e.g. auth, trips,
-│   │   │                     #   reviews, concierge, admin
-│   │   ├── services/         # Provider abstractions (email, images, AI)
-│   │   └── scripts/          # One-off CLI scripts (seed data, create an admin)
-│   └── tests/                # Backend test suite (Vitest + Supertest)
-├── docs/                     # Phase-by-phase audit/design documentation
-├── docker-compose.yml        # Local MongoDB for development
-└── netlify.toml               # Frontend deployment configuration (Netlify)
+│   │   ├── server.js         # Entry point: connect MongoDB, seed demo accounts, listen
+│   │   ├── app.js            # Express app: middleware chain + /api/v1 routers
+│   │   ├── config/env.js     # Environment loading and validation
+│   │   ├── middleware/       # requestId, session, auth, csrf, validate,
+│   │   │                     #   notFound, errorHandler
+│   │   ├── modules/<name>/   # One folder per resource:
+│   │   │                     #   <name>.routes.js      Express Router (URL → middleware → controller)
+│   │   │                     #   <name>.controller.js  request handlers (business logic)
+│   │   │                     #   <name>.model.js       Mongoose schema (MongoDB collection)
+│   │   │                     #   <name>.validation.js  Zod schemas for body/query/params
+│   │   ├── services/         # Provider adapters: email (Resend), payments
+│   │   │                     #   (Safepay/PayFast), images (Cloudinary), AI (Groq), PDF
+│   │   ├── utils/            # Response envelope, helpers
+│   │   └── scripts/          # CLI: seed data, create admin, demo accounts
+│   └── tests/                # Backend tests (Vitest + Supertest + in-memory MongoDB)
+├── e2e/                      # Playwright end-to-end tests
+├── scripts/terrain/          # Python scripts that baked the 3D terrain assets
+├── docs/                     # Reference docs (API, schema, auth, security, deploy)
+├── vercel.json               # Frontend hosting: build + /api proxy to the backend
+├── render.yaml               # Backend hosting blueprint (Render)
+├── netlify.toml              # Alternative frontend host config
+└── docker-compose.yml        # Local MongoDB for development
 ```
+
+**Request flow.** A page calls a function in `src/services/api/<name>.js` →
+`client.js` sends `fetch('/api/v1/...')` with the session cookie and CSRF
+header → on the live site Vercel proxies `/api/*` to the Render backend →
+Express runs `requestId → helmet → cors → json → cookies → session → rate
+limit` → the module's router runs `authenticate` / `authorize('admin')`,
+`doubleCsrfProtection` and `validate(zodSchema)` → the controller queries
+MongoDB through the Mongoose model → a `{ success, message, data }` JSON
+envelope comes back. Errors fall through to `notFound` and `errorHandler`.
+
+## Live deployment
+
+| Part | Host | URL |
+| --- | --- | --- |
+| Frontend | Vercel | <https://explore-pakistan-staging.vercel.app> |
+| Backend API | Render (branch `cloud-staging`) | <https://explore-pakistan-api-staging.onrender.com/api/v1> |
+| Database | MongoDB (hosted) | connection string set as `MONGODB_URI` on Render |
+| Images | Cloudinary | (catalogue in `src/data/cloudinary-catalogue.json`) |
+
+Demo accounts (public by design, restored on each backend start while
+`DEMO_ACCOUNTS` is on): traveller `demo@explorepakistan.example` /
+`DemoTraveller2026`, admin `admin@explorepakistan.example` / `DemoAdmin2026`.
 
 Each backend module under `server/src/modules/<name>/` follows the same
 shape: a Mongoose model, Zod validation schemas, a controller, and an Express
@@ -329,6 +370,12 @@ later without redeploying the rest of the application.
 
 ## Documentation
 
-`docs/` contains the project's phase-by-phase audit and design documentation,
-written as the MERN transformation progressed — useful for understanding why
-a given design decision was made, beyond what this README summarizes.
+`docs/` holds the reference documentation:
+
+- `API_DOCUMENTATION.md` — every endpoint, request and response
+- `DATABASE_SCHEMA.md` — collections, fields and indexes
+- `AUTHENTICATION.md`, `GOOGLE_OAUTH.md`, `SECURITY.md` — sessions, CSRF, OAuth, hardening
+- `ADMIN_DASHBOARD.md`, `BOOKING_REQUESTS.md`, `TRIPS_AND_FAVORITES.md`,
+  `REVIEWS.md`, `NOTIFICATIONS.md`, `BACKEND_STORIES_AND_EMAIL.md`,
+  `ENQUIRY_PDF_SUMMARIES.md` — feature references
+- `DEPLOYMENT.md`, `CLOUD_STAGING_RUNBOOK.md` — hosting and release steps
