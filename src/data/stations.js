@@ -6,6 +6,6 @@ export const INDUS_LINE = Object.freeze([
   { id: 'lahore', name: 'Lahore', urdu: 'لاہور', heightM: 217, coords: { lat: 31.59, lng: 74.31 }, leg: 'rail', destinationId: 'lahore' },
   { id: 'islamabad', name: 'Islamabad', urdu: 'اسلام آباد', heightM: 540, coords: { lat: 33.73, lng: 73.04 }, leg: 'road', destinationId: 'islamabad' },
   { id: 'fairy-meadows', name: 'Fairy Meadows', urdu: 'فیری میڈوز', heightM: 3300, coords: { lat: 35.38, lng: 74.58 }, leg: 'road', destinationId: 'fairy-meadows' },
-  { id: 'hunza', name: 'Hunza', urdu: 'ہنزہ', heightM: 2438, coords: { lat: 36.32, lng: 74.66 }, leg: 'road', destinationId: 'hunza', flyLow: true }, // leaves low over Attabad Lake
+  { id: 'hunza', name: 'Hunza', urdu: 'ہنزہ', heightM: 2438, coords: { lat: 36.32, lng: 74.66 }, leg: 'road', destinationId: 'hunza', flyLow: { name: 'Attabad Lake', heightM: 2425 } }, // leaves low over Attabad Lake
   { id: 'khunjerab', name: 'Khunjerab Pass', urdu: 'خنجراب', heightM: 4693, coords: { lat: 36.85, lng: 75.43 }, leg: 'road', note: 'The China border, and the end of the line.', to: '/destinations/hunza' },
 ]);

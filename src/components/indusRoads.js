@@ -49,7 +49,7 @@ export const ROADS = {
     grid: { bearing: 57, step: 0.22, reach: 2.6, w: 0.022, major: 9 }, // the sectors' streets; every ninth an avenue
   },
   hunza: {
-    box: 6, px: 1024,
+    box: 6, px: 1024, near: 1.6, nearPx: 1024,
     ways: [
       { kind: 'highway', w: 0.034, pts: KKH_HUNZA, slope: 9 },
       { kind: 'road', w: 0.024, pts: KARIMABAD_ROAD, slope: 9 },
@@ -221,7 +221,8 @@ export function buildRoads({ stations, toXZ, heightAt, classAt, latlng, keep, ma
       if (s.median) list.forEach(([, way, run]) => { g.strokeStyle = s.median[0]; g.lineWidth = Math.max(1, way.w * s.median[1] * P0); path(run); g.stroke(); });
     });
     ORDER.forEach((kind) => {
-      (STYLE[kind].lines || []).forEach((ln) => drawn.filter((d) => d[0] === kind).forEach(([, way, run]) => {
+      // Paint thinner than half a pixel would only smear into beads: from that far no road shows its lines.
+      (STYLE[kind].lines || []).filter((ln) => ln.w * P0 > 0.5).forEach((ln) => drawn.filter((d) => d[0] === kind).forEach(([, way, run]) => {
         g.strokeStyle = ln.col; g.lineWidth = Math.max(1, ln.w * P0);
         g.setLineDash(ln.dash ? ln.dash.map((q) => q * P0) : []);
         ln.at.forEach((o) => { path(run, o * way.w); g.stroke(); });
@@ -239,7 +240,7 @@ export function buildRoads({ stations, toXZ, heightAt, classAt, latlng, keep, ma
     const tex = paint(minX, minZ, cfg.box, W);
     // Round the landmark, where the camera comes down to eye level, a second, sharper square, so kerbs
     const nb = cfg.near || 0;
-    const nearTex = nb ? paint(sx - nb / 2, sz - nb / 2, nb, 2048) : null;
+    const nearTex = nb ? paint(sx - nb / 2, sz - nb / 2, nb, cfg.nearPx || 2048) : null;
     textures[st.stop.id] = { tex, box: new THREE.Vector4(minX, minZ, cfg.box, cfg.box), nearTex, nearBox: nb ? new THREE.Vector4(sx - nb / 2, sz - nb / 2, nb, nb) : null };
   });
   return { textures, near, inPark };

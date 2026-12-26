@@ -2522,6 +2522,16 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
 .station__stage[data-phase]:not([data-phase="board"]) .station__footnote { opacity: 0; }
 .station--ride .station__stage[data-phase="ride"] .station-line, .station--ride .station__stage[data-phase="end"] .station-line { background: var(--rail-deep); padding: .9rem 6rem .6rem 6rem; left: 0; right: 0; bottom: 0; }
 .station--ride .station__stage[data-phase="ride"] .station-line::before, .station--ride .station__stage[data-phase="end"] .station-line::before { left: 6rem; right: 6rem; top: calc(.9rem + 8px); }
+/* While riding, the line fills in behind you and the train slides along it, stop to stop. */
+.station--ride .station__stage[data-phase] .station-line { --rail-pad: 6rem; --dot-at: 10px; }
+.station--ride .station__stage[data-phase] .station-line::before { background: rgba(242, 194, 0, .3); }
+.station--ride .station__stage[data-phase] .station-line::after { content: ''; position: absolute; left: var(--rail-pad); right: var(--rail-pad-end, var(--rail-pad)); top: var(--rail-y, calc(.9rem + 8px)); height: 4px; background: var(--board); clip-path: inset(0 calc(100% - 12.5% * var(--at, 0) - var(--dot-at)) 0 0); }
+.station-line > .station-line__train { position: absolute; z-index: 1; left: var(--rail-pad); top: calc(var(--rail-y, calc(.9rem + 8px)) + 2px); width: calc((100% - var(--rail-pad) - var(--rail-pad-end, var(--rail-pad))) / 8); height: 0; translate: calc(var(--at, 0) * 100%) 0; pointer-events: none; }
+.station-line__train i { position: absolute; left: var(--dot-at); top: 0; width: 26px; height: 26px; translate: -50% -50%; border-radius: 50%; background: var(--board-ink); border: 5px solid var(--board); box-shadow: 0 0 0 4px var(--rail-deep); }
+.station__stage:not([data-phase="ride"]):not([data-phase="end"]) .station-line__train { display: none; }
+.station--ride .station-line > li:not(.station-line__train) { z-index: 1; }
+.station--ride .station-line > .station-line__train { z-index: 2; }
+.station--ride .station-line .is-here .station-line__dot { background: var(--board); transform: none; }
 /* The journey sound switch hangs under the height readout like a small enamel tag: ink when off, board yellow when on. */
 .station__readout-col { display: grid; gap: .55rem; justify-items: start; }
 .ride-sound { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.25rem; padding: .3rem .7rem .3rem .55rem; background: var(--board-ink); color: var(--board); border: 2px solid var(--board-ink); font-family: var(--font-display); font-weight: 800; font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; transition: background-color .2s var(--ease), color .2s var(--ease); }
@@ -2533,10 +2543,35 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
 .station__readout { display: grid; background: var(--board); color: var(--board-ink); border: 4px solid var(--board-ink); padding: .5rem .9rem .55rem; font-family: var(--font-display); text-transform: uppercase; }
 .station__readout > span { font-weight: 800; font-size: .82rem; letter-spacing: .12em; }
 .station__readout strong { font-weight: 900; font-size: clamp(2.2rem, 3.6vw, 3.4rem); line-height: .95; font-variant-numeric: tabular-nums; }
-.station-caption { width: min(400px, 36vw); background: #fff; color: var(--text-main); border: 4px solid var(--board-ink); box-shadow: 0 30px 50px -30px rgba(0, 0, 0, .55); transform-origin: 50% 0; animation: station-plate .55s var(--ease-out-expo) both; }
+/* The station plate hangs here, and between stations the next-stop sign takes its place. */
+.ride-plates { display: grid; justify-items: end; align-items: start; width: min(400px, 36vw); }
+.ride-plates > * { grid-area: 1 / 1; }
+/* Leaving is quick: the plate folds up on its top edge. Arriving is slower: it swings down, its name turns up letter by
+   letter, and the lines below follow. Both are transitions, so scrolling back half-way simply turns them round. */
+.station-caption { width: 100%; background: #fff; color: var(--text-main); border: 4px solid var(--board-ink); box-shadow: 0 30px 50px -30px rgba(0, 0, 0, .55); transform-origin: 50% 0; opacity: 0; visibility: hidden; transform: perspective(900px) rotateX(-62deg); transition: opacity .18s var(--ease), transform .22s cubic-bezier(.5, 0, .9, .4), visibility 0s .22s; }
+.station-caption.is-here { opacity: 1; visibility: visible; transform: perspective(900px) rotateX(0deg); transition: opacity .16s var(--ease), transform .65s var(--ease-out-expo), visibility 0s; }
+.station-caption__height, .station-caption__note, .station-caption__fare, .station-caption__go { opacity: 0; translate: 0 12px; transition: opacity .12s var(--ease), translate .12s var(--ease), background-color .2s var(--ease), color .2s var(--ease), border-color .2s var(--ease); }
+.is-here > .station-caption__body > *, .is-here > .station-caption__go { opacity: 1; translate: 0 0; transition: opacity .35s var(--ease) var(--late, .16s), translate .55s var(--ease-out-expo) var(--late, .16s), background-color .2s var(--ease), color .2s var(--ease), border-color .2s var(--ease); }
+.station-caption__note { --late: .21s; }
+.station-caption__fare { --late: .26s; }
+.station-caption__go { --late: .31s; }
+.station-caption__word { display: inline-block; white-space: nowrap; }
+.station-caption__word + .station-caption__word { margin-left: .24em; }
+.station-caption__flaps i { display: inline-block; font-style: normal; transform-origin: 50% 0; }
+.is-here .station-caption__flaps i { animation: station-flap .42s cubic-bezier(.2, .8, .2, 1) calc(90ms + var(--i) * 22ms) both; }
+@keyframes station-flap { 0% { transform: perspective(320px) rotateX(-90deg); opacity: 0; } 35% { opacity: 1; } 65% { transform: perspective(320px) rotateX(14deg); } 100% { transform: perspective(320px) rotateX(0deg); opacity: 1; } }
+.station-caption__go-short { display: none; }
+.ride-next { position: relative; margin: 0; display: grid; gap: .1rem; min-width: min(250px, 100%); max-width: 100%; padding: .6rem 1rem .85rem; background: var(--board-ink); color: #fff; font-family: var(--font-display); text-transform: uppercase; box-shadow: 0 24px 40px -28px rgba(0, 0, 0, .7); pointer-events: none; opacity: 0; visibility: hidden; translate: 0 -10px; transition: opacity .16s var(--ease), translate .16s var(--ease), visibility 0s .16s; }
+.ride-next.is-on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity .3s var(--ease) .16s, translate .6s var(--ease-out-expo) .16s, visibility 0s; }
+.ride-next__text { display: grid; gap: .1rem; animation: ride-next-turn .5s var(--ease-out-expo) backwards; }
+@keyframes ride-next-turn { from { opacity: 0; translate: 0 8px; } }
+.ride-next__label { font-weight: 800; font-size: .8rem; letter-spacing: .12em; color: var(--board); }
+.ride-next__name { font-weight: 900; font-size: 1.75rem; line-height: 1; letter-spacing: .02em; }
+.ride-next__track { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(242, 194, 0, .26); overflow: hidden; }
+.ride-next__track i { display: block; height: 100%; background: var(--board); transform-origin: 0 50%; transform: scaleX(var(--leg, 0)); }
 .station-caption__urdu, .station-caption__name { margin: 0; background: var(--board); color: var(--board-ink); text-align: center; }
 .station-caption__urdu { font-family: var(--font-urdu); font-size: 1.35rem; line-height: 2; padding-top: .15rem; }
-.station-caption__name { font-family: var(--font-display); font-weight: 900; font-size: 2.3rem; text-transform: uppercase; letter-spacing: .02em; line-height: .95; padding: 0 1rem .55rem; border-bottom: 4px solid var(--board-ink); }
+.station-caption__name { position: relative; font-family: var(--font-display); font-weight: 900; font-size: 2.3rem; text-transform: uppercase; letter-spacing: .02em; line-height: .95; padding: 0 1rem .55rem; border-bottom: 4px solid var(--board-ink); }
 .station-caption__height, .station-caption__note, .station-caption__fare { margin: 0; padding: 0 1.1rem; }
 .station-caption__height { padding-top: .85rem; font-size: .9rem; color: var(--text-muted); }
 .station-caption__height strong { color: var(--text-main); font-variant-numeric: tabular-nums; }
@@ -2545,7 +2580,6 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
 .station-caption__fare strong { font-family: var(--font-display); font-weight: 900; font-size: 1.45rem; font-variant-numeric: tabular-nums; }
 .station-caption__fare span { display: block; font-size: .76rem; color: var(--text-muted); }
 .station-caption__go { margin: 1rem 1.1rem 1.1rem; }
-@keyframes station-plate { from { opacity: 0; transform: perspective(900px) rotateX(-75deg); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 899.98px), (max-height: 559.98px) {
   .station__stage { padding-bottom: 1.5rem; }
@@ -3308,57 +3342,83 @@ html.is-riding .landing-bar:focus-within { translate: 0 0; }
 @keyframes ride-sound-armed { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .ride-sound.is-armed svg { animation: none; } }
 
-/* ---- The ride on phones and tablets ---- */
+/* ---- The ride on phones and tablets ----
+   The camera frames every landmark in whatever the plates leave free (clearArea in main.jsx), so they are kept slim and
+   to one edge: across the bottom when the screen is upright, down the right when it is on its side. */
 .ride-sound__short { display: none; }
-@media (max-width: 899.98px), (max-height: 559.98px) {
-  .station--ride { --dock: 0px; --rail-h: 46px; }
-  /* The line is only a rail of dots while riding: the plate above it names the station. */
+@media (max-width: 1099.98px) and (orientation: portrait), (max-width: 899.98px), (max-height: 559.98px) {
+  .station--ride { --dock: 0px; --rail-h: 50px; }
   .station--ride .station__stage:not([data-phase="ride"]):not([data-phase="end"]) .station-line { display: none; }
+  /* The line is a rail of dots (the plate names the station), with the scroll cue docked at its end. */
   .station--ride .station__stage[data-phase="ride"] .station-line, .station--ride .station__stage[data-phase="end"] .station-line {
-    position: absolute; left: 0; right: var(--tabs-w, 0px); bottom: var(--dock); width: auto; margin: 0; overflow: visible;
-    grid-template-columns: repeat(8, minmax(0, 1fr)); padding: .8rem 1rem .9rem; min-height: var(--rail-h);
+    --rail-pad: .6rem; --rail-pad-end: calc(.6rem + var(--rail-h)); --rail-y: calc(var(--rail-h) / 2 - 2px); --dot-at: 6.25%;
+    position: absolute; left: 0; right: var(--tabs-w, 0px); bottom: var(--dock); width: auto; height: var(--rail-h); margin: 0; overflow: visible;
+    grid-template-columns: repeat(8, minmax(0, 1fr)); align-items: stretch; padding: 0 var(--rail-pad-end) 0 var(--rail-pad);
   }
-  .station--ride .station__stage[data-phase="ride"] .station-line::before, .station--ride .station__stage[data-phase="end"] .station-line::before { left: 1rem; right: 1rem; width: auto; min-width: 0; top: calc(.8rem + 8px); }
-  .station--ride .station-line a, .station--ride .station-line button { justify-items: center; padding: 0; min-height: 28px; }
-  .station--ride .station-line__dot { margin: 0; }
+  .station--ride .station__stage[data-phase="ride"] .station-line::before, .station--ride .station__stage[data-phase="end"] .station-line::before { left: calc(var(--rail-pad) + (100% - var(--rail-pad) - var(--rail-pad-end)) / 16); right: calc(var(--rail-pad-end) + (100% - var(--rail-pad) - var(--rail-pad-end)) / 16); width: auto; min-width: 0; top: var(--rail-y); }
+  .station--ride .station-line__train i { left: 50%; }
+  .station--ride .station-line a, .station--ride .station-line button { place-items: center; place-content: center; height: 100%; padding: 0; }
+  .station--ride .station-line__dot { width: 18px; height: 18px; margin: 0; }
   .station--ride .station-line__name, .station--ride .station-line__height { display: none; }
-  .station--ride .station__hud { top: calc(.75rem + env(safe-area-inset-top, 0px)); left: .75rem; right: calc(.75rem + var(--tabs-w, 0px)); gap: .75rem; }
-  html.is-riding .station--ride .station__hud { top: calc(.75rem + env(safe-area-inset-top, 0px)); }
-  .station--ride .station__readout { border-width: 3px; padding: .3rem .65rem .4rem; }
-  .station--ride .station__readout > span { font-size: .62rem; letter-spacing: .1em; }
-  .station--ride .station__readout strong { font-size: clamp(1.7rem, 7vw, 2.4rem); }
-  .station--ride .station-caption { width: min(330px, 42vw); border-width: 3px; }
-  .station--ride .station-caption__name { font-size: 1.7rem; padding: 0 .8rem .45rem; border-bottom-width: 3px; }
-  .station--ride .station-caption__urdu { font-size: 1.1rem; }
-  .station--ride .station-caption__height { padding-top: .6rem; font-size: .8rem; }
-  .station--ride .station-caption__note { font-size: .9rem; line-height: 1.4; padding-top: .35rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .station--ride .station-caption__fare { padding-top: .45rem; font-size: .85rem; }
-  .station--ride .station-caption__fare strong { font-size: 1.15rem; }
-  .station--ride .station-caption__go { margin: .65rem .8rem .8rem; min-height: 44px; font-size: .9rem; padding-block: .5rem; }
-  .station--ride .ride-cue.is-inside { top: auto; bottom: calc(var(--dock) + var(--rail-h) + .6rem); min-height: 42px; font-size: .95rem; }
-  .station--ride .ride-cue.is-inside i { width: 30px; height: 30px; }
-}
-/* A phone held upright: the height and the sound across the top, the station plate as a sheet above the rail. */
-@media (max-width: 767.98px) {
-  .landing .station--ride { --dock: calc(80px + env(safe-area-inset-bottom, 0px)); }
-  .station--ride .station__hud { bottom: calc(var(--dock) + var(--rail-h) + 3.9rem); flex-direction: column; justify-content: space-between; align-items: stretch; }
+  .station--ride .station__hud, html.is-riding .station--ride .station__hud { top: calc(.75rem + env(safe-area-inset-top, 0px)); bottom: calc(var(--dock) + var(--rail-h) + .6rem); left: .75rem; right: calc(.75rem + var(--tabs-w, 0px)); gap: .75rem; }
   .station--ride .station__stage[data-phase] .station__hud { pointer-events: none; }
-  .station--ride .station__stage[data-phase="ride"] .station__hud > *, .station--ride .station__stage[data-phase="end"] .station__hud > * { pointer-events: auto; }
-  .station--ride .station__readout-col { grid-auto-flow: column; justify-content: space-between; align-items: start; }
-  .station--ride .ride-sound { min-height: 44px; font-size: .72rem; padding: .3rem .65rem; }
+  .station--ride .station__stage[data-phase="ride"] .station__hud :is(button, a), .station--ride .station__stage[data-phase="end"] .station__hud :is(button, a) { pointer-events: auto; }
+  .station--ride .station__readout { border-width: 3px; padding: .3rem .65rem .4rem; }
+  .station--ride .station__readout > span { font-size: .68rem; letter-spacing: .08em; }
+  .station--ride .station__readout strong { font-size: clamp(1.7rem, 7vw, 2.4rem); }
+  .station--ride .ride-sound { min-height: 44px; font-size: .78rem; padding: .3rem .65rem; }
   .station--ride .ride-sound__long { display: none; }
   .station--ride .ride-sound__short { display: inline; }
-  .station--ride .station-caption { width: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .6); }
-  .station--ride .station-caption__name { grid-column: 1; grid-row: 1; display: flex; align-items: center; text-align: left; font-size: clamp(1.45rem, 7vw, 1.9rem); padding: .5rem .8rem .45rem; }
-  .station--ride .station-caption__urdu { grid-column: 2; grid-row: 1; display: flex; align-items: center; padding: 0 .8rem; font-size: 1.05rem; line-height: 1.9; border-bottom: 3px solid var(--board-ink); }
-  .station--ride .station-caption__height, .station--ride .station-caption__note, .station--ride .station-caption__fare, .station--ride .station-caption__go { grid-column: 1 / -1; }
-  .station--ride .station-caption__note { -webkit-line-clamp: 2; }
+  .station--ride .ride-cue.is-inside { left: auto; right: var(--tabs-w, 0px); top: auto; bottom: var(--dock); translate: none; justify-content: center; width: var(--rail-h); min-height: 0; height: var(--rail-h); padding: 0; gap: 0; border-width: 0 0 0 3px; border-radius: 0; box-shadow: none; }
+  .station--ride .ride-cue.is-inside i { width: 100%; height: 100%; border-radius: 0; background: transparent; color: var(--board-ink); }
+  .station--ride .ride-cue.is-inside i svg { width: 24px; height: 24px; }
+  .station--ride .ride-cue.is-inside .ride-cue__next { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* One slim plate: the name on the board's yellow, one or two lines beneath it, and the way in at the side. */
+  .station--ride .ride-plates { width: min(320px, 42vw); }
+  .station--ride .station-caption { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-width: 3px; }
+  .station--ride .station-caption__name { grid-column: 1; grid-row: 1; display: flex; align-items: center; text-align: left; font-size: clamp(1.4rem, 6.4vw, 1.9rem); padding: .4rem .75rem .35rem; border-bottom-width: 3px; }
+  .station--ride .station-caption__urdu { grid-column: 2; grid-row: 1; display: flex; align-items: center; padding: 0 .75rem; font-size: 1rem; line-height: 1.9; white-space: nowrap; border-bottom: 3px solid var(--board-ink); }
+  .station--ride .station-caption__body { grid-column: 1 / -1; padding: .5rem .75rem; }
+  .station--ride .station-caption__height { display: none; } /* the readout at the top says it */
+  .station--ride .station-caption__note { padding: 0; font-size: .9rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .station--ride .station-caption__fare { padding: .3rem 0 0; font-size: .82rem; }
+  .station--ride .station-caption__fare strong { font-size: 1.05rem; }
+  .station--ride .station-caption__fare span { display: inline; }
+  .station--ride .station-caption__go { grid-column: 1 / -1; margin: 0; min-height: 44px; border-width: 3px 0 0; border-radius: 0; font-size: .95rem; }
+  .station--ride .station-caption__go-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .station--ride .station-caption__go-short { display: inline; }
+  .station--ride .ride-next { padding: .45rem .75rem .7rem; }
+  .station--ride .ride-next__name { font-size: 1.4rem; }
 }
-/* A phone on its side: the side tabs are short, so their labels shrink to fit and the plus steps aside. */
-@media (min-width: 768px) and (max-height: 500px) {
-  .board-tab { padding: .6rem 0; justify-content: center; }
-  .board-tab__label { font-size: 1rem; letter-spacing: .06em; }
+/* Upright: the plate lies across the bottom, on the rail. */
+@media (max-width: 1099.98px) and (orientation: portrait) {
+  .station--ride .station__hud { flex-direction: column; justify-content: space-between; align-items: stretch; }
+  .station--ride .station__readout-col { grid-auto-flow: column; justify-content: space-between; align-items: start; }
+  .station--ride .ride-plates { width: min(100%, 640px); height: 124px; grid-template-rows: 100%; margin-inline: auto; justify-items: stretch; align-items: end; }
+  .station--ride .station-caption { transform-origin: 50% 100%; transform: perspective(900px) rotateX(58deg); grid-template-rows: auto minmax(0, 1fr); min-height: 100%; } /* a longer plate grows upwards, never over the line */
+  .station--ride .station-caption.is-here { transform: perspective(900px) rotateX(0deg); }
+  .station--ride .station-caption__body { grid-column: 1; align-self: center; }
+  .station--ride .station-caption__go { grid-column: 2; align-self: stretch; min-width: 92px; border-width: 0 0 0 3px; }
+  .station--ride .ride-next { translate: 0 10px; }
+  .station--ride .ride-next__text { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 1rem; }
+  .station--ride .ride-next.is-on { translate: 0 0; }
+  .station--ride .ride-next__name { grid-column: 1; grid-row: 1; }
+  .station--ride .ride-next__label { grid-column: 2; grid-row: 1; }
+}
+@media (max-width: 767.98px) and (orientation: portrait) {
+  .landing .station--ride { --dock: calc(80px + env(safe-area-inset-bottom, 0px)); } /* the sign-in tabs */
+  .landing .hero__ctas { display: none; } /* the tabs already offer both */
+}
+/* A phone on its side: every pixel of height counts, so the sign-in tabs stand at the edge as they do on a laptop. */
+@media (max-height: 559.98px) and (orientation: landscape) {
+  .station--ride { --rail-h: 44px; }
+  .landing { --tabs-w: 56px; }
+  .landing main { padding-bottom: 0; }
+  .board-tabs { top: 10px; right: 8px; bottom: 10px; left: auto; width: calc(var(--tabs-w) - 12px); height: auto; grid-template-columns: none; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .board-tab { flex-direction: column; padding: .6rem 0; justify-content: center; }
+  .board-tab__label { writing-mode: vertical-rl; rotate: 180deg; font-size: 1rem; letter-spacing: .06em; }
   .board-tab__plus { display: none; }
+  .station--ride .station-caption__name { font-size: 1.45rem; }
 }
 .splash__skip-touch { display: none; }
 @media (hover: none) and (pointer: coarse) { .splash__skip-keys { display: none; } .splash__skip-touch { display: inline; } }

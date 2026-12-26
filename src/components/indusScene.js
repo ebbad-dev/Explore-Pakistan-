@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
-import { buildTimeline, sampleTimeline, easeInOut, DIVE_OPEN } from './indusTimeline.js';
+import { LOW_RUN, buildTimeline, sampleTimeline, easeInOut, DIVE_OPEN } from './indusTimeline.js';
 import { buildLandmark, landmarkExtras } from './indusLandmarks.js';
 import { buildRoads, ROADS } from './indusRoads.js';
 import { facadeMaterial } from './indusMaterials.js';
@@ -31,15 +31,15 @@ const SHOTS = {
   // From the south-south-east: Minar-e-Pakistan (half a kilometre north) rises behind the mosque.
   lahore: { heading: 340, turn: 40, dist: 3.8, pitch: 15, eye: { dist: 1.75, h: 0.08, aim: 0.1, orbit: 30, lift: 2 } },
   islamabad: { heading: 355, turn: 0, dist: 4.2, pitch: 13, eye: { dist: 1.5, h: 0.07, aim: 0.14, orbit: 30, lift: 6 } },
-  'fairy-meadows': { heading: 172, turn: 0, dist: 3.6, pitch: 12, eye: { dist: 1.05, h: 0.05, aim: 0.03, orbit: 30, lift: 15 } }, // Nanga Parbat
+  'fairy-meadows': { heading: 172, turn: 0, dist: 3.6, pitch: 12, eye: { dist: 0.86, h: 0.07, aim: 0.03, orbit: 30, lift: 13, zoom: 0.74 } }, // a wide lens: the cabins below, Nanga Parbat's summit 33 degrees up
   hunza: { heading: 38, turn: 35, dist: 3.6, pitch: 13, eye: { dist: 1.2, h: 0.07, aim: 0.09, orbit: 30, lift: 4 } }, // Baltit under Ultar Sar
   // The gate straddles the highway, which runs about 73/253 degrees through the pass: its axis is laid along the road
   khunjerab: { heading: 30, turn: -43, dist: 4.4, pitch: 13, eye: { dist: 1.2, h: 0.035, aim: 0.18, orbit: 34, lift: 5 } }, // low, so the gate and its flag stand up against the peaks
 };
 // Attabad Lake, formed by the 2010 landslide: its axis up the Hunza valley and a surface level that floods the pre-lake
 const ATTABAD = { level: 2425, halfKm: 1.2, axis: [[36.299, 74.834], [36.31, 74.849], [36.322, 74.866], [36.336, 74.869], [36.35, 74.861], [36.366, 74.858], [36.384, 74.869], [36.402, 74.877]] };
-// Where the camera looks past the station at a real summit: [lat, lng, metres] and how far the gaze goes.
-const VISTAS = { 'fairy-meadows': { peak: [35.2375, 74.5891, 8126], weight: 0.3 } };
+// Summits that belong in a station's picture along with its landmark: [lat, lng, metres].
+const VISTAS = { 'fairy-meadows': [35.2375, 74.5891, 8126] };
 // Trees by station where the land-cover class alone would mislead: Hunza's green is orchards, not pine.
 const ORCHARDS = new Set(['hunza']);
 const TREELESS = new Set(['khunjerab']);
@@ -50,11 +50,14 @@ const FIELDS = {
   islamabad: [0.6, 0.125], 'fairy-meadows': [0, 0.2], hunza: [0.85, 0.0625], khunjerab: [0, 0.2],
 };
 const K2 = [35.8808, 76.5155, 8611];
-// Levelled sites (km): flat out to the first radius, blended into the land by the second.
+// Levelled sites (km): flat out to the first radius, blended into the land by the second; a third number raises the
+// site that many metres above the ground around it.
 const SITE_PADS = {
   karachi: [0.56, 0.9], 'makli-thatta': [0.82, 1.15], 'mohenjo-daro': [0.9, 1.3], lahore: [0.62, 1.0], islamabad: [0.62, 1.0],
   // The meadow itself is a terrace on the slope above the Raikot gorge: the cabins stand on it, not on a pillar.
-  'fairy-meadows': [0.24, 0.5],
+  'fairy-meadows': [0.34, 0.66],
+  // Baltit Fort stands on a spur above its village, which falls away into the valley's own slope.
+  hunza: [0.24, 0.62, 40],
 };
 
 // Real route through the stations: main railway line to Islamabad, then the Karakoram Highway.
@@ -252,6 +255,8 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
       uRoadsBox: local.roadsBox,
       uRoadsNear: local.roadsNear,
       uRoadsNearBox: local.roadsNearBox,
+      uPad: { value: local.pad || null },
+      uMeadow: { value: local.meadow || 0 },
     });
     if (patchTex) shader.defines = { ...(shader.defines || {}), PATCH: '' };
     if (local.clip) {
@@ -298,6 +303,8 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         uniform vec4 uRoadsBox;
         uniform sampler2D uRoadsNear;
         uniform vec4 uRoadsNearBox;
+        uniform vec4 uPad; // a levelled site: centre, then flat and blended radii (km)
+        uniform float uMeadow;
         varying vec2 vUvPatch;
         varying float vEdge;
         varying float vMetres;
@@ -346,6 +353,7 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
 
         // Relief: the mesh's normal, then the wide map's ~670 m relief, then the station's 30 m relief.
         vec3 tN = normalize( ( vec4( vNormal, 0.0 ) * viewMatrix ).xyz );
+        vec3 meshN = tN;
         vec4 dWide = texture2D( uDetail, vMapUv );
         tN = normalize( mix( tN, dWide.xyz * 2.0 - 1.0, 0.85 ) );
         float cav = dWide.a;
@@ -357,6 +365,11 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
           tN = normalize( mix( tN, nNear, vEdge * mix( 0.35, 0.92, smoothstep( 0.03, 0.16, 1.0 - nNear.y ) ) ) );
           cav = mix( cav, dNear.a, vEdge );
           baked = mix( baked, texture2D( uPatchLight, vUvPatch ).rg, vEdge );
+          // A levelled site is no longer the slope its relief and shade were measured from: it takes the level ground's.
+          float padK = 1.0 - smoothstep( uPad.z * 0.8, uPad.w, distance( vWorldP.xz, uPad.xy ) );
+          tN = normalize( mix( tN, meshN, padK * 0.85 ) );
+          cav = mix( cav, 0.52, padK * 0.7 );
+          baked = max( baked, vec2( padK * 0.95 ) );
         #endif
 
         // What the cover is, read from its painted colour.
@@ -393,6 +406,16 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         col *= 1.0 + ( macro * 0.24 + ( nB.a - 0.5 ) * 0.16 * midK ) * grainK + ( nD.a - 0.5 ) * 0.1;
         col *= mix( vec3( 1.0 ), mix( vec3( 0.97, 1.0, 1.04 ), vec3( 1.05, 1.0, 0.92 ), clamp( 0.5 + macro * 1.6, 0.0, 1.0 ) ), grainK );
 
+        #ifdef PATCH
+          // Alpine meadow: deep summer grass in drifts of light and dark, with flowers scattered through it up close.
+          float turf = uMeadow * smoothstep( 0.0, 0.55, padK + ( nB.r - 0.5 ) * 0.3 ) * land;
+          vec3 grass = mix( vec3( 0.085, 0.17, 0.035 ), vec3( 0.2, 0.29, 0.07 ), smoothstep( 0.3, 0.72, nB.a * 0.55 + nC.r * 0.45 ) ) * ( 0.82 + nD.a * 0.36 );
+          float bloom = smoothstep( 0.8, 0.88, nD.r ) * smoothstep( 0.45, 0.7, nC.a ) * ( 1.0 - smoothstep( 0.5, 1.8, vdist ) );
+          grass = mix( grass, nC.b > 0.5 ? vec3( 0.75, 0.6, 0.12 ) : vec3( 0.72, 0.7, 0.78 ), bloom * 0.55 );
+          col = mix( col, grass, turf );
+          snow *= 1.0 - turf; bare *= 1.0 - turf;
+        #endif
+
         // Bare rock where the ground is too steep to hold soil, snow or trees, banded with strata.
         float slope = 1.0 - tN.y;
         float strata = sin( vMetres * 0.021 + ( nB.r - 0.5 ) * 7.0 + ( nC.r - 0.5 ) * 2.5 );
@@ -409,7 +432,7 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         float high = smoothstep( 4200.0, 6200.0, vMetres );
         float hold0 = mix( 0.4, 0.62, high );
         float holds = 1.0 - smoothstep( hold0, hold0 + 0.2, slope + ( nC.r - 0.5 ) * 0.06 );
-        snow = max( snow * holds, smoothstep( 4300.0, 5000.0, vMetres + ( nB.r - 0.5 ) * 700.0 ) * holds * land );
+        snow = max( snow * holds, smoothstep( 4300.0, 5000.0, vMetres + ( mix( nA.r, nB.r, midK * 0.6 ) - 0.5 ) * 900.0 ) * holds * land );
         // Snow or rock, not a grey wash between them; far off, where one pixel spans many snow patches, the
         // edge stays soft (sharpened there it breaks into halftone dots).
         snow = mix( smoothstep( 0.15, 0.85, snow ), snow, smoothstep( 6.0, 22.0, length( vViewPosition ) ) );
@@ -578,7 +601,7 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         #include <opaque_fragment>
       `);
   };
-  mat.customProgramCacheKey = () => (patchTex ? 'indus-terrain-patch-3' : local.clip ? 'indus-terrain-edge-3' : 'indus-terrain-base-3');
+  mat.customProgramCacheKey = () => (patchTex ? 'indus-terrain-patch-4' : local.clip ? 'indus-terrain-edge-3' : 'indus-terrain-base-3');
   mat.userData.cloudShadows = true; // its own, above
   return keep(mat);
 }
@@ -805,14 +828,14 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   // Where a landmark stands on open ground its site is levelled, as a real one is
   const pads = stops.filter((s) => SITE_PADS[s.id]).map((s) => {
     const [cx, cz] = toXZ(s.coords.lat, s.coords.lng);
-    const [rIn, rOut] = SITE_PADS[s.id];
+    const [rIn, rOut, raise = 0] = SITE_PADS[s.id];
     let sum = 0; let n = 0;
     for (let a = 0; a < 24; a += 1) for (const f of [0, 0.35, 0.7, 1]) {
       const x = cx + Math.cos((a / 24) * Math.PI * 2) * rIn * f; const z = cz + Math.sin((a / 24) * Math.PI * 2) * rIn * f;
       const m = naturalAt(-z / KM_LAT + LAT0, x / KM_LNG + LNG0);
       if (m >= -1) { sum += m; n += 1; }
     }
-    return { cx, cz, rIn, rOut, level: n ? Math.max(1, sum / n) : 1 };
+    return { id: s.id, cx, cz, rIn, rOut, level: (n ? Math.max(1, sum / n) : 1) + raise };
   });
   const metresAt = (lat, lng) => {
     const m = naturalAt(lat, lng);
@@ -1075,6 +1098,9 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const [ox, oz] = toXZ((b.minLat + b.maxLat) / 2, (b.minLng + b.maxLng) / 2);
     const [fields, fieldSize] = FIELDS[p.id] || [0.6, 0.2];
     const local = { light: { value: white }, detail: { value: flatUp }, sat: { value: noSat }, satOn: { value: 0 }, origin: new THREE.Vector2(Math.round(ox / 10) * 10, Math.round(oz / 10) * 10), fields, fieldSize, roads: { value: noSat }, roadsBox: { value: new THREE.Vector4(0, 0, 1, 1) }, roadsNear: { value: noSat }, roadsNearBox: { value: new THREE.Vector4(-1e5, -1e5, 1, 1) } };
+    const pad = pads.find((q) => q.id === p.id);
+    local.pad = pad ? new THREE.Vector4(pad.cx, pad.cz, pad.rIn, pad.rOut) : new THREE.Vector4(1e5, 1e5, 0.1, 0.2);
+    local.meadow = PINES.has(p.id) ? 1 : 0;
     patchLocals.set(p.id, local); // its roads are painted once the stations stand
     late(p.sat, local.sat, local.satOn);
     late(p.light, local.light);
@@ -1090,6 +1116,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
 
   // Attabad Lake: a level turquoise surface the gorge walls trim to shape, with its boats and a meltwater cascade.
   const tickers = [];
+  let lakeLine = null; // the deep channel up the lake: the boats' lane, and the line the camera flies
   {
     const hp = patches.find((p) => p.id === 'hunza');
     const hz = patchLocals.get('hunza');
@@ -1152,6 +1179,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       return best;
     });
     smoothXZ(chan, 3, 6);
+    lakeLine = chan;
     const i0 = Math.round(NL * 0.06); const i1 = Math.round(NL * 0.95);
     const lane = (i, off) => {
       const [sx, sz] = sides[i];
@@ -1230,8 +1258,8 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       if (onLake && !staged) {
         staged = true;
         const run = (t * speed) / loopLen;
-        for (let k = 0; k < BOAT_COUNT - 1; k += 1) base[k] = over.u + (0.9 + 1.25 * k) / loopLen - run;
-        const ahead = lanePts[Math.min(half - 1, Math.round((over.u + 2.4 / loopLen) * SAMPLES))];
+        for (let k = 0; k < BOAT_COUNT - 1; k += 1) base[k] = over.u + (0.55 + 0.95 * k) / loopLen - run;
+        const ahead = lanePts[Math.min(half - 1, Math.round((over.u + 2 / loopLen) * SAMPLES))];
         base[BOAT_COUNT - 1] = nearestU(ahead.x, ahead.z, half, SAMPLES).u - run;
       } else if (!onLake && over.d > 3) staged = false;
       boats.forEach((m, k) => {
@@ -1811,8 +1839,6 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     clearView(pos, t);
     const look = t.clone();
     look.y += d * Math.tan(e.lift * deg);
-    const vista = VISTAS[st.stop.id];
-    if (vista) look.lerp(pointOf(vista.peak), vista.weight);
     return { pos, look };
   });
   const SWOOP = 0.32; // share of each stop spent descending from the approach to eye level
@@ -1869,57 +1895,42 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const fStart = Math.max(stopIdx[k] + 2, lakeStart);
     const fEnd = Math.min(stopIdx[k + 1] - 2, lakeEnd + 2); // past the lake the valley bends: the climb starts here
     const N = 260;
-    const centre = [];
-    for (let n = 0; n <= N; n += 1) {
-      const fi = fStart + ((fEnd - fStart) * n) / N;
-      const p = routeAt(fi);
-      const dir = new THREE.Vector3().subVectors(routeAt(fi + 8), routeAt(fi - 8)).setY(0).normalize();
-      const side = new THREE.Vector3(-dir.z, 0, dir.x);
-      let best = p.clone(); let bh = heightAt(p.x, p.z);
-      for (let o = -1; o <= 1.0001; o += 0.1) {
-        const x = p.x + side.x * o; const z = p.z + side.z * o; const h = heightAt(x, z);
-        if (h < bh - 0.002) { bh = h; best = new THREE.Vector3(x, h, z); }
-      }
-      centre.push(best);
-    }
-    gauss(centre, (v) => v.x, (v, a) => { v.x = a; }, 4, 6);
-    gauss(centre, (v) => v.z, (v, a) => { v.z = a; }, 4, 6);
-    // A drone's height over the water: the lake, both walls of the gorge and the boats on it all in the frame.
-    const cam = centre.map((c) => new THREE.Vector3(c.x, heightAt(c.x, c.z) + 1.35, c.z));
+    const lakeY = ATTABAD.level * V;
+    const centre = new THREE.CatmullRomCurve3(lakeLine.filter((_, i) => i % 4 === 0)).getSpacedPoints(N);
+    gauss(centre, (v) => v.x, (v, a) => { v.x = a; }, 2, 6);
+    gauss(centre, (v) => v.z, (v, a) => { v.z = a; }, 2, 6);
+    const surface = (x, z) => Math.max(lakeY, heightAt(x, z));
+    // Low over the water, so the lake runs away to the horizon between its walls, with the boats and the peaks in frame.
+    const cam = centre.map((c) => new THREE.Vector3(c.x, surface(c.x, c.z) + 0.24, c.z));
     // Clear the ground well round the camera, so no slope fills the frame close up; then smooth the climb and dip.
     cam.forEach((c) => {
       let need = 0;
       for (let a = 0; a < 8; a += 1) {
-        for (const r of [0, 0.35, 0.7, 1.1]) need = Math.max(need, heightAt(c.x + Math.cos(a * 0.785) * r, c.z + Math.sin(a * 0.785) * r) + 0.45 - c.y);
+        for (const r of [0, 0.12, 0.24]) need = Math.max(need, heightAt(c.x + Math.cos(a * 0.785) * r, c.z + Math.sin(a * 0.785) * r) + 0.12 - c.y);
       }
       c.y += Math.max(0, need);
     });
     const ys = cam.map((c) => c.y);
     cam.forEach((c, i) => { let m = 0; for (let j = Math.max(0, i - 10); j <= Math.min(cam.length - 1, i + 10); j += 1) m = Math.max(m, ys[j]); c.y = m; });
     gauss(cam, (v) => v.y, (v, a) => { v.y = a; }, 3, 8);
-    // Wherever the valley ahead is hidden round a bend, rise until a good stretch of it shows.
-    const floorAt = (j) => new THREE.Vector3(centre[j].x, heightAt(centre[j].x, centre[j].z) + 0.12, centre[j].z);
-    cam.forEach((c, n) => {
-      for (let tries = 0; tries < 12; tries += 1) {
-        const j = Math.min(centre.length - 1, n + 40);
-        if (j === n || visible(c, floorAt(j))) break;
-        c.y += 0.12;
+    // Look as far up the lake as shows before the next bend hides it, just under level; past its head the gaze carries
+    // on the way it was going. The gaze's bearing is what is smoothed, so it swings round the bends like a pilot's.
+    const END = centre.length - 1;
+    const onward = centre[END].clone().sub(centre[END - 24]).divideScalar(24);
+    const gaze = cam.map((c, n) => {
+      let to = null;
+      for (let k = 14; k <= 60; k += 2) {
+        const j = Math.min(END, n + k);
+        const p = centre[j].clone().addScaledVector(onward, n + k - j);
+        p.y = surface(p.x, p.z) + 0.1;
+        if (to && !visible(c, p)) break;
+        to = p;
       }
+      return to.sub(c).setY(0).normalize();
     });
-    const ys2 = cam.map((c) => c.y);
-    cam.forEach((c, i) => { let m = 0; for (let j = Math.max(0, i - 14); j <= Math.min(cam.length - 1, i + 14); j += 1) m = Math.max(m, ys2[j]); c.y = m; });
-    gauss(cam, (v) => v.y, (v, a) => { v.y = a; }, 3, 10);
-    // Look down the lake a few kilometres on, tipped towards the water; near the end it holds on the lake's head
-    // rather than running on into the bend of the valley.
-    const look = cam.map((c, n) => {
-      const j = Math.min(cam.length - 1, n + 28);
-      const ahead = centre[j].clone();
-      ahead.y = heightAt(ahead.x, ahead.z) + 0.15 + (n + 28 - j) * 0.045; // levels out towards the horizon as the lake ends
-      return ahead;
-    });
-    gauss(look, (v) => v.x, (v, a) => { v.x = a; }, 3, 6);
-    gauss(look, (v) => v.y, (v, a) => { v.y = a; }, 3, 6);
-    gauss(look, (v) => v.z, (v, a) => { v.z = a; }, 3, 6);
+    gauss(gaze, (v) => v.x, (v, a) => { v.x = a; }, 4, 9);
+    gauss(gaze, (v) => v.z, (v, a) => { v.z = a; }, 4, 9);
+    const look = cam.map((c, n) => c.clone().addScaledVector(gaze[n].normalize(), 3).add(new THREE.Vector3(0, -0.21, 0)));
     lowPaths.set(k, { cam, look, N, fStart, fEnd });
   });
   const lowAt = (lp, u) => {
@@ -2042,9 +2053,16 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     return (2 * t ** 3 - 3 * t ** 2 + 1) * zJ + (t ** 3 - 2 * t ** 2 + t) * m0 + (-2 * t ** 3 + 3 * t ** 2);
   };
   // Each board, kept in frame A board stands left of its landmark.
-  {
+  const boardHome = stations.map((st) => st.board.position.clone());
+  const fitBoards = (aspect) => {
+    // Held upright there is no room beside the building, and a board pulled into frame would stand in front of it:
+    // the plate on the page names the station instead.
+    const room = aspect >= 1.05;
+    stations.forEach((st, i) => { st.board.visible = room || !st.landmark; st.board.position.copy(boardHome[i]); });
+    if (!room) return;
     const fitCam = camera.clone();
-    fitCam.aspect = (container.clientWidth && container.clientHeight) ? container.clientWidth / container.clientHeight : 16 / 10;
+    fitCam.clearViewOffset(); fitCam.zoom = 1;
+    fitCam.aspect = aspect;
     fitCam.updateProjectionMatrix();
     const corners = [[-0.74, 0], [0.74, 0], [-0.74, 1.36], [0.74, 1.36]].map(([cx, cy]) => new THREE.Vector3(cx, cy, 0));
     const pt = new THREE.Vector3();
@@ -2071,7 +2089,70 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
         b.y = heightAt(b.x, b.z) - 0.02;
       }
     });
-  }
+  };
+  if (container.clientWidth && container.clientHeight) fitBoards(container.clientWidth / container.clientHeight);
+
+  // Framing on small screens. The page says which part of the stage its plates leave clear; each place is then centred
+  // and sized in that part by moving and zooming the lens, never the camera, so the flight itself stays the same.
+  let width = 0; let height = 0;
+  let clear = null;
+  let frames = null; // per station: zoom and picture offset (px), for the eye-level view
+  const subjectOf = (st) => {
+    const pts = [];
+    const g = st.ground;
+    if (st.landmark) {
+      const box = new THREE.Box3().setFromObject(st.landmark);
+      const fp = st.landmark.userData.footprint;
+      const core = new THREE.Box3();
+      if (fp) for (const a of [-1, 1]) for (const b of [-1, 1]) core.expandByPoint(new THREE.Vector3(a * fp[0], 0, b * fp[1]).applyMatrix4(st.landmark.matrixWorld));
+      else core.copy(box);
+      for (const px of [core.min.x, core.max.x]) for (const pz of [core.min.z, core.max.z]) pts.push(new THREE.Vector3(px, g.y, pz), new THREE.Vector3(px, box.max.y, pz));
+    }
+    const vista = VISTAS[st.stop.id];
+    if (vista) pts.push(pointOf(vista));
+    return pts;
+  };
+  const frameAll = () => {
+    if (!clear || !width || !height) { frames = null; return; }
+    const cam = camera.clone();
+    cam.clearViewOffset(); cam.zoom = 1; cam.updateProjectionMatrix();
+    const cw = clear.right - clear.left; const ch = clear.bottom - clear.top;
+    const pt = new THREE.Vector3();
+    frames = stations.map((st, i) => {
+      const pts = subjectOf(st);
+      let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
+      for (const u of [0, 0.5, 1]) {
+        const { pos, look } = eyePose(i, u);
+        cam.position.copy(pos); cam.up.set(0, 1, 0); cam.lookAt(look); cam.updateMatrixWorld();
+        for (const p of pts) {
+          pt.copy(p).project(cam);
+          if (pt.z >= 1) continue;
+          x0 = Math.min(x0, pt.x); x1 = Math.max(x1, pt.x); y0 = Math.min(y0, pt.y); y1 = Math.max(y1, pt.y);
+        }
+      }
+      if (!(x1 > x0) || !(y1 > y0)) return { zoom: 1, x: 0, y: 0 };
+      const w = ((x1 - x0) / 2) * width; const h = ((y1 - y0) / 2) * height;
+      const zoom = THREE.MathUtils.clamp(Math.min((cw * 0.92) / w, (ch * 0.74) / h), 0.72, 2.1);
+      // Where the subject's middle would land, against where it should: a touch below the middle, so it has sky.
+      const mx = width / 2 + ((x0 + x1) / 4) * width * zoom; const my = height / 2 - ((y0 + y1) / 4) * height * zoom;
+      // Where it is too tall to fit, its foot stays in the picture: the landmark comes before the summit over it.
+      const foot = height / 2 - (y0 / 2) * height * zoom;
+      return { zoom, x: mx - (clear.left + cw / 2), y: Math.max(my - (clear.top + ch * 0.56), foot - (clear.bottom - ch * 0.07)) };
+    });
+  };
+  const lens = { zoom: 1, x: 0, y: 0 };
+  const setLens = (s) => {
+    const air = frames ? { x: width / 2 - (clear.left + clear.right) / 2, y: height / 2 - (clear.top + clear.bottom) / 2 } : { x: 0, y: 0 };
+    const at = frames ? frames[s.index] : { zoom: stations[s.index].shot.eye.zoom || 1, x: 0, y: 0 };
+    let k = 0; let inside = 1;
+    if (s.phase === 'intro') inside = smooth(0.55, 1, s.f);
+    else if (s.phase === 'dwell') k = smooth(0, SWOOP * 1.15, s.f);
+    else if (s.phase === 'travel') k = 1 - smooth(0, 0.3, s.f);
+    else k = 1 - smooth(0, 0.6, s.f);
+    lens.zoom = Math.exp(Math.log(at.zoom) * k * inside);
+    lens.x = (air.x + (at.x - air.x) * k) * inside;
+    lens.y = (air.y + (at.y - air.y) * k) * inside;
+  };
 
   // The coastal cloud layer Fair-weather cumulus over Karachi and the coast to Makli: base about 1,180 m
   const C_BASE = decks[0].deckAt(0) - 0.2;
@@ -2157,6 +2238,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
 
   function place(progress) {
     const s = sampleTimeline(segs, stops, progress);
+    setLens(s);
     const last = stops.length - 1;
     let pos; let look; let bank = 0; let cloud = 0;
     if (s.phase === 'intro') {
@@ -2190,7 +2272,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       const lp = lowPaths.get(s.index);
       const deck = decks[s.index];
       // Linger over the valley, then speed up towards the next stop.
-      const LOW_Q = 0.7; const Q0 = 0.16;
+      const [Q0, LOW_Q] = LOW_RUN;
       const q = s.f;
       const rs = (lp.fStart - i0) / (i1 - i0); const re = (lp.fEnd - i0) / (i1 - i0);
       let rf;
@@ -2319,7 +2401,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   // The camera trails the scroll position a little, so wheel steps and trackpad flicks glide.
   let current = 0;
   let goal = 0;
-  let width = 0; let height = 0;
+  let boardAspect = 0;
   const clock = new THREE.Clock();
   let lastT = 0;
   const render = () => {
@@ -2333,8 +2415,11 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     place(current);
     hazeCull();
     // The optical centre follows the board's O while it is a small window, then returns to the middle.
-    if (aperture.k > 0.0005 && width && height) {
-      camera.setViewOffset(width, height, (width / 2 - aperture.x) * aperture.k, (height / 2 - aperture.y) * aperture.k, width, height);
+    const k = aperture.k;
+    const offX = (width / 2 - aperture.x) * k + lens.x * (1 - k); const offY = (height / 2 - aperture.y) * k + lens.y * (1 - k);
+    if (camera.zoom !== lens.zoom) { camera.zoom = lens.zoom; camera.updateProjectionMatrix(); }
+    if (width && height && (Math.abs(offX) > 0.05 || Math.abs(offY) > 0.05)) {
+      camera.setViewOffset(width, height, offX, offY, width, height);
     } else if (camera.view?.enabled) {
       camera.clearViewOffset();
     }
@@ -2348,11 +2433,13 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     lineMat.resolution.set(w, h);
     camera.aspect = w / h;
     const framing = THREE.MathUtils.clamp((camera.aspect - 0.8) / 0.8, 0, 1);
-    if (Math.abs(framing - thirds) > 0.01) { thirds = framing; poseCache.clear(); }
+    if (Math.abs(framing - thirds) > 0.01) { thirds = framing; poseCache.clear(); travelPaths.clear(); }
     // A portrait screen keeps more of the landscape across: a taller lens, up to half as wide again.
     const widen = THREE.MathUtils.clamp(Math.sqrt(1.6 / camera.aspect), 1, 1.5);
     camera.fov = 2 * Math.atan(Math.tan((45 * deg) / 2) * widen) / deg;
     camera.updateProjectionMatrix();
+    if (Math.abs(camera.aspect - boardAspect) > 0.02) { boardAspect = camera.aspect; fitBoards(boardAspect); }
+    frameAll();
     render();
   };
   // Compile every shader before the first frame, one group at a time and off the main thread
@@ -2533,6 +2620,14 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       if (aperture.x === x && aperture.y === y && aperture.k === k) return;
       aperture.x = x; aperture.y = y; aperture.k = Math.min(1, Math.max(0, k));
       kick(1);
+    },
+    /** The part of the stage the page's plates leave clear (stage px), or null to use the whole of it. */
+    setClear(rect) {
+      const same = clear && rect ? ['left', 'right', 'top', 'bottom'].every((k) => Math.abs(clear[k] - rect[k]) < 1) : clear === rect;
+      if (same) return;
+      clear = rect && rect.right - rect.left > 80 && rect.bottom - rect.top > 80 ? rect : null;
+      frameAll();
+      kick(2);
     },
     dispose() {
       disposed = true;

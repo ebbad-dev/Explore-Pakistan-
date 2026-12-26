@@ -1021,17 +1021,18 @@ function fairyMeadows(k) {
   spots.forEach(([x, z], i) => {
     const T = B.at(k.M(x, 0, z, i * 0.7));
     T.add(boxG(13, 2, 10, 0, -1, 0), C.stone);
-    T.add(boxG(12, 6, 9, 0, 1, 0), C.timber);
+    T.add(boxG(12, 6, 9, 0, 1, 0), [0xa9764a, 0x94643c, 0xb5854f][i % 3], { kind: 'timber' });
     T.add(boxG(2.2, 3.6, 0.3, -2, 1, 4.6), 0x3b2a1c, { kind: 'timber' });
     [-4, 3].forEach((wx) => T.add(boxG(1.6, 1.4, 0.3, wx, 3.4, 4.6), C.dark, { kind: 'none', roughness: 0.3 }));
     // A pitched roof with deep eaves, a stone chimney, a little porch on posts.
     const roof = new THREE.Shape();
     roof.moveTo(-7.4, 0); roof.lineTo(7.4, 0); roof.lineTo(0, 4.6); roof.lineTo(-7.4, 0);
-    T.add(extrude(roof, 11.2, -5.6).translate(0, 7, 0), C.roof);
+    T.add(extrude(roof, 11.2, -5.6).translate(0, 7, 0), [0x8a4a33, 0x6f6a62, 0x7d5a3e][(i + 1) % 3], { kind: 'timber' });
     T.add(boxG(1.4, 7, 1.4, 4.2, 6, -2.4), C.stone);
     T.add(boxG(12.4, 0.4, 3, 0, 1, 6), C.timber);
     [-5.6, 5.6].forEach((px) => T.add(boxG(0.4, 5.8, 0.4, px, 1.2, 7.2), C.timber));
   });
+  g.userData.boardFwd = -0.12;
   return B.flush(g);
 }
 

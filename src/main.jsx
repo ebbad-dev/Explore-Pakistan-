@@ -55,7 +55,7 @@ import { QUIZ_QUESTIONS } from './data/quiz.js';
 import { PACKING_RULES, FAQ_ITEMS, SEASON_GUIDE, CURATED_ROUTES, HERO_MEDIA } from './data/content.js';
 import { INDUS_LINE } from './data/stations.js';
 import { PAKISTAN_BORDER } from './data/pakistanBorder.js';
-import { buildTimeline, sampleTimeline, progressForStop, DIVE_OPEN } from './components/indusTimeline.js';
+import { buildTimeline, sampleTimeline, progressForStop, plateAt, railAt, DIVE_OPEN } from './components/indusTimeline.js';
 import { rideSound } from './utils/rideSound.js';
 import { useVoiceTyping, voiceConsent, onDeviceAvailable, VOICE_LANGS } from './utils/voiceTyping.js';
 import { formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel } from './utils/format.js';
@@ -2128,7 +2128,7 @@ function HeroMedia() {
 
 const INDUS_SEGMENTS = buildTimeline(INDUS_LINE);
 // Phones and tablets ride too; only a screen too small to frame the board gets the still.
-const RIDE_QUERY = '(min-width: 320px) and (min-height: 360px)';
+const RIDE_QUERY = '(min-width: 320px) and (min-height: 280px)';
 const formatHeight = (m) => Math.round(m).toLocaleString('en-PK');
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 // The dive through the O: the whole station board scales out from the O's centre
@@ -2146,10 +2146,13 @@ function canRenderWebGL() {
 
 /** The Indus ride runs wherever motion is welcome and data is not being saved; everyone else gets the still board. */
 function useIndusGate() {
-  const wide = useMediaQuery(RIDE_QUERY);
+  const fits = useMediaQuery(RIDE_QUERY);
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
   const saveData = useSaveData();
-  return wide && !reduce && !saveData;
+  // Once aboard you stay aboard: turning the phone, or its keyboard opening, never tears the ride down mid-way.
+  const aboard = useRef(fits);
+  if (fits) aboard.current = true;
+  return aboard.current && !reduce && !saveData;
 }
 
 function stationTarget(stop) {
@@ -2159,21 +2162,68 @@ function stationTarget(stop) {
   return { to: stop.to, label: 'Explore Sindh', d: null };
 }
 
-function StationCaption({ stop, catalogReady, onBoard }) {
+const legName = (stop) => (stop.leg === 'road' ? 'by road' : 'by rail');
+
+/** The plate of the station you are standing at. It stays mounted, so arriving and leaving can interrupt each other. */
+function StationCaption({ stop, here, visit, catalogReady, onBoard }) {
   const { to, label, d } = stationTarget(stop);
   const price = catalogReady && d ? lowestPrice(d.id) : null;
+  const ref = useRef(null);
+  useEffect(() => { if (ref.current) ref.current.inert = !here; }, [here]); // a plate on its way out takes no focus or taps
+  const say = onBoard ? `Sign in to ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label;
+  const go = <><span className="station-caption__go-long">{say}</span><span className="station-caption__go-short" aria-hidden="true">Open</span> <ArrowRight size={16} aria-hidden="true" /></>;
   return (
-    <article className="station-caption">
+    <article className={cx('station-caption', here && 'is-here')} ref={ref} aria-hidden={here ? undefined : true}>
       <p className="station-caption__urdu" lang="ur" dir="rtl" aria-hidden="true">{stop.urdu}</p>
-      <p className="station-caption__name">{stop.name}</p>
-      <p className="station-caption__height"><strong>{formatHeight(stop.heightM)} m</strong> above mean sea level · {stop.leg === 'road' ? 'by road' : 'by rail'}</p>
-      <p className="station-caption__note">{d ? d.tagline : stop.note}</p>
-      {price != null && <p className="station-caption__fare">Tours from <strong>{formatPkr(price)}</strong> <span>source-linked rate</span></p>}
+      {/* The name turns up letter by letter, as on a split-flap departures board, each time you arrive. */}
+      <p className="station-caption__name">
+        <span className="visually-hidden">{stop.name}</span>
+        <span className="station-caption__flaps" aria-hidden="true" key={visit}>
+          {stop.name.split(' ').map((word, w, all) => (
+            <span className="station-caption__word" key={`${word}${w}`}>
+              {[...word].map((ch, i) => <i key={i} style={{ '--i': i + all.slice(0, w).join(' ').length }}>{ch}</i>)}
+            </span>
+          ))}
+        </span>
+      </p>
+      <div className="station-caption__body">
+        <p className="station-caption__height"><strong>{formatHeight(stop.heightM)} m</strong> above mean sea level · {legName(stop)}</p>
+        <p className="station-caption__note">{d ? d.tagline : stop.note}</p>
+        {price != null && <p className="station-caption__fare">Tours from <strong>{formatPkr(price)}</strong> <span>source-linked rate</span></p>}
+      </div>
       {onBoard
-        ? <button type="button" className="btn btn-board station-caption__go" onClick={() => onBoard('signin')}>Sign in to {label.charAt(0).toLowerCase()}{label.slice(1)} <ArrowRight size={16} aria-hidden="true" /></button>
-        : <Link to={to} className="btn btn-board station-caption__go">{label} <ArrowRight size={16} aria-hidden="true" /></Link>}
+        ? <button type="button" className="btn btn-board station-caption__go" onClick={() => onBoard('signin')}>{go}</button>
+        : <Link to={to} className="btn btn-board station-caption__go">{go}</Link>}
     </article>
   );
+}
+
+/** Between two stations: the next stop, as on the display inside a train, and how much of the hop is behind you. */
+function NextStop({ stop, over, on, legRef }) {
+  return (
+    <p className={cx('ride-next', on && 'is-on')} aria-hidden={on ? undefined : true} ref={legRef}>
+      <span className="ride-next__text" key={over || stop.id}>
+        <span className="ride-next__label">{over ? 'Flying over' : `Next stop · ${legName(stop)}`}</span>
+        <strong className="ride-next__name">{over || stop.name}</strong>
+      </span>
+      <span className="ride-next__track" aria-hidden="true"><i /></span>
+    </p>
+  );
+}
+
+/** The part of the stage the overlay leaves free (stage px), or null where the plates stand clear beside the view. */
+const COMPACT_RIDE_QUERY = '(max-width: 1099.98px) and (orientation: portrait), (max-width: 899.98px), (max-height: 559.98px)';
+function clearArea(stage) {
+  if (!window.matchMedia?.(COMPACT_RIDE_QUERY).matches) return null;
+  const s = stage.getBoundingClientRect();
+  const top = stage.querySelector('.station__readout-col')?.getBoundingClientRect();
+  const plates = stage.querySelector('.ride-plates')?.getBoundingClientRect();
+  if (!top || !plates || !s.width) return null;
+  const beside = plates.top < top.bottom; // the plate hangs on the right, or lies across the bottom
+  const hud = stage.querySelector('.station__hud').getBoundingClientRect();
+  return beside
+    ? { left: 0, right: plates.left - s.left, top: 12, bottom: hud.bottom - s.top }
+    : { left: 0, right: s.width, top: top.bottom - s.top, bottom: plates.top - s.top };
 }
 
 function Hero({ catalogReady, onBoard }) {
@@ -2185,7 +2235,13 @@ function Hero({ catalogReady, onBoard }) {
   // Known before the first paint, so the poster never flashes in behind a ride that will cover it.
   const [webglOk] = useState(canRenderWebGL);
   const [ride, setRide] = useState(() => gate && webglOk);
-  const [active, setActive] = useState(0);
+  // Which plate shows: `at` is the station you are standing at, or null between two while `next` is ahead.
+  const [plate, setPlate] = useState({ at: null, next: null, stop: 0, ahead: 1, visit: 0 });
+  const active = plate.at ?? (plate.next != null ? plate.next - 1 : plate.stop); // in the air: the stop just left
+  const plateKeyRef = useRef('');
+  const plateTimer = useRef(0);
+  const lineRef = useRef(null);
+  const legRef = useRef(null);
   const rootRef = useRef(null);
   const stageRef = useRef(null);
   const sceneRef = useRef(null);
@@ -2193,13 +2249,13 @@ function Hero({ catalogReady, onBoard }) {
   const signRef = useRef(null);
   const heightRef = useRef(null);
   const platformRef = useRef(null);
-  const activeRef = useRef(0);
   const windowRef = useRef(null);
   const ringRef = useRef(null);
   // The O's centre on the stage, and how far the board must scale before its window covers the stage.
   const geoRef = useRef({ ox: 0, oy: 0, sMax: 24 });
   const measureCtx = useRef(null);
   const diveRef = useRef(0);
+  const clearRef = useRef(null);
   const sceneApiRef = useRef(null);
   // The "keep scrolling" cue: loading progress until the scene is ready, then whether the window has opened.
   const [boarding, setBoardingState] = useState(0);
@@ -2292,6 +2348,11 @@ function Hero({ catalogReady, onBoard }) {
       geo.sMax = Math.max(4, hi * 1.04);
       stage.style.setProperty('--s', diveScale(diveRef.current, geo.sMax).toFixed(4));
       sceneApiRef.current?.setAperture(ox, oy, diveAperture(diveRef.current));
+      // On a small screen the plates and the rail take real room: tell the camera what is left, and it frames each place there.
+      const free = clearArea(stage);
+      stage.classList.toggle('is-compact', Boolean(free));
+      clearRef.current = free;
+      sceneApiRef.current?.setClear(free);
     };
     measure();
     document.fonts?.ready?.then(measure).catch(() => {});
@@ -2346,7 +2407,24 @@ function Hero({ catalogReady, onBoard }) {
     const stage = stageRef.current;
     // While the ride fills the screen the site header slides away (it returns past the line's end).
     const riding = (on) => document.documentElement.classList.toggle('is-riding', on);
+    // Turning a phone makes the page shorter or taller, which would throw the traveller to another part of the line:
+    // the ride remembers how far along it was at this width, and goes back there.
+    const seat = { p: 0, w: window.innerWidth };
+    const keepSeat = () => {
+      if (window.innerWidth === seat.w) return;
+      seat.w = window.innerWidth;
+      const root = rootRef.current;
+      if (!root || !trigger || seat.p <= 0.004 || seat.p >= 1) return;
+      const y = root.getBoundingClientRect().top + window.scrollY + seat.p * (root.offsetHeight - window.innerHeight);
+      window.__lenis?.resize?.();
+      if (window.__lenis) window.__lenis.scrollTo(y, { immediate: true, force: true });
+      else window.scrollTo(0, y);
+      ScrollTriggerRef?.refresh();
+    };
+    let ScrollTriggerRef = null;
+    window.addEventListener('resize', keepSeat);
     const apply = (p) => {
+      if (window.innerWidth === seat.w) seat.p = p;
       const s = sampleTimeline(INDUS_SEGMENTS, INDUS_LINE, p);
       scene?.setProgress(p);
       if (heightRef.current) heightRef.current.textContent = formatHeight(s.heightM);
@@ -2362,7 +2440,21 @@ function Hero({ catalogReady, onBoard }) {
         if (platformRef.current) platformRef.current.inert = phase !== 'board';
         riding(phase !== 'board' && (!trigger || trigger.isActive));
       }
-      if (s.nearest !== activeRef.current) { activeRef.current = s.nearest; setActive(s.nearest); }
+      const on = plateAt(s);
+      const key = `${on.at}|${on.next}|${on.over || ''}`;
+      if (key !== plateKeyRef.current) {
+        plateKeyRef.current = key;
+        window.clearTimeout(plateTimer.current);
+        const show = () => setPlate((was) => ({
+          at: on.at, next: on.next, over: on.next == null ? was.over : on.over,
+          stop: on.at ?? was.stop, ahead: on.next ?? was.ahead,
+          visit: on.at != null && on.at !== was.at ? was.visit + 1 : was.visit,
+        }));
+        // Leaving is immediate; arriving waits a beat for the camera to catch up, so gliding past a stop never flashes its plate.
+        if (on.at == null) show(); else plateTimer.current = window.setTimeout(show, 160);
+      }
+      lineRef.current?.style.setProperty('--at', railAt(s).toFixed(4));
+      legRef.current?.style.setProperty('--leg', on.leg.toFixed(4));
       rideSound.update({ phase: p < 0.004 ? 'board' : s.phase, index: s.index, f: s.f, heightM: s.heightM, p, leg: INDUS_LINE[Math.min(INDUS_LINE.length - 1, s.index + 1)].leg });
       // The cue goes "inside" once the window is about half open, and fades away as the line reaches its end.
       const cue = cueRef.current;
@@ -2383,6 +2475,7 @@ function Hero({ catalogReady, onBoard }) {
     ]).then(async ([m, { gsap }, { ScrollTrigger }]) => {
       if (disposed) return;
       gsap.registerPlugin(ScrollTrigger);
+      ScrollTriggerRef = ScrollTrigger;
       trigger = ScrollTrigger.create({
         trigger: rootRef.current, start: 'top top', end: 'bottom bottom',
         onUpdate: (self) => apply(self.progress),
@@ -2406,6 +2499,7 @@ function Hero({ catalogReady, onBoard }) {
         scene = mounted;
         sceneApiRef.current = mounted;
         scene.setAperture(geoRef.current.ox, geoRef.current.oy, diveAperture(diveRef.current));
+        scene.setClear(clearRef.current);
         scene.setProgress(trigger.progress, { jump: true });
         sceneRef.current?.classList.add('is-ready');
         mountedYet = true;
@@ -2426,6 +2520,9 @@ function Hero({ catalogReady, onBoard }) {
       rideSound.update(null);
       rideSound.stop();
       building.abort();
+      window.removeEventListener('resize', keepSeat);
+      window.clearTimeout(plateTimer.current);
+      plateKeyRef.current = '';
       if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else window.clearTimeout(idle);
       trigger?.kill();
       scene?.dispose();
@@ -2535,10 +2632,13 @@ function Hero({ catalogReady, onBoard }) {
                 <span className="ride-sound__short">{ambientSound === 'on' ? 'Sound on' : ambientSound === 'armed' ? 'Tap for sound' : 'Sound off'}</span>
               </button>
             </div>
-            <StationCaption key={INDUS_LINE[active].id} stop={INDUS_LINE[active]} catalogReady={catalogReady} onBoard={onBoard} />
+            <div className="ride-plates">
+              <StationCaption stop={INDUS_LINE[plate.stop]} here={plate.at != null} visit={plate.visit} catalogReady={catalogReady} onBoard={onBoard} />
+              <NextStop stop={INDUS_LINE[plate.ahead]} over={plate.over} on={plate.next != null} legRef={legRef} />
+            </div>
           </div>
         )}
-        <ol className="station-line" aria-label="Stations on the Indus line, from the sea to Khunjerab">
+        <ol className="station-line" ref={lineRef} aria-label="Stations on the Indus line, from the sea to Khunjerab">
           {INDUS_LINE.map((s, i) => {
             const inner = <><span className="station-line__dot" aria-hidden="true" /><span className="station-line__name">{s.name}</span><span className="station-line__height">{formatHeight(s.heightM)} m</span></>;
             return (
@@ -2549,6 +2649,8 @@ function Hero({ catalogReady, onBoard }) {
               </li>
             );
           })}
+          {/* The train itself: it slides along the line as you scroll, and rests on the station you are at. */}
+          {ride && <li className="station-line__train" aria-hidden="true"><i /></li>}
         </ol>
         <p className="station__footnote">Heights are approximate, in metres above mean sea level.</p>
       </div>
