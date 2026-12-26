@@ -1,0 +1,210 @@
+{
+  "bounds": {
+    "minLng": 66.0,
+    "maxLng": 76.6,
+    "minLat": 23.4,
+    "maxLat": 38.4
+  },
+  "kmPerDegLng": 96.0,
+  "kmPerDegLat": 111.0,
+  "heightOffset": 1000,
+  "attribution": {
+    "elevation": "Terrain Tiles (Mapzen, AWS Open Data): SRTM (NASA/USGS), GMTED2010 (USGS), ETOPO1 (NOAA)",
+    "imagery": "Sentinel-2 cloudless 2016 by EOX IT Services GmbH (https://s2maps.eu), CC BY 4.0; contains modified Copernicus Sentinel data 2016"
+  },
+  "height": {
+    "file": "indus-height.png",
+    "width": 509,
+    "height": 832,
+    "min": -1166.6162216423397,
+    "max": 7856.07650215673
+  },
+  "patches": [
+    {
+      "id": "karachi",
+      "bounds": {
+        "minLng": 66.90541666666667,
+        "maxLng": 67.13458333333332,
+        "minLat": 24.7609009009009,
+        "maxLat": 24.9590990990991
+      },
+      "halfKm": 11,
+      "halfKmY": 11,
+      "heightFile": "patch-karachi-height.png",
+      "grid": 193,
+      "min": -14.274473239551298,
+      "max": 125.10493286109781,
+      "cover": "patch-karachi-cover.webp",
+      "classMap": "patch-karachi-class.png",
+      "detail": "patch-karachi-detail.webp",
+      "light": "patch-karachi-light.webp",
+      "sat": "patch-karachi-sat.webp"
+    },
+    {
+      "id": "makli-thatta",
+      "bounds": {
+        "minLng": 67.81666666666668,
+        "maxLng": 67.98333333333333,
+        "minLat": 24.67792792792793,
+        "maxLat": 24.82207207207207
+      },
+      "halfKm": 8,
+      "halfKmY": 8,
+      "heightFile": "patch-makli-thatta-height.png",
+      "grid": 193,
+      "min": -3.509953928005416,
+      "max": 49.457367108087055,
+      "cover": "patch-makli-thatta-cover.webp",
+      "classMap": "patch-makli-thatta-class.png",
+      "detail": "patch-makli-thatta-detail.webp",
+      "light": "patch-makli-thatta-light.webp",
+      "sat": "patch-makli-thatta-sat.webp"
+    },
+    {
+      "id": "mohenjo-daro",
+      "bounds": {
+        "minLng": 68.06508333333333,
+        "maxLng": 68.21091666666668,
+        "minLat": 27.26593693693694,
+        "maxLat": 27.392063063063063
+      },
+      "halfKm": 7,
+      "halfKmY": 7,
+      "heightFile": "patch-mohenjo-daro-height.png",
+      "grid": 193,
+      "min": 33.25681123719572,
+      "max": 73.85661048037949,
+      "cover": "patch-mohenjo-daro-cover.webp",
+      "classMap": "patch-mohenjo-daro-class.png",
+      "detail": "patch-mohenjo-daro-detail.webp",
+      "light": "patch-mohenjo-daro-light.webp",
+      "sat": "patch-mohenjo-daro-sat.webp"
+    },
+    {
+      "id": "lahore",
+      "bounds": {
+        "minLng": 74.21625,
+        "maxLng": 74.40375,
+        "minLat": 31.50691891891892,
+        "maxLat": 31.66908108108108
+      },
+      "halfKm": 9,
+      "halfKmY": 9,
+      "heightFile": "patch-lahore-height.png",
+      "grid": 193,
+      "min": 175.74470911245476,
+      "max": 249.03373473572063,
+      "cover": "patch-lahore-cover.webp",
+      "classMap": "patch-lahore-class.png",
+      "detail": "patch-lahore-detail.webp",
+      "light": "patch-lahore-light.webp",
+      "sat": "patch-lahore-sat.webp"
+    },
+    {
+      "id": "islamabad",
+      "bounds": {
+        "minLng": 72.93303333333333,
+        "maxLng": 73.14136666666667,
+        "minLat": 33.63940990990991,
+        "maxLat": 33.819590090090095
+      },
+      "halfKm": 10,
+      "halfKmY": 10,
+      "heightFile": "patch-islamabad-height.png",
+      "grid": 193,
+      "min": 482.0,
+      "max": 1589.1689705031054,
+      "cover": "patch-islamabad-cover.webp",
+      "classMap": "patch-islamabad-class.png",
+      "detail": "patch-islamabad-detail.webp",
+      "light": "patch-islamabad-light.webp",
+      "sat": "patch-islamabad-sat.webp"
+    },
+    {
+      "id": "fairy-meadows",
+      "bounds": {
+        "minLng": 74.45416666666667,
+        "maxLng": 74.74583333333332,
+        "minLat": 35.14081081081081,
+        "maxLat": 35.519189189189184
+      },
+      "halfKm": 14,
+      "halfKmY": 21,
+      "heightFile": "patch-fairy-meadows-height.png",
+      "grid": 289,
+      "min": 1085.3237817941488,
+      "max": 8044.273310598512,
+      "cover": "patch-fairy-meadows-cover.webp",
+      "classMap": "patch-fairy-meadows-class.png",
+      "sat": "patch-fairy-meadows-sat.webp",
+      "detail": "patch-fairy-meadows-detail.webp",
+      "light": "patch-fairy-meadows-light.webp"
+    },
+    {
+      "id": "hunza",
+      "bounds": {
+        "minLng": 74.53583333333333,
+        "maxLng": 74.99416666666667,
+        "minLat": 36.214864864864865,
+        "maxLat": 36.48513513513514
+      },
+      "halfKm": 22,
+      "halfKmY": 15,
+      "heightFile": "patch-hunza-height.png",
+      "grid": 289,
+      "min": 1922.9040251953857,
+      "max": 7546.6952656809735,
+      "cover": "patch-hunza-cover.webp",
+      "classMap": "patch-hunza-class.png",
+      "detail": "patch-hunza-detail.webp",
+      "light": "patch-hunza-light.webp",
+      "sat": "patch-hunza-sat.webp"
+    },
+    {
+      "id": "khunjerab",
+      "bounds": {
+        "minLng": 75.305,
+        "maxLng": 75.555,
+        "minLat": 36.741891891891896,
+        "maxLat": 36.95810810810811
+      },
+      "halfKm": 12,
+      "halfKmY": 12,
+      "heightFile": "patch-khunjerab-height.png",
+      "grid": 193,
+      "min": 3982.899171645183,
+      "max": 6027.108354909074,
+      "cover": "patch-khunjerab-cover.webp",
+      "classMap": "patch-khunjerab-class.png",
+      "detail": "patch-khunjerab-detail.webp",
+      "light": "patch-khunjerab-light.webp",
+      "sat": "patch-khunjerab-sat.webp"
+    }
+  ],
+  "cover": {
+    "file": "indus-cover.webp",
+    "width": 2048,
+    "height": 3351
+  },
+  "classes": [
+    "water",
+    "snow",
+    "rock",
+    "forest",
+    "irrigated",
+    "town",
+    "dryHill",
+    "plain",
+    "desert"
+  ],
+  "detail": {
+    "file": "indus-detail.webp"
+  },
+  "light": {
+    "file": "indus-light.webp"
+  },
+  "sat": {
+    "file": "indus-sat.webp",
+    "attribution": "Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0"
+  }
+}

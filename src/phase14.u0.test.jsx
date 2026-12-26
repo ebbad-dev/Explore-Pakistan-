@@ -64,16 +64,14 @@ describe('U0 rendered public pages', () => {
   it('renders direct contact details without currency prefixes and retains actionable destinations', async () => {
     const { container } = await renderAt('/');
     const footer = screen.getByRole('contentinfo');
-    const home = container.querySelector('.home-contact-methods');
     const tip = container.querySelector('.whatsapp-float__tip');
-    expect(home).toBeTruthy();
     expect(tip.textContent).toMatch(/^WhatsApp: 0313 7813498$/);
     const email = footer.querySelector('a[href^="mailto:"]').getAttribute('href').slice(7).split('?')[0];
     expect(email).toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
-    for (const area of [footer, home, tip]) {
+    for (const area of [footer, tip]) {
       expect(area.textContent).not.toMatch(/\$(0313|\S+@)/);
     }
-    for (const area of [footer.querySelector('.site-footer__contact-links'), footer.querySelector('.site-footer__base-links'), home]) {
+    for (const area of [footer.querySelector('.site-footer__contact-links'), footer.querySelector('.site-footer__base-links')]) {
       const phone = area.querySelector('a[href^="https://wa.me/"]');
       const mail = area.querySelector('a[href^="mailto:"]');
       expect(phone.textContent).toContain('0313 7813498');
@@ -86,7 +84,7 @@ describe('U0 rendered public pages', () => {
 
   it('focuses the real destination page heading after a footer navigation and preserves query focus', async () => {
     await renderAt('/');
-    const first = screen.getByRole('heading', { level: 1, name: /Pakistan, beyond the expected/i });
+    const first = screen.getByRole('heading', { level: 1, name: /^Explore Pakistan$/i });
     expect(document.activeElement).not.toBe(first);
     const link = within(screen.getByRole('contentinfo')).getByRole('link', { name: 'All destinations' });
     link.focus();
@@ -118,7 +116,7 @@ describe('U0 rendered public pages', () => {
     const record = MEDIA.extras['home-hero'];
     expect(record.approved).toBe(true);
     expect(record.id).toBe('home-hero');
-    const heading = screen.getByRole('heading', { level: 1, name: /Pakistan, beyond the expected/i });
+    const heading = screen.getByRole('heading', { level: 1, name: /^Explore Pakistan$/i });
     expectInitiallyVisible(heading);
     expectInitiallyVisible(container.querySelector('#main > div'));
     const poster = container.querySelector('.hero__poster');
@@ -137,8 +135,7 @@ describe('U0 rendered public pages', () => {
     expect(container.querySelector('.hero__coords').textContent.trim()).toBe(record.caption);
     expect(container.querySelector('.hero__video')).toBeNull();
     expect(container.querySelector('.hero').textContent).not.toMatch(/36\.32°|74\.66°/);
-    const map = screen.getByRole('group', { name: 'Illustrative connections' });
-    expect(map.textContent).toMatch(/Illustrative connections.*do not show actual routes/i);
+    const map = screen.getByRole('group', { name: 'Destinations on a map of Pakistan' });
     expect(map.querySelectorAll('.schematic-map__dot').length).toBeGreaterThan(0);
     expect(map.querySelectorAll('.schematic-map__route-line').length).toBeGreaterThan(0);
   });
@@ -176,7 +173,6 @@ describe('U0 rendered public pages', () => {
     expect(answer).toMatch(/collections, passport stamps, comparisons and packing lists stay in this browser/i);
     expect(answer).toMatch(/fail to import.*this browser/i);
     const { container } = await renderAt('/');
-    expect(container.querySelector('.value-line').textContent).toMatch(/browser for guests.*account when signed in/i);
     fireEvent.click(within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Trip planner' }));
     await screen.findByRole('heading', { level: 1, name: 'Your trips' });
     expect(container.querySelector('#main .page-lead').textContent).toMatch(/Guest trips are saved in this browser\. Signed-in trips are saved to your account\./);
@@ -314,7 +310,7 @@ function contrast(a, b) {
 describe('U0 stylesheet contrast matrix', () => {
   it('resolves the semantic roles from the existing palette and removes undefined colour references', () => {
     expect(root['--text-link']).toBe('var(--teal-800)');
-    expect(root['--border-control'].toUpperCase()).toBe('#8A7866');
+    expect(root['--border-control'].toUpperCase()).toBe('#5E6B62');
     for (const name of ['--teal-300', '--teal-600', '--saffron-400']) {
       expect(resolve(`var(${name})`)).toMatch(/^#[\da-f]{6}$/i);
     }

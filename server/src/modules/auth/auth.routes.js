@@ -31,6 +31,9 @@ const skipInTests = () => env.nodeEnv === 'test';
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
+  // Only failed attempts count toward the 20, so guessing passwords is still throttled while many people
+  // signing in successfully from one shared address (a class trying the demo account) are not locked out.
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   skip: skipInTests,

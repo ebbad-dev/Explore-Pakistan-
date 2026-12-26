@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Explore Pakistan</title>
+  <defs>
+    <linearGradient id="w" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8CC6EC"/>
+      <stop offset=".52" stop-color="#8CC6EC"/>
+      <stop offset=".53" stop-color="#1F5F3A"/>
+      <stop offset="1" stop-color="#1F5F3A"/>
+    </linearGradient>
+  </defs>
+  <!-- The station board: chrome-yellow enamel, an ink rim, square corners. -->
+  <rect x="2.5" y="2.5" width="59" height="59" fill="#F2C200" stroke="#111" stroke-width="5"/>
+  <!-- The O of the hero's headline, and the world through its window. -->
+  <rect x="18" y="10" width="28" height="44" rx="14" fill="#111"/>
+  <rect x="26" y="18.5" width="12" height="27" rx="6" fill="url(#w)"/>
+</svg>

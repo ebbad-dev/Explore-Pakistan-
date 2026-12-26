@@ -269,3 +269,74 @@
   .admin-shell .admin-sidebar, .admin-shell .admin-sidebar.is-open { transition: none; }
 }
 /* End Phase 14 U6 admin */
+
+/* ==========================================================================
+   The control room: the admin area on the station-board system. Rail-green signal box on the left,
+   a yellow name board for the brand, square plates, condensed capitals, and an ink departures board
+   for the work that needs attention.
+   ========================================================================== */
+.admin-shell { background: var(--stone-100, #eef1ec); }
+.admin-shell .admin-sidebar { width: 252px; flex-basis: 252px; background: var(--rail-deep, #0f3321); padding: 1rem .85rem 1.1rem; border-right: 3px solid var(--board-ink, #111); }
+.admin-shell .admin-sidebar-brand { gap: 0; margin: 0 0 1.4rem; padding: .7rem .85rem .75rem; background: var(--board, #f2c200); color: var(--board-ink, #111); border: 3px solid var(--board-ink, #111); box-shadow: 4px 4px 0 rgba(0, 0, 0, .45); }
+.admin-shell .admin-sidebar-urdu { font-family: var(--font-urdu); font-size: .95rem; line-height: 1.9; text-align: center; }
+.admin-shell .admin-sidebar-title { font-family: var(--font-display); font-weight: 900; font-size: 1.55rem; line-height: .95; letter-spacing: .01em; text-transform: uppercase; text-align: center; }
+.admin-shell .admin-sidebar-subtitle { margin-top: .35rem; padding-top: .35rem; border-top: 2px solid var(--board-ink, #111); font-family: var(--font-display); font-weight: 800; font-size: .78rem; letter-spacing: .2em; text-transform: uppercase; text-align: center; opacity: 1; }
+.admin-shell .admin-nav { gap: 1.1rem; }
+.admin-shell .admin-nav-heading { padding: 0 .6rem .35rem; border-bottom: 1px solid rgba(242, 194, 0, .28); font-family: var(--font-display); font-weight: 800; font-size: .8rem; letter-spacing: .16em; text-transform: uppercase; color: var(--board, #f2c200); }
+.admin-shell .admin-nav-link { position: relative; padding: .55rem .7rem; border: 2px solid transparent; border-radius: 0; font-family: var(--font-display); font-weight: 800; font-size: 1.02rem; letter-spacing: .05em; text-transform: uppercase; color: rgba(255, 255, 255, .8); transition: background-color .16s ease, color .16s ease, translate .2s cubic-bezier(.16, 1, .3, 1); }
+.admin-shell .admin-nav-link:hover { background: rgba(255, 255, 255, .07); color: #fff; translate: 3px 0; }
+.admin-shell .admin-nav-link.is-active { background: var(--board, #f2c200); color: var(--board-ink, #111); border-color: var(--board-ink, #111); box-shadow: 3px 3px 0 rgba(0, 0, 0, .4); translate: none; }
+.admin-shell .admin-nav-exit { border-top-color: rgba(242, 194, 0, .28); font-family: var(--font-display); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: rgba(255, 255, 255, .7); }
+
+.admin-shell .admin-topbar { background: #fff; border-bottom: 3px solid var(--board-ink, #111); }
+.admin-shell .admin-topbar-title { font-family: var(--font-display); font-weight: 900; font-size: 1.15rem; letter-spacing: .1em; text-transform: uppercase; }
+.admin-shell .admin-topbar-name { font-weight: 600; }
+.admin-shell .admin-role-pill { border-radius: 0; border: 2px solid var(--board-ink, #111); background: var(--board, #f2c200); color: var(--board-ink, #111); padding: .12rem .5rem; font-family: var(--font-display); font-weight: 900; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; }
+
+.admin-shell .admin-content { padding: 2rem clamp(1rem, 3vw, 2.5rem) 3rem; }
+.admin-shell .admin-urdu { margin: 0 0 -.2rem; text-align: left; font-family: var(--font-urdu); font-size: 1.15rem; line-height: 2; color: var(--rail, #1f5f3a); }
+.admin-shell .admin-page h1 { font-family: var(--font-display); font-weight: 900; font-size: clamp(2.4rem, 4vw, 3.4rem); line-height: .95; letter-spacing: .005em; text-transform: uppercase; margin-bottom: 1.6rem; }
+.admin-shell .admin-queue h2, .admin-shell .admin-section-title, .admin-shell .admin-card h2 { font-family: var(--font-display); font-weight: 900; font-size: 1.35rem; letter-spacing: .06em; text-transform: uppercase; }
+
+/* Needs attention: an ink departures board; a waiting count lights up on the board colour. */
+.admin-shell .admin-queue-list { background: var(--board-ink, #111); border: 3px solid var(--board-ink, #111); box-shadow: 8px 8px 0 rgba(17, 17, 17, .16); color: #fff; }
+.admin-shell .admin-queue-item { border-bottom: 1px solid rgba(255, 255, 255, .12); padding: 1rem 1.2rem; }
+.admin-shell .admin-queue-item:last-child { border-bottom: 0; }
+.admin-shell .admin-queue-count { display: grid; place-items: center; width: 3.4rem; height: 3.4rem; background: #1c1c1c; border: 2px solid rgba(255, 255, 255, .14); font-family: var(--font-display); font-weight: 900; font-size: 2rem; color: rgba(255, 255, 255, .45); }
+.admin-shell .admin-queue-item.has-pending .admin-queue-count { background: var(--board, #f2c200); border-color: var(--board, #f2c200); color: var(--board-ink, #111); font-weight: 900; }
+.admin-shell .admin-queue-body h3 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; letter-spacing: .04em; text-transform: uppercase; color: #fff; }
+.admin-shell .admin-queue-body p { color: rgba(255, 255, 255, .62); }
+.admin-shell .admin-queue-link { color: var(--board, #f2c200); font-family: var(--font-display); font-weight: 800; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; text-decoration: none; }
+.admin-shell .admin-queue-link:hover { color: #fff; }
+.admin-shell .admin-queue-link:hover svg { translate: 3px 0; }
+.admin-shell .admin-queue-link svg { transition: translate .2s ease; }
+
+/* Totals: plates with a heavy top rule and the figure set large. */
+.admin-shell .admin-stat-grid { gap: 1rem; }
+.admin-shell .admin-stat-card { background: #fff; border: 2px solid var(--board-ink, #111); border-top-width: 5px; padding: 1rem 1.1rem; transition: translate .22s cubic-bezier(.16, 1, .3, 1), box-shadow .22s cubic-bezier(.16, 1, .3, 1); }
+.admin-shell .admin-stat-card svg { box-sizing: content-box; padding: .35rem; background: var(--board, #f2c200); border: 2px solid var(--board-ink, #111); color: var(--board-ink, #111); }
+.admin-shell .admin-stat-card.is-link:hover { background: #fff; border-color: var(--board-ink, #111); translate: -3px -3px; box-shadow: 5px 5px 0 var(--board-ink, #111); }
+.admin-shell .admin-stat-value { font-family: var(--font-display); font-weight: 900; font-size: 2.4rem; }
+.admin-shell .admin-stat-label { font-family: var(--font-display); font-weight: 800; font-size: .95rem; letter-spacing: .06em; text-transform: uppercase; }
+
+.admin-shell .admin-card { background: #fff; border: 2px solid var(--board-ink, #111); padding: 1.25rem 1.4rem; }
+.admin-shell .admin-card .btn-link-plain { font-family: var(--font-display); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.admin-shell .admin-empty { border: 2px dashed rgba(17, 17, 17, .35); border-radius: 0; }
+
+/* Tables read like a timetable: an ink head with condensed capitals. */
+.admin-shell .admin-table { border: 2px solid var(--board-ink, #111); }
+.admin-shell .admin-table thead th { background: var(--board-ink, #111); color: var(--board, #f2c200); border-color: var(--board-ink, #111); font-family: var(--font-display); font-weight: 800; font-size: .92rem; letter-spacing: .08em; text-transform: uppercase; }
+.admin-shell .admin-table tbody tr:hover > * { background: rgba(242, 194, 0, .12); }
+
+.admin-shell .admin-badge { border-radius: 0; border: 1.5px solid currentColor; padding: .12rem .45rem; font-family: var(--font-display); font-weight: 800; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; }
+.admin-shell .admin-badge-published, .admin-shell .admin-badge-success { background: rgba(31, 95, 58, .1); color: var(--rail, #1f5f3a); }
+.admin-shell .admin-badge-warning { background: rgba(242, 194, 0, .2); color: #6b5400; }
+
+.admin-modal { border-radius: 0; border: 3px solid var(--board-ink, #111); box-shadow: 8px 8px 0 var(--board-ink, #111); }
+.admin-modal h2 { font-family: var(--font-display); font-weight: 900; letter-spacing: .04em; text-transform: uppercase; }
+.admin-toast { border-radius: 0; border-left: 6px solid var(--board, #f2c200); box-shadow: 5px 5px 0 rgba(0, 0, 0, .25); }
+.admin-shell .admin-form-section { font-family: var(--font-display); font-weight: 900; font-size: 1.1rem; letter-spacing: .06em; text-transform: uppercase; border-top: 3px solid var(--board-ink, #111); }
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell .admin-nav-link, .admin-shell .admin-stat-card, .admin-shell .admin-queue-link svg { transition: none; translate: none !important; }
+}

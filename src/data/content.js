@@ -73,6 +73,5 @@ export const HERO_MEDIA = {
   // Pexels clip (Pexels licence: free to use, attribution not required). Source kept as an internal record.
   video: 'https://videos.pexels.com/video-files/29278952/12628629_3840_2160_30fps.mp4',
   videoSource: 'https://www.pexels.com/video/stunning-aerial-view-of-mountain-road-in-pakistan-29278952/',
-  audio: '/audio/nature-peaceful.m4a',
 };
 

@@ -21,6 +21,24 @@ export default defineConfig({
     // connect-mongo session store, which has no equivalent per-file
     // override and would otherwise silently depend on the host machine's
     // environment to pass.
-    env: { SESSION_SECRET: 'vitest-only-session-secret-never-used-outside-tests', MONGODB_URI: '' },
+    // Provider keys are blanked for the same reason: a developer's real
+    // email/payments/AI keys in .env would switch the app off its mock
+    // providers, and the tests assert against those mocks.
+    env: {
+      SESSION_SECRET: 'vitest-only-session-secret-never-used-outside-tests',
+      MONGODB_URI: '',
+      EMAIL_PROVIDER_API_KEY: '',
+      EMAIL_FROM: '',
+      GROQ_API_KEY: '',
+      CLOUDINARY_CLOUD_NAME: '',
+      CLOUDINARY_API_KEY: '',
+      CLOUDINARY_API_SECRET: '',
+      SAFEPAY_ENV: '',
+      SAFEPAY_API_KEY: '',
+      SAFEPAY_SECRET_KEY: '',
+      SAFEPAY_WEBHOOK_SECRET: '',
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
+    },
   },
 });

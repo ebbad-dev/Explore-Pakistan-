@@ -64,6 +64,7 @@ export function DashboardPage() {
 
   return (
     <div className="admin-page">
+      <p className="admin-urdu" lang="ur" dir="rtl" aria-hidden="true">کنٹرول روم</p>
       <h1>Dashboard</h1>
 
       <section className="admin-queue" aria-labelledby="admin-queue-title">

@@ -4,7 +4,7 @@ import {
   Children, cloneElement, Component, createContext, Fragment, lazy, Suspense, useCallback,
   useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import {
   BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, useParams, useSearchParams,
@@ -16,7 +16,7 @@ import {
   AlertCircle, ArrowDown, ArrowRight, ArrowUp, Backpack, BadgeCheck, Bed, Bike, BookOpen, Bookmark,
   BookmarkCheck, Calendar, Camera, Car, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   Briefcase, Clock, Coins, Compass, Copy, Crown, ExternalLink, Eye, EyeOff, Footprints, Gem, Heart, HelpCircle,
-  Info, Landmark, Layers, LayoutGrid, Leaf, List, Loader2, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned,
+  Info, Landmark, Layers, LayoutGrid, Leaf, List, Loader2, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned, Mic,
   Bell, Menu, Mountain, Navigation, Pause, Pencil, Play, Plus, Printer, Receipt, RotateCcw,
   Route as RouteIcon, Scale, Search, Send, Share2, Shield, SlidersHorizontal, Snowflake,
   Square, Star, Sun, Ticket, TrainFront, Trash2, Trees, User, Users, Utensils, Volume2, VolumeX, Wallet, Waves, X,
@@ -25,6 +25,7 @@ import {
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './style.css';
 import AtlasPreview from './components/AtlasPreview.jsx';
+import AgentFilm from './components/AgentFilm.jsx';
 import { DocumentCentre } from './account/DocumentCentre.jsx';
 import { PdfDownloadButton } from './components/PdfDownloadButton.jsx';
 // Reviewed, locally bundled destination photography.
@@ -57,6 +58,11 @@ import { STORIES, STORY_CATEGORIES } from './data/stories.js';
 import { selectHomeStories } from './services/api/stories.js';
 import { QUIZ_QUESTIONS } from './data/quiz.js';
 import { PACKING_RULES, FAQ_ITEMS, SEASON_GUIDE, CURATED_ROUTES, HERO_MEDIA } from './data/content.js';
+import { INDUS_LINE } from './data/stations.js';
+import { PAKISTAN_BORDER } from './data/pakistanBorder.js';
+import { buildTimeline, sampleTimeline, progressForStop, DIVE_OPEN } from './components/indusTimeline.js';
+import { rideSound } from './utils/rideSound.js';
+import { useVoiceTyping, voiceConsent, onDeviceAvailable, VOICE_LANGS } from './utils/voiceTyping.js';
 import { pkrFormatter, formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel } from './utils/format.js';
 
 import { PRICE_BASIS_LABEL, EMPTY_FILTERS, FILTER_KEYS, DEFAULT_BUDGET, getDestination, getPackage, getStory, getPlan, packagesFor, lowestPrice, mapsSearchUrl, mapsDirectionsUrl, mapsRouteUrl, haversineKm, matchesQuery, filterDestinations, sortDestinations, filtersFromParams, filtersToParams, buildSearchResults, rankDestinations, calculateBudget, memberPrice, newDay, newTrip, tripDestinationIds, tripBudget, moveItem, buildPackingList, parseConciergeMessage, buildItinerary } from './utils/domain.js';
@@ -150,6 +156,26 @@ function Reveal({ children, delay = 0, className, as = 'div', y = 16 }) {
   );
 }
 
+// Masked word reveal: each word rises out of its own line box as the heading comes into view. The words
+// stay ordinary text (one text run with spaces), so they read and select as a sentence.
+function SplitWords({ text, className }) {
+  const ref = useRef(null);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver !== 'function') { setInView(true); return undefined; }
+    const io = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setInView(true); io.disconnect(); } }, { rootMargin: '0px 0px -6% 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const words = String(text).split(' ');
+  return (
+    <span ref={ref} className={cx('split', inView && 'is-in', className)}>
+      {words.map((w, i) => <Fragment key={i}><span className="split__w"><span style={{ '--i': i }}>{w}</span></span>{i < words.length - 1 ? ' ' : null}</Fragment>)}
+    </span>
+  );
+}
+
 // Topographic contours
 function ContourArt({ className, tone = 'light' }) {
   return (
@@ -191,7 +217,7 @@ function SectionHeading({ eyebrow, title, lead, action, id, tone }) {
     <Reveal className="section-heading">
       <div>
         {eyebrow && <Eyebrow tone={tone}>{eyebrow}</Eyebrow>}
-        <h2 id={id}>{title}</h2>
+        <h2 id={id}>{typeof title === 'string' ? <SplitWords text={title} /> : title}</h2>
         {lead && <p className="section-heading__lead">{lead}</p>}
       </div>
       {action}
@@ -922,30 +948,11 @@ function AppProvider({ children }) {
     notify(on ? 'Story removed from your reading list' : 'Story saved to your reading list', on ? {} : { action: { label: 'View saved', to: '/saved' } });
   }, [storyBookmarks, setStoryBookmarks, notify]);
 
-  const [ambientPlaying, setAmbientPlaying] = useState(false);
-  const ambientAudioRef = useRef(null);
-  const toggleAmbient = useCallback(() => {
-    if (!ambientAudioRef.current) {
-      ambientAudioRef.current = new Audio(HERO_MEDIA.audio || '/audio/nature-peaceful.m4a');
-      ambientAudioRef.current.loop = true;
-      ambientAudioRef.current.volume = 0.7;
-    }
-    if (ambientPlaying) {
-      ambientAudioRef.current.pause();
-      setAmbientPlaying(false);
-    } else {
-      ambientAudioRef.current.play().then(() => setAmbientPlaying(true)).catch(() => setAmbientPlaying(false));
-    }
-  }, [ambientPlaying]);
-
-  useEffect(() => {
-    return () => {
-      if (ambientAudioRef.current) {
-        ambientAudioRef.current.pause();
-        ambientAudioRef.current = null;
-      }
-    };
-  }, []);
+  // The journey sound (utils/rideSound.js): synthesised, opt-in, following the homepage ride.
+  const [ambientPlaying, setAmbientPlaying] = useState(rideSound.on);
+  useEffect(() => rideSound.subscribe(setAmbientPlaying), []);
+  const toggleAmbient = useCallback(() => { rideSound.toggle(); }, []);
+  useEffect(() => () => rideSound.stop(), []);
 
   const value = {
     favorites, toggleFavorite, comparison, toggleCompare, setComparison, visited, toggleVisited, recent, recordView,
@@ -1212,7 +1219,7 @@ function SiteHeader({ onSearch, catalogReady }) {
   const { profile, authStatus, comparison, ambientPlaying, toggleAmbient } = useApp();
   const scrolled = useScrolled();
   const [menuOpen, setMenuOpen] = useState(false);
-  const overHero = pathname === '/' && !scrolled;
+  const overHero = (pathname === '/' || pathname === '/ride') && !scrolled;
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const menuButtonRef = useRef(null);
   const menuRouteFocus = useRef(null);
@@ -1266,13 +1273,24 @@ function SiteHeader({ onSearch, catalogReady }) {
   };
 
   const unread = phase14UseUnread(Boolean(profile.signedIn), profile.ownerKey, pathname);
+  // The header morphs: a full-width strip at the top of a page, a floating board once the page scrolls.
+  // A yellow plate sits behind the current section's link and slides to whichever link is pointed at.
+  const [pointed, setPointed] = useState(null);
+  const current = NAV_LINKS.find((l) => { const base = l.to.split('?')[0]; return pathname === base || pathname.startsWith(`${base}/`); })?.to || null;
+  const plateAt = pointed || current;
+  const reducePlate = useMediaQuery('(prefers-reduced-motion: reduce)');
   return (
-    <header className={cx('site-header', overHero ? 'site-header--over' : 'site-header--solid')}>
+    <header className={cx('site-header', overHero ? 'site-header--over' : 'site-header--solid', scrolled && 'is-float')}>
       <a href="#main" className="skip-link">Skip to content</a>
       <div className="site-header__inner">
         <Wordmark />
-        <nav className="site-nav" aria-label="Main">
-          {NAV_LINKS.map((l) => <NavLink key={l.to} to={l.to} className="site-nav__link">{l.label}</NavLink>)}
+        <nav className="site-nav" aria-label="Main" onMouseLeave={() => setPointed(null)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPointed(null); }}>
+          {NAV_LINKS.map((l) => (
+            <NavLink key={l.to} to={l.to} className="site-nav__link" onMouseEnter={() => setPointed(l.to)} onFocus={() => setPointed(l.to)}>
+              {plateAt === l.to && <motion.span layoutId="site-nav-plate" className="site-nav__plate" aria-hidden="true" transition={reducePlate ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 40, mass: .8 }} />}
+              <span className="site-nav__text">{l.label}</span>
+            </NavLink>
+          ))}
         </nav>
         <div className="site-header__actions">
           <button type="button" className="icon-btn" onClick={onSearch} disabled={!catalogReady} aria-label="Search destinations and stories" title="Search ( / )"><Search size={20} aria-hidden="true" /></button>
@@ -1289,8 +1307,9 @@ function SiteHeader({ onSearch, catalogReady }) {
             type="button"
             className={cx('icon-btn', 'site-header__sound-btn', ambientPlaying && 'is-playing')}
             onClick={toggleAmbient}
-            aria-label={ambientPlaying ? 'Mute ambient sound' : 'Play ambient sound'}
-            title={ambientPlaying ? 'Mute sound' : 'Play sound'}
+            aria-label={ambientPlaying ? 'Turn the journey sound off' : 'Turn the journey sound on'}
+            aria-pressed={ambientPlaying}
+            title={ambientPlaying ? 'Journey sound on' : 'Journey sound off'}
           >
             {ambientPlaying ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
             {ambientPlaying && <span className="sound-pulse-dot" aria-hidden="true" />}
@@ -1303,7 +1322,7 @@ function SiteHeader({ onSearch, catalogReady }) {
         <nav aria-label="Mobile">
           <ul className="mobile-menu__list">
             {[
-              { id: 'discover', title: 'Discover', links: [{ to: '/', label: 'Home' }, ...NAV_LINKS.slice(0, 4), { to: '/quiz', label: 'Quiz me' }] },
+              { id: 'discover', title: 'Discover', links: [{ to: '/', label: 'Home' }, { to: '/ride', label: 'Ride the Indus line' }, ...NAV_LINKS.slice(0, 4), { to: '/quiz', label: 'Quiz me' }] },
               { id: 'plan', title: 'Plan', links: [{ to: '/plan', label: 'Plan a trip' }, { to: '/concierge', label: 'Travel concierge' }, { to: '/toolkit', label: 'Travel toolkit' }, { to: '/compare', label: `Compare${comparison.length ? ` (${comparison.length})` : ''}` }] },
               { id: 'you', title: 'You and support', links: [{ to: '/saved', label: 'Saved & passport' }, { to: '/account', label: authStatus === 'loading' ? 'Account' : profile.signedIn ? 'Your account' : 'Sign in' }, ...(profile.signedIn ? [{ to: '/account#notifications', label: unread > 0 ? `Notifications (${unread})` : 'Notifications' }] : []), ...NAV_LINKS.slice(4)] },
             ].map((group) => (
@@ -1486,13 +1505,27 @@ function SiteFooter() {
   const whatsappHref = `https://wa.me/${CONTACT_WHATSAPP_NUMBER}?text=${encodeURIComponent('Hello Explore Pakistan! I would like to inquire about planning a trip.')}`;
   const mailtoHref = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Explore Pakistan Inquiry')}`;
 
+  const footerRef = useRef(null);
+  const wavesRef = useRef(null);
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  useEffect(() => {
+    if (import.meta.env.MODE === 'test' || typeof ResizeObserver !== 'function' || typeof IntersectionObserver !== 'function') return undefined;
+    let handle = null;
+    let cancelled = false;
+    import('./components/footerWaves.js').then(({ mountFooterWaves }) => {
+      if (cancelled || !wavesRef.current || !footerRef.current) return;
+      handle = mountFooterWaves({ canvas: wavesRef.current, host: footerRef.current, reduceMotion });
+    }).catch(() => {});
+    return () => { cancelled = true; handle?.dispose(); };
+  }, [reduceMotion]);
+
   return (
-    <footer className="site-footer">
-      <ContourArt className="site-footer__contours" tone="dark" />
-      <div className="container-wide">
+    <footer className="site-footer" ref={footerRef}>
+      <canvas ref={wavesRef} className="site-footer__waves" aria-hidden="true" />
+      <div className="container-wide site-footer__inner">
         <div className="site-footer__finale">
           <h2>Where will Pakistan take you next?</h2>
-          <Link to="/plan" className="btn btn-accent site-footer__cta">Start your itinerary <ArrowRight size={18} aria-hidden="true" /></Link>
+          <Link to="/plan" className="btn btn-board site-footer__cta">Start your itinerary <ArrowRight size={18} aria-hidden="true" /></Link>
         </div>
         <div className="row g-4 g-lg-5">
           <div className="col-lg-4">
@@ -1550,16 +1583,111 @@ function SiteFooter() {
         </div>
         <div className="site-footer__base">
           <span>© {new Date().getFullYear()} Explore Pakistan</span>
+          <Link to="/credits" className="site-footer__credits">Photo credits</Link>
         </div>
       </div>
+      <p className="site-footer__wordmark" aria-hidden="true">
+        <span className="site-footer__wordmark-urdu" lang="ur">ایکسپلور پاکستان</span>
+        <span className="site-footer__wordmark-en">Explore Pakistan</span>
+      </p>
     </footer>
   );
 }
 
 /** Layout: header, routed page, footer, and global floating UI. */
+/** One Lenis instance drives scroll for the whole app and feeds GSAP's ScrollTrigger; off for reduced motion. */
+function useSmoothScroll(pathname) {
+  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
+  useEffect(() => {
+    if (reduce || typeof ResizeObserver !== 'function' || import.meta.env.MODE === 'test') return undefined;
+    let lenis = null;
+    let tick = null;
+    let gsapRef = null;
+    let cancelled = false;
+    Promise.all([import('lenis'), import('gsap'), import('gsap/ScrollTrigger')]).then(([{ default: Lenis }, { gsap }, { ScrollTrigger }]) => {
+      if (cancelled) return;
+      gsap.registerPlugin(ScrollTrigger);
+      lenis = new Lenis({ lerp: 0.09, wheelMultiplier: 0.9, anchors: true, autoRaf: false });
+      lenis.on('scroll', ScrollTrigger.update);
+      tick = (time) => lenis.raf(time * 1000);
+      gsap.ticker.add(tick);
+      gsap.ticker.lagSmoothing(0);
+      gsapRef = gsap;
+      window.__lenis = lenis;
+      if (document.documentElement.classList.contains('is-boarding')) lenis.stop();
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      if (tick) gsapRef?.ticker.remove(tick);
+      lenis?.destroy();
+      if (window.__lenis === lenis) delete window.__lenis;
+    };
+  }, [reduce]);
+  useEffect(() => { window.__lenis?.scrollTo(0, { immediate: true, force: true }); }, [pathname]);
+}
+
+// Page transitions: an internal link opens its page through a view transition (the old page recedes, the
+// new one rises over a yellow platform edge). Browsers without view transitions, reduced motion, links
+// inside dialogs and filter changes on the same page navigate exactly as before.
+function useViewTransitionLinks() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (typeof document.startViewTransition !== 'function') return undefined;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const onClick = (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || reduce?.matches) return;
+      const a = e.target.closest?.('a[href]');
+      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download') || a.hasAttribute('data-no-vt') || a.closest('[role="dialog"]')) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin || url.pathname === window.location.pathname || /^\/(admin|api)(\/|$)/.test(url.pathname)) return;
+      e.preventDefault();
+      const root = document.documentElement;
+      root.dataset.vt = 'page';
+      const t = document.startViewTransition(() => { flushSync(() => navigate(url.pathname + url.search + url.hash)); });
+      t.finished.finally(() => { delete root.dataset.vt; });
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [navigate]);
+}
+
+// A small yellow board that follows a fine pointer over anything marked data-cursor, naming what a
+// click will do there ("Open guide", "Read"). Decorative: the real link text is unchanged.
+function CursorTag() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !window.matchMedia?.('(hover: hover) and (pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    let x = -100; let y = -100; let tx = -100; let ty = -100; let raf = 0; let label = '';
+    const tick = () => {
+      x += (tx - x) * 0.24; y += (ty - y) * 0.24;
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+      raf = Math.abs(tx - x) + Math.abs(ty - y) > 0.4 ? requestAnimationFrame(tick) : 0;
+    };
+    const move = (e) => {
+      tx = e.clientX; ty = e.clientY;
+      const next = e.target.closest?.('[data-cursor]')?.getAttribute('data-cursor') || '';
+      if (next !== label) {
+        if (!label) { x = tx; y = ty; }
+        label = next;
+        if (next) el.firstChild.textContent = next;
+        el.classList.toggle('is-on', Boolean(next));
+      }
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    const leave = () => { label = ''; el.classList.remove('is-on'); };
+    document.addEventListener('pointermove', move, { passive: true });
+    document.documentElement.addEventListener('pointerleave', leave);
+    return () => { cancelAnimationFrame(raf); document.removeEventListener('pointermove', move); document.documentElement.removeEventListener('pointerleave', leave); };
+  }, []);
+  return <div ref={ref} className="cursor-tag" aria-hidden="true"><span /></div>;
+}
+
 function Layout({ children, catalogReady, chromeReady }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const { pathname } = useLocation();
+  useSmoothScroll(pathname);
+  useViewTransitionLinks();
   // No entrance on the first paint of a visit; only after the pathname has changed.
   const entryPath = useRef(pathname);
   if (entryPath.current !== pathname) entryPath.current = null;
@@ -1597,6 +1725,7 @@ function Layout({ children, catalogReady, chromeReady }) {
       </div>
       <SiteFooter />
       {chromeReady && <SearchDialog open={searchOpen} onClose={closeSearch} />}
+      <CursorTag />
     </>
   );
 }
@@ -1610,7 +1739,7 @@ function DestinationCard({ destination: d, variant = 'grid', index, eager, extra
   const inCompare = comparison.includes(d.id);
   const price = lowestPrice(d.id);
   return (
-    <article className={cx('dest-card', `dest-card--${variant}`)}>
+    <article className={cx('dest-card', `dest-card--${variant}`)} data-cursor="Open guide">
       <div className="dest-card__media">
         <DestinationImage destination={d} eager={eager} />
         {index != null && <span className="dest-card__index" aria-hidden="true">{String(index).padStart(2, '0')}</span>}
@@ -1663,7 +1792,7 @@ function PackageCard({ pkg, compact }) {
     if (params.get('inquire') === pkg.id) setOpen(true);
   }, [params, pkg.id]);
   return (
-    <article className={cx('pkg-card', compact && 'pkg-card--compact')}>
+    <article className={cx('pkg-card', compact && 'pkg-card--compact')} data-cursor="See the rate">
       <div className="pkg-card__top">
         <p className="pkg-card__operator">{pkg.operatorName}</p>
         <h3 className="pkg-card__title">{pkg.title}</h3>
@@ -1990,11 +2119,12 @@ function SupplierEnquiryForm({ supplier, sourceTripId, sourceDestinationSlug, on
 }
 
 // Hero media
-function HeroMedia({ videoOk, setVideoOk }) {
+function HeroMedia({ videoOk, setVideoOk, ride = false, controlHost = null }) {
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
   const compact = useMediaQuery(COMPACT_QUERY, true);
   const saveData = useSaveData();
-  const eligible = isSupportedHeroVideo(HERO_MEDIA.video) && !compact && !saveData && !reduce;
+  // While the Indus ride runs, the 3D line is the motion: the video would only download behind it.
+  const eligible = isSupportedHeroVideo(HERO_MEDIA.video) && !compact && !saveData && !reduce && !ride;
   const [playing, setPlaying] = useState(false);
   const videoRef = useRef(null);
   const mediaRef = useRef(null);
@@ -2061,23 +2191,109 @@ function HeroMedia({ videoOk, setVideoOk }) {
         )}
         {videoOk && <video ref={videoRef} className="hero__video" src={HERO_MEDIA.video} poster={HERO_MEDIA.poster || undefined} autoPlay muted loop playsInline preload="metadata" aria-hidden="true" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => { setPlaying(false); setVideoOk(false); }} />}
       </motion.div>
-      {videoOk && (
+      {/* The window is inert scenery, so the pause control lives on the platform, where it can take focus. */}
+      {videoOk && controlHost && createPortal(
         <button type="button" className="hero__video-toggle" onClick={toggle} aria-label={playing ? 'Pause background video' : 'Play background video'}>
           {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-        </button>
+        </button>,
+        controlHost,
       )}
       <ContourArt className="hero__contours" tone="dark" />
     </div>
   );
 }
 
-function Hero({ catalogReady }) {
+const INDUS_SEGMENTS = buildTimeline(INDUS_LINE);
+const RIDE_QUERY = '(min-width: 900px) and (min-height: 560px)';
+const formatHeight = (m) => Math.round(m).toLocaleString('en-PK');
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+// The dive through the O: the whole station board scales out from the O's centre, so every
+// letter flies outward past the screen edges while the O, the window, swallows the view.
+// Log-scale grows as t^1.15 (a gentle start that keeps accelerating), and the board has
+// cleared the screen at DIVE_OPEN of the intro; the camera keeps descending after that.
+const diveOpen = (dive) => Math.pow(clamp01(dive / DIVE_OPEN), 1.15);
+const diveScale = (dive, sMax) => Math.exp(Math.log(sMax) * diveOpen(dive));
+// While the O is small the 3D camera centres on it, so the coast is framed in the window; it hands
+// back to the screen's centre as the window grows past the middle of the screen.
+const diveAperture = (dive) => { const x = clamp01((diveOpen(dive) - 0.3) / 0.6); return 1 - x * x * (3 - 2 * x); };
+
+function canRenderWebGL() {
+  try {
+    const c = document.createElement('canvas');
+    return Boolean(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
+  } catch { return false; }
+}
+
+/** The Indus ride runs on wide, motion-capable, non-save-data screens; everyone else gets the still board. */
+function useIndusGate() {
+  const wide = useMediaQuery(RIDE_QUERY);
+  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const saveData = useSaveData();
+  return wide && !reduce && !saveData;
+}
+
+function stationTarget(stop) {
+  const d = stop.destinationId ? getDestination(stop.destinationId) : null;
+  if (d) return { to: `/destinations/${d.id}`, label: `Open ${d.name}`, d };
+  if (stop.id === 'khunjerab') return { to: stop.to, label: 'Open Hunza Valley', d: null };
+  return { to: stop.to, label: 'Explore Sindh', d: null };
+}
+
+function StationCaption({ stop, catalogReady, onBoard }) {
+  const { to, label, d } = stationTarget(stop);
+  const price = catalogReady && d ? lowestPrice(d.id) : null;
+  return (
+    <article className="station-caption">
+      <p className="station-caption__urdu" lang="ur" dir="rtl" aria-hidden="true">{stop.urdu}</p>
+      <p className="station-caption__name">{stop.name}</p>
+      <p className="station-caption__height"><strong>{formatHeight(stop.heightM)} m</strong> above mean sea level · {stop.leg === 'road' ? 'by road' : 'by rail'}</p>
+      <p className="station-caption__note">{d ? d.tagline : stop.note}</p>
+      {price != null && <p className="station-caption__fare">Tours from <strong>{formatPkr(price)}</strong> <span>source-linked rate</span></p>}
+      {onBoard
+        ? <button type="button" className="btn btn-board station-caption__go" onClick={() => onBoard('signin')}>Sign in to {label.charAt(0).toLowerCase()}{label.slice(1)} <ArrowRight size={16} aria-hidden="true" /></button>
+        : <Link to={to} className="btn btn-board station-caption__go">{label} <ArrowRight size={16} aria-hidden="true" /></Link>}
+    </article>
+  );
+}
+
+function Hero({ catalogReady, onBoard }) {
+  const landing = typeof onBoard === 'function';
   const [videoOk, setVideoOk] = useState(false);
   const navigate = useNavigate();
-  const { setConciergeOpen } = useApp();
+  const { setConciergeOpen, ambientPlaying, toggleAmbient } = useApp();
   const [q, setQ] = useState('');
-  const scrolled = useScrolled(80);
-  const spatial = useSpatialGate();
+  const gate = useIndusGate();
+  const [ride, setRide] = useState(false);
+  const [active, setActive] = useState(0);
+  const [controlHost, setControlHost] = useState(null);
+  const rootRef = useRef(null);
+  const stageRef = useRef(null);
+  const sceneRef = useRef(null);
+  const oRef = useRef(null);
+  const signRef = useRef(null);
+  const heightRef = useRef(null);
+  const platformRef = useRef(null);
+  const activeRef = useRef(0);
+  const windowRef = useRef(null);
+  const ringRef = useRef(null);
+  // The O's centre on the stage, and how far the board must scale before its window covers the stage.
+  const geoRef = useRef({ ox: 0, oy: 0, sMax: 24 });
+  const measureCtx = useRef(null);
+  const diveRef = useRef(0);
+  const sceneApiRef = useRef(null);
+  // The "keep scrolling" cue: loading progress until the scene is ready, then whether the window has
+  // opened (the cue drops to the platform edge and changes its words). Set per frame, read on render.
+  const [boarding, setBoardingState] = useState(0);
+  // Boarding progress is also broadcast, for the entrance splash that waits for the ride to be ready.
+  const setBoarding = useCallback((pct) => {
+    setBoardingState(pct);
+    window.__epBoarding = pct;
+    window.dispatchEvent(new CustomEvent('ep:boarding', { detail: pct }));
+  }, []);
+  const cueRef = useRef(null);
+  const cueInsideRef = useRef(false);
+  // The window is pure scenery: nothing inside it (such as the video control) may take focus.
+  useEffect(() => { if (windowRef.current) windowRef.current.inert = true; }, []);
   const submit = (e) => {
     e.preventDefault();
     navigate(q.trim() ? `/explore?q=${encodeURIComponent(q.trim())}` : '/explore');
@@ -2088,104 +2304,450 @@ function Hero({ catalogReady }) {
     { label: 'Hidden gems', to: '/explore?hidden=1' },
     { label: 'Winter in Sindh', to: '/explore?region=sindh&season=winter' },
   ];
+
+  // The window through the "O": measured from the glyph itself so it survives font swaps and resizes.
+  // The board is measured unscaled; its scale origin is the O's centre in the board's own box.
+  useEffect(() => {
+    const stage = stageRef.current;
+    const o = oRef.current;
+    const sign = signRef.current;
+    if (!stage || !o || !sign) return undefined;
+    const measure = () => {
+      sign.style.scale = '1';
+      const s = stage.getBoundingClientRect();
+      const b = o.getBoundingClientRect();
+      const g = sign.getBoundingClientRect();
+      const board = sign.querySelector('.station__board')?.getBoundingClientRect() || g;
+      sign.style.scale = '';
+      if (!b.width) return;
+      // The O itself, from the font's own metrics: its ink box (not the text box, which carries the
+      // font's ascent and descent) and the weight of a stem, so the window is drawn as the letter, at its
+      // cap height and stroke, centred where the glyph really sits.
+      const cs = getComputedStyle(o);
+      const ctx = (measureCtx.current ||= document.createElement('canvas').getContext('2d'));
+      ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const mO = ctx.measureText('O'); const mI = ctx.measureText('I');
+      const baseline = b.top + mO.fontBoundingBoxAscent; // an inline box starts the font's ascent above its baseline
+      const inkL = b.left - mO.actualBoundingBoxLeft; const inkR = b.left + mO.actualBoundingBoxRight;
+      const inkT = baseline - mO.actualBoundingBoxAscent; const inkB = baseline + mO.actualBoundingBoxDescent;
+      const okInk = inkR - inkL > 2 && inkB - inkT > 2;
+      const hw = okInk ? (inkR - inkL) / 2 : b.width * 0.4;
+      const hh = okInk ? (inkB - inkT) / 2 : b.height * 0.36;
+      const ox = (okInk ? (inkL + inkR) / 2 : b.left + b.width / 2) - s.left;
+      const oy = (okInk ? (inkT + inkB) / 2 : b.top + b.height * 0.54) - s.top;
+      const stem = Math.min(hw * 0.6, Math.max(4, (mI.actualBoundingBoxLeft + mI.actualBoundingBoxRight) || hw * 0.42));
+      const sx = stem; const sy = stem * 0.86; // the bowl's top and bottom run a little lighter than its sides
+      stage.style.setProperty('--ox', `${ox}px`);
+      stage.style.setProperty('--oy', `${oy}px`);
+      stage.style.setProperty('--ohw', `${hw}px`);
+      stage.style.setProperty('--ohh', `${hh}px`);
+      stage.style.setProperty('--osx', `${sx}px`);
+      stage.style.setProperty('--osy', `${sy}px`);
+      // The window reaches halfway under the stroke, so the ring always covers its edge.
+      stage.style.setProperty('--whw', `${hw - sx / 2}px`);
+      stage.style.setProperty('--whh', `${hh - sy / 2}px`);
+      stage.style.setProperty('--sox', `${ox - (g.left - s.left)}px`);
+      stage.style.setProperty('--soy', `${oy - (g.top - s.top)}px`);
+      // The cue hangs on the board's bottom edge, and once inside sits just above the station line.
+      // The tab's top overlaps the board's bottom border, so it reads as hung from it. "Low" is the ride's
+      // station bar (the line's content plus the bar's 1.5rem of padding) and a gap above it.
+      const boardEl = sign.querySelector('.station__board');
+      const rim = boardEl ? parseFloat(getComputedStyle(boardEl).borderBottomWidth) || 0 : 0;
+      const lineEl = stage.querySelector('.station-line');
+      let low = 28;
+      if (lineEl) {
+        const lcs = getComputedStyle(lineEl);
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        low = lineEl.offsetHeight - parseFloat(lcs.paddingTop) - parseFloat(lcs.paddingBottom) + rem * 1.5 + 18;
+      }
+      stage.style.setProperty('--cue-x', `${board.left - s.left + board.width / 2}px`);
+      stage.style.setProperty('--cue-y', `${board.bottom - s.top - rim}px`);
+      stage.style.setProperty('--cue-low', `${low}px`);
+      // Far enough that the ring's inner edge (the O's counter, a stadium) clears the farthest corner of
+      // the stage: the smallest such scale, found by halving.
+      const dx = Math.max(ox, s.width - ox); const dy = Math.max(oy, s.height - oy);
+      const ihw = Math.max(2, hw - sx); const ihh = Math.max(ihw, hh - sy);
+      const covers = (k) => {
+        const a = ihw * k; const straight = (ihh - ihw) * k;
+        if (dx > a) return false;
+        return dy <= straight || (dy - straight) ** 2 + dx * dx <= a * a;
+      };
+      let lo = 1; let hi = 4000;
+      for (let i = 0; i < 40; i += 1) { const mid = (lo + hi) / 2; if (covers(mid)) hi = mid; else lo = mid; }
+      const geo = geoRef.current;
+      geo.ox = ox; geo.oy = oy;
+      geo.sMax = Math.max(4, hi * 1.04);
+      stage.style.setProperty('--s', diveScale(diveRef.current, geo.sMax).toFixed(4));
+      sceneApiRef.current?.setAperture(ox, oy, diveAperture(diveRef.current));
+    };
+    measure();
+    document.fonts?.ready?.then(measure).catch(() => {});
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [ride]);
+
+  // Until the 3D world is ready, the page holds still on the board (the cue counts up the boarding), so a
+  // quick scroll never lands on a half-built ride. A device too slow to finish in 30 s gets the board
+  // and the photograph instead of waiting for ever.
+  const boardingLock = ride && boarding < 100;
+  useEffect(() => {
+    if (!boardingLock) return undefined;
+    const html = document.documentElement;
+    html.classList.add('is-boarding');
+    window.__lenis?.stop();
+    return () => { html.classList.remove('is-boarding'); window.__lenis?.start(); };
+  }, [boardingLock]);
+  // A scroll while boarding is answered, not ignored: the cue nudges and says why the page is holding.
+  const [nudged, setNudged] = useState(false);
+  useEffect(() => {
+    if (!boardingLock) return undefined;
+    let t = 0;
+    const nudge = (e) => {
+      if (e.type === 'keydown' && !['ArrowDown', 'PageDown', ' ', 'End'].includes(e.key)) return;
+      setNudged(true);
+      window.clearTimeout(t);
+      t = window.setTimeout(() => setNudged(false), 1800);
+    };
+    window.addEventListener('wheel', nudge, { passive: true });
+    window.addEventListener('touchmove', nudge, { passive: true });
+    window.addEventListener('keydown', nudge);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener('wheel', nudge);
+      window.removeEventListener('touchmove', nudge);
+      window.removeEventListener('keydown', nudge);
+      setNudged(false);
+    };
+  }, [boardingLock]);
+  useEffect(() => {
+    if (!boardingLock) return undefined;
+    const giveUp = window.setTimeout(() => setBoarding(100), 30000); // 30 s without progress
+    return () => window.clearTimeout(giveUp);
+  }, [boardingLock, boarding, setBoarding]);
+
+  useEffect(() => {
+    if (!gate || !canRenderWebGL()) { setRide(false); setBoarding(100); return undefined; }
+    setRide(true);
+    let disposed = false;
+    let scene = null;
+    let trigger = null;
+    const building = new AbortController();
+    const stage = stageRef.current;
+    // While the ride fills the screen the site header slides away (it returns past the line's end).
+    const riding = (on) => document.documentElement.classList.toggle('is-riding', on);
+    const apply = (p) => {
+      const s = sampleTimeline(INDUS_SEGMENTS, INDUS_LINE, p);
+      scene?.setProgress(p);
+      if (heightRef.current) heightRef.current.textContent = formatHeight(s.heightM);
+      const dive = s.phase === 'intro' ? s.f : 1;
+      diveRef.current = dive;
+      const geo = geoRef.current;
+      stage.style.setProperty('--dive', dive.toFixed(4));
+      stage.style.setProperty('--s', diveScale(dive, geo.sMax).toFixed(4));
+      scene?.setAperture(geo.ox, geo.oy, diveAperture(dive));
+      const phase = p < 0.004 ? 'board' : s.phase === 'intro' ? 'dive' : s.phase === 'outro' ? 'end' : 'ride';
+      if (stage.dataset.phase !== phase) {
+        stage.dataset.phase = phase;
+        if (platformRef.current) platformRef.current.inert = phase !== 'board';
+        riding(phase !== 'board' && (!trigger || trigger.isActive));
+      }
+      if (s.nearest !== activeRef.current) { activeRef.current = s.nearest; setActive(s.nearest); }
+      rideSound.update({ phase: p < 0.004 ? 'board' : s.phase, index: s.index, f: s.f, heightM: s.heightM, p, leg: INDUS_LINE[Math.min(INDUS_LINE.length - 1, s.index + 1)].leg });
+      // The cue goes "inside" once the window is about half open (the board is mostly past the screen
+      // edges), and fades away as the line reaches its end.
+      const cue = cueRef.current;
+      if (cue) {
+        const inside = p > 0.004 && (s.phase !== 'intro' || s.f > DIVE_OPEN * 0.45);
+        if (inside !== cueInsideRef.current) { cueInsideRef.current = inside; cue.classList.toggle('is-inside', inside); }
+        // While the board scales out through the O, the cue steps aside (the letters sweep past where it
+        // hangs), and comes back at the platform edge once inside.
+        const aside = !inside && p > 0.004 && s.phase === 'intro' ? clamp01(1 - s.f / (DIVE_OPEN * 0.045)) : 1;
+        const a = Math.min(aside, clamp01((0.982 - p) / 0.03));
+        cue.style.opacity = a < 1 ? a.toFixed(3) : '';
+        cue.style.visibility = a <= 0 ? 'hidden' : '';
+      }
+    };
+    const start = () => Promise.all([
+      import('./components/indusScene.js'),
+      import('gsap'),
+      import('gsap/ScrollTrigger'),
+    ]).then(async ([m, { gsap }, { ScrollTrigger }]) => {
+      if (disposed) return;
+      gsap.registerPlugin(ScrollTrigger);
+      trigger = ScrollTrigger.create({
+        trigger: rootRef.current, start: 'top top', end: 'bottom bottom',
+        onUpdate: (self) => apply(self.progress),
+        onToggle: (self) => riding(self.isActive && stage.dataset.phase !== 'board'),
+      });
+      apply(trigger.progress);
+      try {
+        // Loading progress for the cue: monotonic, and held under 100 until the scene is mounted and has
+        // everything (the satellite imagery through the O included). A file that never answers cannot
+        // hold the cue hostage: a few seconds after the mount it is ready regardless.
+        let frac = 0; let shown = 0; let mountedYet = false;
+        const report = () => {
+          const pct = mountedYet && frac >= 1 ? 100 : Math.min(99, Math.floor(frac * 100));
+          if (pct > shown && !disposed) { shown = pct; setBoarding(pct); }
+        };
+        const mounted = await m.mountIndusScene({
+          container: sceneRef.current,
+          stops: INDUS_LINE,
+          onProgress: (f) => { frac = f; report(); },
+          signal: building.signal,
+        });
+        if (disposed) { mounted.dispose(); return; }
+        scene = mounted;
+        sceneApiRef.current = mounted;
+        scene.setAperture(geoRef.current.ox, geoRef.current.oy, diveAperture(diveRef.current));
+        scene.setProgress(trigger.progress, { jump: true });
+        sceneRef.current?.classList.add('is-ready');
+        mountedYet = true;
+        report();
+        window.setTimeout(() => { frac = 1; report(); }, 6000);
+      } catch (err) {
+        if (err?.name === 'AbortError' || disposed) return; // left before it was built: nothing to show
+        // No WebGL after all: the photo stays in the window and the board (and its cue) still work.
+        console.error('[indus] the scene could not start; showing the still instead.', err);
+        setBoarding(100);
+      }
+    }).catch(() => {});
+    const idle = window.requestIdleCallback ? window.requestIdleCallback(start, { timeout: 900 }) : window.setTimeout(start, 250);
+    return () => {
+      disposed = true;
+      rideSound.update(null);
+      building.abort();
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else window.clearTimeout(idle);
+      trigger?.kill();
+      scene?.dispose();
+      sceneApiRef.current = null;
+      setBoardingState(0);
+      window.__epBoarding = 0;
+      riding(false);
+      cueInsideRef.current = false;
+      delete stage.dataset.phase;
+      if (platformRef.current) platformRef.current.inert = false;
+    };
+  }, [gate, setBoarding]);
+
+  const jump = (i) => {
+    const root = rootRef.current;
+    if (!root) return;
+    const top = root.getBoundingClientRect().top + window.scrollY;
+    const y = top + progressForStop(INDUS_SEGMENTS, i) * (root.offsetHeight - window.innerHeight);
+    if (window.__lenis) window.__lenis.scrollTo(y, { duration: 1.6 });
+    else window.scrollTo({ top: y, behavior: 'smooth' });
+  };
+  // The cue's press: glide on to the next stop on the line (past the last one, on to the page below),
+  // easing in and out over a fixed 2.4 s so every hop feels like one smooth run.
+  const nextStop = () => {
+    const root = rootRef.current;
+    if (!root) return;
+    const top = root.getBoundingClientRect().top + window.scrollY;
+    const span = root.offsetHeight - window.innerHeight;
+    const here = window.scrollY - top;
+    const next = INDUS_LINE.map((_, i) => progressForStop(INDUS_SEGMENTS, i) * span).find((y) => y > here + 8);
+    const y = top + (next ?? root.offsetHeight);
+    const easing = (a) => (a < 0.5 ? 2 * a * a : 1 - ((2 - 2 * a) ** 2) / 2);
+    if (window.__lenis) window.__lenis.scrollTo(y, { duration: 2.4, easing });
+    else window.scrollTo({ top: y, behavior: 'smooth' });
+  };
+
   return (
-    <section className="hero" aria-labelledby="hero-title">
-      <HeroMedia videoOk={videoOk} setVideoOk={setVideoOk} />
-      <div className="hero__shade" aria-hidden="true" />
-      {spatial && <div className="u2-aperture" aria-hidden="true"><ContourArt tone="dark" /></div>}
-      <div className="hero__content container-wide">
-        {!videoOk && HERO_MEDIA.poster && HERO_MEDIA.posterCaption && (
-          <p className="hero__coords">
-            <MapPin size={14} aria-hidden="true" /> {HERO_MEDIA.posterCaption}
-          </p>
-        )}
-        <h1 id="hero-title" className="hero__title">
-          Pakistan, beyond the expected.
-        </h1>
-        <div className="hero__body">
-          <p className="hero__lead">Glacial lakes, Mughal cities, desert forts and an empty coastline. Find the right place, see what tours really cost, and plan the journey.</p>
-          <form className="hero-search" role="search" onSubmit={submit}>
-            <label htmlFor="hero-q" className="visually-hidden">Search destinations</label>
-            <Search size={20} aria-hidden="true" />
-            <input id="hero-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Where to? Try “lakes” or “Lahore”" autoComplete="off" />
-            <button type="submit" className="btn btn-accent">Explore</button>
-          </form>
-          <ul className="hero__quick" aria-label="Popular searches">
-            {quick.map((x) => <li key={x.label}><Link to={x.to}>{x.label}</Link></li>)}
-          </ul>
-          <div className="hero__ctas">
-            <Link to="/explore" className="btn btn-light-solid">Explore destinations</Link>
-            <button type="button" className="btn btn-outline-light-soft" disabled={!catalogReady} onClick={() => setConciergeOpen(true)}><Compass size={16} aria-hidden="true" /> Plan with the concierge</button>
-          </div>
+    <section className={cx('hero station', ride && 'station--ride')} aria-labelledby="hero-title" ref={rootRef}>
+      <div className="station__stage" ref={stageRef}>
+        <div className="station__window" aria-hidden="true" ref={windowRef}>
+          <HeroMedia videoOk={videoOk} setVideoOk={setVideoOk} ride={ride} controlHost={controlHost} />
+          {ride && <div className="station__scene" ref={sceneRef} />}
         </div>
+        <span className="station__ring" aria-hidden="true" ref={ringRef} />
+        <div className="station__signpost" ref={signRef}>
+          <div className="station__board">
+            <p className="station__urdu" lang="ur" dir="rtl" aria-hidden="true">ایکسپلور پاکستان</p>
+            <h1 id="hero-title" className="station__title">Expl<span className="station__o" ref={oRef}>o</span>re Pakistan</h1>
+            <p className="station__height">Height above mean sea level <strong>0 m</strong></p>
+          </div>
+          <span className="station__leg station__leg--l" aria-hidden="true" />
+          <span className="station__leg station__leg--r" aria-hidden="true" />
+        </div>
+        {ride && (
+          <button
+            type="button"
+            ref={cueRef}
+            className={cx('ride-cue', boarding >= 100 && 'is-ready', cueInsideRef.current && 'is-inside', nudged && boarding < 100 && 'is-nudged')}
+            disabled={boarding < 100}
+            onClick={nextStop}
+          >
+            <span className="ride-cue__first" role="status">{boarding < 100 ? (nudged ? `Laying the line · ${boarding}%` : `Boarding ${boarding}%`) : 'Scroll to fly in'}</span>
+            <span className="ride-cue__next">Keep scrolling</span>
+            <i aria-hidden="true">
+              {/* A station-sign arrow: a solid shaft and a solid head, square-cut like the boards. */}
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M9.75 3h4.5v9h5.25L12 20.5 4.5 12h5.25z" /></svg>
+            </i>
+          </button>
+        )}
+        <div className="station__platform" ref={platformRef}>
+          <div className="station__intro">
+            <p className="hero__lead">Ride the Indus from the Arabian Sea to the Khunjerab Pass. Every stop shows its real height and what tours there honestly cost, with the source.</p>
+            {!ride && !videoOk && HERO_MEDIA.poster && HERO_MEDIA.posterCaption && (
+              <p className="hero__coords"><MapPin size={14} aria-hidden="true" /> {HERO_MEDIA.posterCaption}</p>
+            )}
+            <div className="hero__ctas">
+              {landing ? <>
+                <button type="button" className="btn btn-board" onClick={() => onBoard('signin')}>Sign in to board <ArrowRight size={16} aria-hidden="true" /></button>
+                <button type="button" className="btn btn-platform" onClick={() => onBoard('register')}>Create an account</button>
+              </> : <>
+                <Link to="/explore" className="btn btn-board">Explore destinations <ArrowRight size={16} aria-hidden="true" /></Link>
+                <button type="button" className="btn btn-platform" disabled={!catalogReady} onClick={() => setConciergeOpen(true)}><Compass size={16} aria-hidden="true" /> Plan with the concierge</button>
+              </>}
+            </div>
+            <div className="station__media-control" ref={setControlHost} />
+          </div>
+          {!landing && <div className="station__counter">
+            <form className="hero-search" role="search" onSubmit={submit}>
+              <label htmlFor="hero-q" className="visually-hidden">Search destinations</label>
+              <Search size={20} aria-hidden="true" />
+              <input id="hero-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Where to? Try “lakes” or “Lahore”" autoComplete="off" />
+              <button type="submit" className="btn btn-board">Explore</button>
+            </form>
+            <ul className="hero__quick" aria-label="Popular searches">
+              {quick.map((x) => <li key={x.label}><Link to={x.to}>{x.label}</Link></li>)}
+            </ul>
+          </div>}
+        </div>
+        {ride && (
+          <div className="station__hud">
+            <div className="station__readout-col">
+              <div className="station__readout">
+                <span>Height above mean sea level</span>
+                <strong><span ref={heightRef}>0</span> m</strong>
+              </div>
+              <button type="button" className={cx('ride-sound', ambientPlaying && 'is-on')} onClick={toggleAmbient} aria-pressed={ambientPlaying}>
+                {ambientPlaying ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
+                <span>{ambientPlaying ? 'Journey sound on' : 'Journey sound off'}</span>
+              </button>
+            </div>
+            <StationCaption key={INDUS_LINE[active].id} stop={INDUS_LINE[active]} catalogReady={catalogReady} onBoard={onBoard} />
+          </div>
+        )}
+        <ol className="station-line" aria-label="Stations on the Indus line, from the sea to Khunjerab">
+          {INDUS_LINE.map((s, i) => {
+            const inner = <><span className="station-line__dot" aria-hidden="true" /><span className="station-line__name">{s.name}</span><span className="station-line__height">{formatHeight(s.heightM)} m</span></>;
+            return (
+              <li key={s.id} className={cx(ride && i === active && 'is-here', ride && i < active && 'is-passed')}>
+                {ride
+                  ? <button type="button" onClick={() => jump(i)} aria-current={i === active ? 'location' : undefined}>{inner}</button>
+                  : <Link to={stationTarget(s).to}>{inner}</Link>}
+              </li>
+            );
+          })}
+        </ol>
+        <p className="station__footnote">Heights are approximate, in metres above mean sea level.</p>
       </div>
-      <a href="#featured" className={cx('hero__scroll', scrolled && 'is-hidden')} aria-label="Scroll to featured destinations">
-        <ArrowDown size={18} aria-hidden="true" />
-      </a>
-      <Link to="/credits" className="hero__credit">Image credits<span className="hero__crop-credit"> · cropped for mobile</span></Link>
     </section>
   );
 }
 
-// Schematic dot map with connecting travel routes
+// The atlas teaser: Pakistan's border drawn in light, the Indus, and the lines between destinations, with a
+// lamp running north along the spine. It projects lat/lng into a 400×300 board (equirectangular, scaled for
+// 30° N) so circles stay round and the HTML stops sit exactly over their coordinates.
+const ATLAS_W = 400;
+const ATLAS_H = 300;
+const ATLAS_K = Math.cos((30.3 * Math.PI) / 180);
+const ATLAS_B = { minLng: 60.6, maxLng: 78.1, minLat: 23.4, maxLat: 37.3 };
+const ATLAS_S = Math.min((ATLAS_W - 36) / ((ATLAS_B.maxLng - ATLAS_B.minLng) * ATLAS_K), (ATLAS_H - 24) / (ATLAS_B.maxLat - ATLAS_B.minLat));
+const ATLAS_OX = (ATLAS_W - (ATLAS_B.maxLng - ATLAS_B.minLng) * ATLAS_K * ATLAS_S) / 2;
+const ATLAS_OY = (ATLAS_H - (ATLAS_B.maxLat - ATLAS_B.minLat) * ATLAS_S) / 2;
+const atlasXY = (lng, lat) => [ATLAS_OX + (lng - ATLAS_B.minLng) * ATLAS_K * ATLAS_S, ATLAS_OY + (ATLAS_B.maxLat - lat) * ATLAS_S];
+const atlasPath = (pts, close = false) => pts.map(([lng, lat], i) => { const [x, y] = atlasXY(lng, lat); return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; }).join(' ') + (close ? ' Z' : '');
+const ATLAS_BORDER_D = atlasPath(PAKISTAN_BORDER, true);
+// The Indus from its delta to Ladakh, through the towns it passes (approximate, for drawing only).
+const ATLAS_INDUS_D = atlasPath([[67.35, 23.95], [67.9, 24.75], [68.37, 25.4], [67.87, 26.42], [68.85, 27.7], [70.37, 28.95], [70.9, 31.83], [71.55, 32.97], [72.25, 33.9], [72.7, 34.08], [72.87, 34.93], [73.29, 35.29], [74.1, 35.42], [74.62, 35.75], [75.6, 35.3], [76.6, 34.9]]);
+// The spine runs from the sea to the north, the direction the lamp travels; the rest are branches.
+const ATLAS_CORRIDORS = [
+  ['makli-thatta', 'mohenjo-daro', 'derawar-cholistan', 'lahore', 'islamabad', 'murree-galiyat', 'naran-kaghan', 'fairy-meadows', 'hunza'],
+  ['makli-thatta', 'hingol'],
+  ['fairy-meadows', 'skardu', 'deosai'],
+  ['naran-kaghan', 'neelum'],
+  ['islamabad', 'swat-kalam', 'kumrat', 'kalash'],
+];
+const ATLAS_TOUR = ['makli-thatta', 'mohenjo-daro', 'lahore', 'islamabad', 'fairy-meadows', 'skardu', 'hunza'];
+const ATLAS_SPINE_MS = 9000;
+
 function SchematicMap({ highlight }) {
-  const bounds = { minLat: 24, maxLat: 37, minLng: 61, maxLng: 77.5 };
-  const pos = ({ lat, lng }) => ({
-    x: ((lng - bounds.minLng) / (bounds.maxLng - bounds.minLng)) * 100,
-    y: ((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * 100,
-  });
-
-  const getPos = (id) => {
-    const d = DESTINATIONS.find((item) => item.id === id);
-    return d ? pos(d.coords) : null;
-  };
-
-  const routeCorridors = [
-    // Main Karakoram & Indus Highway Spine
-    ['hunza', 'fairy-meadows', 'naran-kaghan', 'murree-galiyat', 'islamabad', 'lahore', 'derawar-cholistan', 'mohenjo-daro', 'makli-thatta', 'hingol'],
-    // Baltistan circuit
-    ['fairy-meadows', 'skardu', 'deosai'],
-    // Neelum Valley branch
-    ['naran-kaghan', 'neelum'],
-    // Swat, Dir & Kalash Valleys branch
-    ['islamabad', 'swat-kalam', 'kumrat', 'kalash'],
-  ];
-
+  const reduce = useReducedMotion();
+  const ref = useRef(null);
+  const [inView, setInView] = useState(false);
+  const [tour, setTour] = useState(0);
+  const [pointed, setPointed] = useState(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver !== 'function') { setInView(true); return undefined; }
+    const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.25 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  // The readout steps through the line's main stops while the board is on screen and nothing is pointed at.
+  useEffect(() => {
+    if (reduce || !inView || pointed) return undefined;
+    const id = setInterval(() => setTour((t) => (t + 1) % ATLAS_TOUR.length), 2400);
+    return () => clearInterval(id);
+  }, [reduce, inView, pointed]);
+  const byId = (id) => DESTINATIONS.find((d) => d.id === id);
+  const corridorD = (ids) => atlasPath(ids.map(byId).filter(Boolean).map((d) => [d.coords.lng, d.coords.lat]));
+  const activeId = highlight || pointed || ATLAS_TOUR[tour];
+  const active = byId(activeId);
   return (
-    <div className="schematic-map" role="group" aria-label="Illustrative connections">
-      <ContourArt className="schematic-map__contours" tone="dark" />
-      <span className="schematic-map__notice">Illustrative connections · Lines do not show actual routes</span>
-      <svg className="schematic-map__route-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="schematicRouteGrad" x1="50%" y1="0%" x2="50%" y2="100%">
-            <stop offset="0%" stopColor="var(--teal-500)" stopOpacity="0.75" />
-            <stop offset="60%" stopColor="var(--teal-500)" stopOpacity="0.5" />
-            <stop offset="100%" stopColor="var(--saffron-500)" stopOpacity="0.7" />
-          </linearGradient>
-        </defs>
-        {routeCorridors.map((corridor, idx) => {
-          const pts = corridor.map(getPos).filter(Boolean);
-          if (pts.length < 2) return null;
-          const dStr = `M ${pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ')}`;
-          return (
-            <path
-              key={idx}
-              d={dStr}
-              fill="none"
-              stroke="url(#schematicRouteGrad)"
-              strokeWidth="1.2"
-              strokeDasharray="2.5 2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="schematic-map__route-line"
-            />
-          );
-        })}
+    <div ref={ref} className={cx('schematic-map', 'atlas', inView && 'is-drawn', reduce && 'is-still')} role="group" aria-label="Destinations on a map of Pakistan">
+      <svg className="schematic-map__route-svg atlas__svg" viewBox={`0 0 ${ATLAS_W} ${ATLAS_H}`} aria-hidden="true" focusable="false">
+        <g className="atlas__grid">
+          {[24, 26, 28, 30, 32, 34, 36].map((lat) => { const [, y] = atlasXY(ATLAS_B.minLng, lat); return <line key={lat} x1="0" x2={ATLAS_W} y1={y} y2={y} />; })}
+          {[62, 64, 66, 68, 70, 72, 74, 76].map((lng) => { const [x] = atlasXY(lng, ATLAS_B.minLat); return <line key={lng} y1="0" y2={ATLAS_H} x1={x} x2={x} />; })}
+        </g>
+        <g className="atlas__ticks">
+          {[24, 28, 32, 36].map((lat) => { const [, y] = atlasXY(ATLAS_B.minLng, lat); return <text key={lat} x="8" y={y - 3}>{lat}° N</text>; })}
+        </g>
+        <text className="atlas__sea" x={atlasXY(62.4, 23.9)[0]} y={atlasXY(62.4, 23.9)[1]}>Arabian Sea</text>
+        <path className="atlas__land" d={ATLAS_BORDER_D} />
+        <path className="atlas__border atlas__border--halo" d={ATLAS_BORDER_D} />
+        <path className="atlas__border" d={ATLAS_BORDER_D} pathLength="1" />
+        <path className="atlas__indus" d={ATLAS_INDUS_D} pathLength="1" />
+        <text className="atlas__river-name" x={atlasXY(70.15, 30.2)[0]} y={atlasXY(70.15, 30.2)[1]}>Indus</text>
+        {ATLAS_CORRIDORS.map((ids, i) => <path key={`h${i}`} className="atlas__route-halo" d={corridorD(ids)} />)}
+        {ATLAS_CORRIDORS.map((ids, i) => <path key={ids.join('-')} id={i === 0 ? 'atlas-spine' : undefined} className={cx('schematic-map__route-line', 'atlas__route', i === 0 && 'atlas__route--spine')} d={corridorD(ids)} style={{ '--i': i }} />)}
+        {!reduce && inView && (
+          <g className="atlas__lamp">
+            <path className="atlas__trail" d={corridorD(ATLAS_CORRIDORS[0])} pathLength="100" strokeDasharray="9 91">
+              <animate attributeName="stroke-dashoffset" from="109" to="9" dur={`${ATLAS_SPINE_MS}ms`} repeatCount="indefinite" />
+            </path>
+            <circle className="atlas__lamp-halo" r="7">
+              <animateMotion dur={`${ATLAS_SPINE_MS}ms`} repeatCount="indefinite"><mpath href="#atlas-spine" /></animateMotion>
+            </circle>
+            <circle className="atlas__lamp-core" r="2.6">
+              <animateMotion dur={`${ATLAS_SPINE_MS}ms`} repeatCount="indefinite"><mpath href="#atlas-spine" /></animateMotion>
+            </circle>
+          </g>
+        )}
       </svg>
-      {DESTINATIONS.map((d) => {
-        const p = pos(d.coords);
+      {active && (
+        <div className="atlas__readout" aria-hidden="true">
+          <span className="atlas__readout-k">Now showing</span>
+          <strong key={active.id} className="atlas__readout-name">{active.name}</strong>
+          <span className="atlas__readout-meta">{regionName(active.region)} · <span className="coord">{formatCoords(active.coords)}</span></span>
+        </div>
+      )}
+      {DESTINATIONS.map((d, i) => {
+        const [x, y] = atlasXY(d.coords.lng, d.coords.lat);
         return (
-          <Link key={d.id} to={`/destinations/${d.id}`} className={cx('schematic-map__dot', highlight === d.id && 'is-on')} style={{ left: `${p.x}%`, top: `${p.y}%` }}>
+          <Link
+            key={d.id}
+            to={`/destinations/${d.id}`}
+            className={cx('schematic-map__dot', d.id === activeId && 'is-on')}
+            style={{ left: `${(x / ATLAS_W) * 100}%`, top: `${(y / ATLAS_H) * 100}%`, '--i': i }}
+            onPointerEnter={() => setPointed(d.id)}
+            onPointerLeave={() => setPointed(null)}
+            onFocus={() => setPointed(d.id)}
+            onBlur={() => setPointed(null)}
+          >
             <span className="visually-hidden">{d.name}</span>
             <span className="schematic-map__label" aria-hidden="true">{d.name}</span>
           </Link>
@@ -2200,7 +2762,6 @@ const ALBUM_SETTLE_MS = 350;
 const SWIPE_MIN_PX = 48;
 const SWIPE_AXIS_RATIO = 1.5;
 const SWIPE_CLICK_GUARD_MS = 400;
-const SPATIAL_QUERY = '(min-width: 1024px) and (min-height: 601px)';
 const U2_FOCUSABLE = 'a[href], button:not([disabled])';
 
 export function isSupportedHeroVideo(value) { return value === 'https://videos.pexels.com/video-files/29278952/12628629_3840_2160_30fps.mp4' || (typeof value === 'string' && /^\/(?!\/)[a-zA-Z0-9/_-]+\.(mp4|webm)$/.test(value)); }
@@ -2213,145 +2774,6 @@ function albumFlagOn() {
 function swipeIntent(dx, dy) {
   const ax = Math.abs(dx);
   return ax >= SWIPE_MIN_PX && ax > Math.abs(dy) * SWIPE_AXIS_RATIO ? (dx < 0 ? 1 : -1) : 0;
-}
-
-/** Motion-capable desktop: flag + wide + motion allowed + not saveData. Native timeline support is not needed here. */
-function useStoryMotionGate() {
-  const wide = useMediaQuery(SPATIAL_QUERY);
-  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
-  const compact = useMediaQuery(COMPACT_QUERY, true);
-  const saveData = useSaveData();
-  return albumFlagOn() && wide && !reduce && !compact && !saveData;
-}
-
-/** Native-scroll spatial layer: the motion gate plus CSS scroll timeline support. */
-function useSpatialGate() {
-  const capable = useStoryMotionGate();
-  const supported = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('animation-timeline: view()');
-  return capable && supported;
-}
-
-/** True only after window load AND idle, so decorative imagery never competes with the LCP poster. */
-function useIdleReady(enabled) {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (!enabled) { setReady(false); return undefined; }
-    const ric = window.requestIdleCallback;
-    const cic = window.cancelIdleCallback;
-    let id = 0;
-    const start = () => { id = ric ? ric(() => setReady(true), { timeout: 2500 }) : window.setTimeout(() => setReady(true), 1200); };
-    if (document.readyState === 'complete') start(); else window.addEventListener('load', start, { once: true });
-    return () => {
-      window.removeEventListener('load', start);
-      if (id) { if (ric) cic?.(id); else window.clearTimeout(id); }
-    };
-  }, [enabled]);
-  return enabled && ready;
-}
-
-/** One scrubbed timeline: title over sky, cloud flyover, stepped uncovering of the photograph, then a travelling card. */
-function buildStoryTimeline(gsap, root) {
-  const node = (name) => root.querySelector(`[data-u2="${name}"]`);
-  const nodes = (name) => root.querySelectorAll(`[data-u2="${name}"]`);
-  const steps = nodes('step');
-  const timeline = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: root, start: 'top top', end: 'bottom bottom', scrub: true } });
-  timeline
-    .fromTo(node('title'), { scale: 1.1 }, { scale: 1, duration: 0.55 }, 0)
-    .fromTo(node('arrive'), { yPercent: 115 }, { yPercent: 0, duration: 0.2 }, 0.14)
-    .fromTo(node('arrive'), { color: '#fbf6ea' }, { color: '#f4c56a', duration: 0.18 }, 0.5)
-    .fromTo(node('cloud-far'), { yPercent: 10, scale: 1 }, { yPercent: -35, scale: 1.2, duration: 0.6 }, 0)
-    .fromTo(node('cloud-near'), { yPercent: 45, scale: 0.9 }, { yPercent: -85, scale: 1.5, duration: 0.55 }, 0.06)
-    .to(node('clouds'), { autoAlpha: 0, duration: 0.14 }, 0.5)
-    .fromTo(nodes('shutter'), { yPercent: 0 }, { yPercent: -101, duration: 0.18, stagger: 0.05 }, 0.3)
-    .fromTo(node('zoom'), { scale: 1.2 }, { scale: 1, duration: 0.46 }, 0.3)
-    .fromTo(node('frame'), { scale: 1, borderRadius: 0 }, { scale: 0.56, borderRadius: 28, duration: 0.22 }, 0.78);
-  [0.34, 0.74].forEach((at, i) => {
-    timeline.fromTo(steps[i + 1], { opacity: 0.65, borderTopColor: 'rgba(251, 246, 234, 0.3)' }, { opacity: 1, borderTopColor: '#f4c56a', duration: 0.12 }, at);
-  });
-}
-
-/** Loads GSAP only when ready; any failure leaves the static passage. Native scroll only. */
-function useStoryTimeline(rootRef, ready) {
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!ready || !root) return undefined;
-    let cancelled = false;
-    let context = null;
-    const reset = () => {
-      context?.revert();
-      context = null;
-      delete root.dataset.motion;
-    };
-    Promise.all([import('gsap'), import('gsap/ScrollTrigger')])
-      .then(([{ gsap }, { ScrollTrigger }]) => {
-        if (cancelled) return;
-        gsap.registerPlugin(ScrollTrigger);
-        root.dataset.motion = 'on'; // sticky layout must exist before the trigger measures
-        context = gsap.context(() => buildStoryTimeline(gsap, root), root);
-      })
-      .catch((error) => {
-        reset();
-        if (import.meta.env.DEV) console.warn('[passage] motion unavailable', error);
-      });
-    return () => { cancelled = true; reset(); };
-  }, [rootRef, ready]);
-}
-
-/** Scroll passage between hero and catalogue. Stage is aria-hidden; caption is real, focusable content. */
-function HeroPassage() {
-  const enabled = albumFlagOn();
-  const motionCapable = useStoryMotionGate();
-  const saveData = useSaveData();
-  const artReady = useIdleReady(enabled && !saveData);
-  const motionReady = useIdleReady(motionCapable);
-  const rootRef = useRef(null);
-  useStoryTimeline(rootRef, motionReady);
-  const d = getDestination('hunza');
-  if (!enabled || !d) return null;
-  const hero = destinationMedia(d.id)?.hero ?? null;
-  const showPhoto = artReady && !!hero;
-  const terrainOn = /^(1|true)$/i.test(String(import.meta.env.VITE_FLAG_TERRAIN ?? '').trim());
-  return (
-    <section ref={rootRef} className="u2-passage u2-story" aria-labelledby="u2-story-title" data-lite={saveData ? '' : undefined}>
-      <div className="u2-story__pin">
-        <a href="#featured" className="u2-story__skip">Skip to featured places <ArrowDown size={16} aria-hidden="true" /></a>
-        <div className="u2-passage__stage" aria-hidden="true">
-          <span className="u2-story__sky" />
-          <div className="u2-story__frame" data-u2="frame">
-            <div className="u2-story__zoom" data-u2="zoom">
-              {showPhoto && <MediaImage image={hero} alt="" className="u2-passage__photo" sizes="100vw" />}
-            </div>
-          </div>
-          {[0, 1, 2, 3].map((i) => <span key={i} className="u2-story__shutter" data-u2="shutter" style={{ left: `${i * 25}%` }} />)}
-          <div className="u2-story__clouds" data-u2="clouds">
-            <span className="u2-story__cloud u2-story__cloud--far" data-u2="cloud-far" />
-            <span className="u2-story__cloud u2-story__cloud--near" data-u2="cloud-near" />
-          </div>
-          <ContourArt className="u2-story__contours" tone="dark" />
-          <span className="u2-story__scrim" />
-        </div>
-        <div className="u2-story__layer">
-          <div className="u2-passage__caption container-wide">
-            <p className="u2-passage__eyebrow">{regionName(d.region)} · <span className="coord">{formatCoords(d.coords)}</span></p>
-            <h2 id="u2-story-title" className="u2-story__title" data-u2="title">
-              <span className="u2-story__mask"><span>Start with the sky.</span></span>{' '}
-              <span className="u2-story__mask"><span data-u2="arrive">Arrive in {d.name}.</span></span>
-            </h2>
-            <ol className="u2-story__steps">
-              <li data-u2="step"><strong>Look up</strong> <span>Let the season set your dates.</span></li>
-              <li data-u2="step"><strong>Cross over</strong> <span>An illustrated sky, not a flight path.</span></li>
-              <li data-u2="step"><strong>Arrive</strong> <span>{d.tagline}</span></li>
-            </ol>
-            <div className="u2-passage__actions">
-              <Link to={`/destinations/${d.id}`} className="btn btn-light-solid">Open the {d.name} guide</Link>
-              {terrainOn && <Link to={`/destinations/${d.id}`} className="link-arrow">Find the 3D terrain model in the {d.name} guide <ArrowRight size={16} aria-hidden="true" /></Link>}
-            </div>
-            <p className="u2-passage__note">{showPhoto ? 'Layered photograph and contour illustration' : 'Contour illustration'} · not a map{showPhoto ? ' · ' : ''}{showPhoto && <MediaCredit image={hero} compact />}</p>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
 }
 
 /** Any render error falls back to the existing featured grid; the album is never the only path. */
@@ -2490,16 +2912,116 @@ function FeaturedAlbum({ items, renderCard }) {
         </div>
       )}
       <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{announce}</p>
-      <p className="u2-album__credit"><Link to="/credits">Image credits</Link></p>
     </div>
   );
 }
 export { FeaturedAlbum, FeaturedAlbumBoundary };
 // U2:END
 
+// Signed in, home is the concourse: the line is ridden once on the way in (and again from /ride whenever
+// they like), so returning visitors land on the boards and the menu instead of the scroll ride. An open
+// deployment (no sign-in gate) keeps the ride as its front page.
 function HomePage({ catalogReady, chromeReady, pending }) {
   useDocumentTitle('');
-  return <><Hero catalogReady={chromeReady} />{catalogReady ? <HomeCatalog /> : <section id="featured" className="section container-wide" aria-label="Catalogue status">{pending(2)}</section>}</>;
+  const rest = catalogReady ? <HomeCatalog /> : <section id="featured" className="section container-wide" aria-label="Catalogue status">{pending(2)}</section>;
+  return <>{authGateOn() ? <Concourse catalogReady={catalogReady} /> : <Hero catalogReady={chromeReady} />}{rest}</>;
+}
+
+// The concourse: a signed-in visitor's front page. A station board and a split-flap departures board of
+// real destinations, each with its published tour rate and whether it is in season this month, plus the
+// way back onto the Indus line. Everything on it is a link somewhere useful.
+const CONCOURSE_DEPARTURES = ['hunza', 'skardu', 'lahore', 'makli-thatta', 'fairy-meadows', 'mohenjo-daro', 'neelum'];
+const seasonOfMonth = (m) => (m <= 1 || m === 11 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'autumn');
+function Concourse({ catalogReady }) {
+  const { profile } = useApp();
+  const navigate = useNavigate();
+  const [q, setQ] = useState('');
+  const [clock] = useState(() => new Date());
+  const [replay, setReplay] = useState({});
+  const season = seasonOfMonth(clock.getMonth());
+  const seasonLabel = SEASONS.find((x) => x.id === season)?.label || '';
+  const art = extraMedia('home-hero');
+  const first = (profile.name || '').trim().split(/\s+/)[0];
+  const rows = CONCOURSE_DEPARTURES.map(getDestination).filter(Boolean)
+    .map((d) => ({ d, now: (d.seasons || []).includes(season) }))
+    .sort((a, b) => Number(b.now) - Number(a.now));
+  const at = (mins) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(clock.getTime() + mins * 60000));
+  const submit = (e) => { e.preventDefault(); navigate(q.trim() ? `/explore?q=${encodeURIComponent(q.trim())}` : '/explore'); };
+  return (
+    <section className="concourse" aria-labelledby="concourse-title">
+      {art && <div className="concourse__photo" aria-hidden="true"><img src={art.path} alt="" fetchpriority="high" decoding="async" /></div>}
+      <div className="concourse__shade" aria-hidden="true" />
+      <div className="container-wide concourse__inner">
+        <div className="concourse__intro">
+          <p className="concourse__hello"><SplitWords text={first ? `Salaam, ${first}.` : 'Salaam.'} /></p>
+          <div className="concourse__sign">
+            <div className="concourse__board">
+              <p className="concourse__urdu" lang="ur" dir="rtl" aria-hidden="true">ایکسپلور پاکستان</p>
+              <h1 id="concourse-title" className="concourse__title">Explore Pakistan</h1>
+              <p className="concourse__platform">Concourse · {DESTINATIONS.length} destinations</p>
+            </div>
+            <span className="concourse__leg concourse__leg--l" aria-hidden="true" /><span className="concourse__leg concourse__leg--r" aria-hidden="true" />
+          </div>
+          <p className="concourse__lede">Pick a departure, plan the days in between, or ride the Indus line again from the Arabian Sea to the Khunjerab Pass.</p>
+          <div className="concourse__ctas">
+            <Link to="/ride" className="btn btn-board">Ride the Indus line <ArrowRight size={18} aria-hidden="true" /></Link>
+            <Link to="/plan" className="btn btn-platform">Plan a trip</Link>
+          </div>
+          <form className="hero-search concourse__search" role="search" onSubmit={submit}>
+            <label htmlFor="concourse-q" className="visually-hidden">Search destinations</label>
+            <Search size={20} aria-hidden="true" />
+            <input id="concourse-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Where to? Try “lakes” or “Lahore”" autoComplete="off" />
+            <button type="submit" className="btn btn-board">Search</button>
+          </form>
+        </div>
+        <div className="departures concourse__departures">
+          <div className="departures__head">
+            <span className="departures__urdu" lang="ur" dir="rtl" aria-hidden="true">روانگی</span>
+            <p className="departures__title">Departures</p>
+            <time className="departures__clock" dateTime={clock.toISOString()}>{at(0)}</time>
+          </div>
+          <div className="departures__cols departures__cols--fare" aria-hidden="true"><span>Time</span><span>Destination</span><span>Tours from</span><span>Status</span></div>
+          <ol className="departures__rows">
+            {rows.map(({ d, now }, i) => {
+              const price = catalogReady ? lowestPrice(d.id) : null;
+              return (
+                <li key={d.id}>
+                  <Link to={`/destinations/${d.id}`} className={cx('departures__row departures__row--fare', !now && 'is-off')} onMouseEnter={() => setReplay((r) => ({ ...r, [i]: (r[i] || 0) + 1 }))} onFocus={() => setReplay((r) => ({ ...r, [i]: (r[i] || 0) + 1 }))}>
+                    <span className="departures__time" aria-hidden="true">{at(6 + i * 9)}</span>
+                    <FlapText className="departures__name" text={d.name.replace(/ Valley$/, '')} delay={200 + i * 120} run={replay[i] || 0} />
+                    <span className="departures__fare">{price != null ? formatPkr(price) : catalogReady ? 'Guide only' : '—'}</span>
+                    <span className="departures__status">{now ? `In season` : `Best ${SEASONS.find((x) => x.id === d.seasons?.[0])?.label.toLowerCase() || 'later'}`}<ArrowRight size={15} aria-hidden="true" /></span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="departures__foot">{seasonLabel} timetable · fares are operators’ published starting rates</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function RidePage({ catalogReady, chromeReady }) {
+  useDocumentTitle('The Indus line');
+  return (
+    <>
+      <Hero catalogReady={chromeReady} />
+      <section className="ride-end" aria-labelledby="ride-end-title">
+        <div className="container-wide ride-end__inner">
+          <p className="ride-end__urdu" lang="ur" dir="rtl" aria-hidden="true">آخری اسٹیشن</p>
+          <h2 id="ride-end-title" className="ride-end__title"><SplitWords text="End of the line. 4,693 metres." /></h2>
+          <div className="ride-end__ctas">
+            <Link to="/explore" className="btn btn-board">Explore every destination <ArrowRight size={18} aria-hidden="true" /></Link>
+            <Link to="/plan" className="btn btn-platform-ink">Plan a trip</Link>
+            <Link to="/" className="link-arrow">Back to the concourse <ArrowRight size={16} aria-hidden="true" /></Link>
+          </div>
+          {!catalogReady && <p className="visually-hidden" role="status">Loading live tour rates.</p>}
+        </div>
+      </section>
+    </>
+  );
 }
 
 function HomeCatalog() {
@@ -2515,13 +3037,6 @@ function HomeCatalog() {
   const homeStories = selectHomeStories(STORIES);
   return (
     <>
-      <HeroPassage />
-      <section className="value-line container-wide" aria-label="What Explore Pakistan offers">
-        <p><Compass size={18} aria-hidden="true" /> {DESTINATIONS.length} curated guides across all {REGIONS.length} provinces and territories</p>
-        <p><Receipt size={18} aria-hidden="true" /> Tour rates linked to the operator’s own page</p>
-        <p><Bookmark size={18} aria-hidden="true" /> Trips and saved places stay in this browser for guests or in your account when signed in</p>
-      </section>
-
       <section id="featured" className="section container-wide" aria-labelledby="featured-title">
         <SectionHeading id="featured-title" eyebrow="Start here" title={featured.length === 5 ? 'Five places that change how you see Pakistan' : 'Places that change how you see Pakistan'} action={<Link to="/explore" className="link-arrow">All destinations <ArrowRight size={16} aria-hidden="true" /></Link>} />
         {albumOn && featured.length > 0
@@ -2627,7 +3142,7 @@ function HomeCatalog() {
           <div className="row g-4 g-lg-5 align-items-center">
             <div className="col-lg-4">
               <Eyebrow tone="saffron">The atlas</Eyebrow>
-              <h2 id="map-teaser-title">Every place, from 24° to 37° north.</h2>
+              <h2 id="map-teaser-title" className="map-teaser__title"><SplitWords text="Every place, from" /> <span className="map-teaser__span">24° to 37°</span> <SplitWords text="north." /></h2>
               <p className="lead-soft">See where each destination sits, open directions in Google Maps, and send stops straight to your trip.</p>
               <Link to="/map" className="btn btn-accent"><MapIcon size={16} aria-hidden="true" /> Open the map</Link>
             </div>
@@ -2641,6 +3156,7 @@ function HomeCatalog() {
         <div className="plan-strip">
           {MEMBERSHIP_PLANS.map((p) => (
             <Link key={p.id} to="/membership" className={cx('plan-strip__item', `plan-strip__item--${p.id}`)}>
+              <span className="plan-strip__stub" aria-hidden="true">{PLAN_TICKETS[p.id]?.kind || 'Ticket'}</span>
               <span className="plan-strip__name">{p.name}</span>
               <span className="plan-strip__price">{p.pricePkr ? `${formatPkr(p.pricePkr)} / year` : 'Free'}</span>
               <span className="muted">{p.summary}</span>
@@ -2649,52 +3165,6 @@ function HomeCatalog() {
         </div>
       </section>
 
-      <section className="section section--paper home-contact-section" id="contact-us" aria-labelledby="home-contact-title">
-        <div className="container-wide">
-          <SectionHeading
-            id="home-contact-title"
-            eyebrow="Contact us"
-            title="Have questions or need help planning?"
-            lead="Get in touch with the Explore Pakistan team directly. We are available via WhatsApp and email to help you discover destinations, suggest routes, and answer your travel questions."
-          />
-          <div className="contact-methods home-contact-methods">
-            <a
-              className="contact-method contact-method--whatsapp"
-              href={`https://wa.me/${CONTACT_WHATSAPP_NUMBER}?text=${encodeURIComponent('Hello Explore Pakistan! I would like to inquire about planning a trip.')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Chat with Explore Pakistan on WhatsApp (${CONTACT_WHATSAPP_DISPLAY})`}
-            >
-              <span className="contact-method__icon"><WhatsAppMark size={24} /></span>
-              <span className="contact-method__copy">
-                <strong>Explore Pakistan on WhatsApp</strong>
-                <span>{CONTACT_WHATSAPP_DISPLAY}</span>
-                <small>Usually the quickest way to reach us</small>
-              </span>
-              <ArrowRight size={18} aria-hidden="true" className="contact-method__arrow" />
-            </a>
-
-            <a
-              className="contact-method contact-method--email"
-              href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Explore Pakistan Inquiry')}`}
-              aria-label={`Send an email to ${CONTACT_EMAIL}`}
-            >
-              <span className="contact-method__icon"><Mail size={22} aria-hidden="true" /></span>
-              <span className="contact-method__copy">
-                <strong>Email Us Directly</strong>
-                <span>{CONTACT_EMAIL}</span>
-                <small>For detailed inquiries, corrections, and feedback</small>
-              </span>
-              <ArrowRight size={18} aria-hidden="true" className="contact-method__arrow" />
-            </a>
-          </div>
-          <div className="home-contact-form-callout">
-            <p className="muted mb-0">
-              Prefer writing a message? <Link to="/contact" className="link-arrow">Open our contact message form <ArrowRight size={14} aria-hidden="true" /></Link>
-            </p>
-          </div>
-        </div>
-      </section>
     </>
   );
 }
@@ -3634,7 +4104,6 @@ function DestinationPage() {
           <p className="detail-hero__coords"><MapPin size={14} aria-hidden="true" /> {d.area} <span className="coord">{formatCoords(d.coords)}</span></p>
           <h1>{d.name}</h1>
           <p className="detail-hero__tagline">{d.tagline}</p>
-          {destinationMedia(d.id).hero && <p className="detail-hero__credit"><MediaCredit image={destinationMedia(d.id).hero} compact /></p>}
         </div>
       </header>
 
@@ -3851,11 +4320,12 @@ const MAP_STYLES = [
 function MapFallback({ destinations, state }) {
   return (
     <div className="map-fallback" role="region" aria-label="Map unavailable — destination list">
+      {state !== 'loading' && <SchematicMap />}
       <div className="map-fallback__head">
         <MapPinned size={22} aria-hidden="true" />
         <div>
-          <strong>{state === 'loading' ? 'Loading the map…' : 'The interactive map isn’t available right now.'}</strong>
-          <p>{state === 'loading' ? 'This usually takes a moment.' : 'Every place below still opens directly in Google Maps, with directions from where you are.'}</p>
+          <strong>{state === 'loading' ? 'Loading the map…' : 'Every stop on the line, in Google Maps'}</strong>
+          <p>{state === 'loading' ? 'This usually takes a moment.' : 'The interactive map isn’t available right now, so the atlas above shows where each place sits. Each one below opens in Google Maps, with directions from where you are.'}</p>
         </div>
       </div>
       {state !== 'loading' && (
@@ -5193,7 +5663,7 @@ function ConciergeItineraryCard({ itinerary, onNavigate, catalogReady }) {
         </div>
       )}
       {tripProposal ? (
-        <Link to='/plan' state={{ tripProposal }} className='btn btn-ghost btn-sm itinerary-proposal__review' onClick={onNavigate}>
+        <Link to='/plan' state={{ tripProposal }} data-no-vt="" className='btn btn-ghost btn-sm itinerary-proposal__review' onClick={onNavigate}>
           <RouteIcon size={15} aria-hidden='true' /> Review in trip planner
         </Link>
       ) : (
@@ -5305,6 +5775,32 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
   const lastTopRef = useRef(0);
   const [away, setAway] = useState(false);
   const { messages } = conversation;
+  // Voice typing: the words heard appear in the composer as they are spoken, after anything already typed,
+  // for the person to check and send. The note on where speech is transcribed shows once, on first use.
+  const inputValueRef = useRef('');
+  inputValueRef.current = input;
+  const voiceBaseRef = useRef('');
+  const [voiceLang, setVoiceLang] = useState('en-US');
+  const [askVoice, setAskVoice] = useState(false);
+  const [voiceLocal, setVoiceLocal] = useState(false);
+  const voice = useVoiceTyping({
+    onText: (heard, done) => {
+      const base = voiceBaseRef.current;
+      const words = heard.replace(/^\s+/, '');
+      setInput(base && words ? `${base}${/\s$/.test(base) ? '' : ' '}${words}` : base || words);
+      if (done) inputRef.current?.focus({ preventScroll: true });
+    },
+  });
+  const listening = voice.status === 'listening';
+  const startVoice = (lang = voiceLang) => { voiceBaseRef.current = inputValueRef.current; voice.start(lang); };
+  const onMic = () => {
+    if (listening) { voice.stop(); return; }
+    voice.clearError();
+    if (voiceConsent.given()) { startVoice(); return; }
+    onDeviceAvailable(voiceLang).then(setVoiceLocal);
+    setAskVoice(true);
+  };
+  const switchVoiceLang = (code) => { setVoiceLang(code); if (listening) startVoice(code); };
 
   // Unanswered turns are never sent back to the backend as history.
   const markUnanswered = (id) => setConversation((c) => ({ ...c, messages: c.messages.map((m) => (m.id === id ? { ...m, unanswered: true } : m)) }));
@@ -5391,6 +5887,7 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
       .filter((m) => m.id !== retryMessageId && !m.unanswered && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
       .map((m) => ({ role: m.role, content: m.text }));
 
+    if (listening) voice.stop();
     const userMessageId = retryMessageId || uid('m');
     if (!retryMessageId) {
       setConversation((c) => ({ ...c, messages: [...c.messages, { id: userMessageId, role: 'user', text: clean }] }));
@@ -5457,15 +5954,20 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
 
   return (
     <div className={cx('chat phase14-utility phase14-utility--chat', compact && 'chat--compact')}>
+      {(messages.length > 0 || compact) && (
+        <div className='chat__bar'>
+          {messages.length > 0 && <button type='button' className='btn-link-plain small' onClick={clear}><RotateCcw size={13} aria-hidden='true' /> New conversation</button>}
+          {compact && <Link to='/concierge' className='btn-link-plain small' onClick={onNavigate}><ExternalLink size={13} aria-hidden='true' /> Open full view</Link>}
+        </div>
+      )}
       <div className='chat__scroll' ref={scrollRef} onScroll={trackScroll} role='region' aria-label='Chat messages' tabIndex={0} aria-live='polite' aria-busy={sending}>
         {messages.length === 0 ? (
           <div className='chat__welcome'>
             <span className='chat__mark' aria-hidden='true'><Compass size={22} /></span>
             <h3>Where would you like to go?</h3>
-            <p>Ask about destinations, tour packages, a budget estimate, or a day-by-day plan — I’ll answer using Explore Pakistan’s real, published listings.</p>
-            <p className='chat__lang small'>You can write in English or Urdu (<span lang='ur' dir='rtl'>اردو</span>). Replies come from the same assistant and may be in English.</p>
-            <p className='chat__lang small' lang='ur-Latn'>Roman Urdu mein bhi likh sakte hain, jaise: “Skardu ke liye 4 din ka plan banayein.”</p>
+            <p>Ask about destinations, packages, a budget or a day-by-day plan. Answers come from Explore Pakistan’s published listings, not live weather or road reports.</p>
             <div className='suggestion-chips'>{CONCIERGE_SUGGESTIONS.map((s) => <button key={s} type='button' className='suggestion-chip' dir='auto' onClick={() => send(s)}>{s}</button>)}</div>
+            <p className='chat__lang small'>{voice.supported ? 'Write or speak' : 'Write'} in English, <span lang='ur' dir='rtl'>اردو</span> or Roman Urdu, like <span lang='ur-Latn'>“Skardu ke liye 4 din ka plan banayein.”</span></p>
           </div>
         ) : (
           <ul className='chat__messages'>
@@ -5510,22 +6012,85 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
           <button type='button' className='btn btn-ghost btn-sm' onClick={stop} onFocus={() => { refocusRef.current = true; }} aria-label='Stop waiting for reply'><Square size={14} aria-hidden='true' /> Stop</button>
         </div>
       )}
+      {askVoice && (
+        <div className='chat__consent' role='group' aria-labelledby='voice-consent-title'>
+          <p id='voice-consent-title'><Mic size={15} aria-hidden='true' /> <strong>Type by voice</strong></p>
+          <p className='small'>{voiceLocal
+            ? 'Your browser turns your speech into text on this device. Nothing is recorded or kept.'
+            : 'Your browser turns your speech into text with its own speech service (Google in Chrome, Microsoft in Edge, Apple in Safari), so your voice leaves this device while you speak. Explore Pakistan never receives the audio, only the words you choose to send.'}</p>
+          <div className='chat__consent-actions'>
+            <button type='button' className='btn btn-board btn-sm' onClick={() => { voiceConsent.give(); setAskVoice(false); startVoice(); }}>Start speaking</button>
+            <button type='button' className='btn btn-ghost btn-sm' onClick={() => setAskVoice(false)}>Not now</button>
+          </div>
+        </div>
+      )}
+      {listening && (
+        <div className='chat__listening' role='status'>
+          <span className='chat__rec' aria-hidden='true' />
+          <span className='chat__listening-label'>Listening{voice.onDevice ? ' · on this device' : ''}</span>
+          <span className='chat__voice-langs' role='group' aria-label='Language you are speaking'>
+            {VOICE_LANGS.map((l) => <button key={l.code} type='button' lang={l.lang} aria-pressed={voiceLang === l.code} onClick={() => switchVoiceLang(l.code)}>{l.label}</button>)}
+          </span>
+          <button type='button' className='btn btn-sm chat__listening-done' onClick={voice.stop}>Done</button>
+        </div>
+      )}
+      {voice.error && !listening && (
+        <p className='chat__voice-error small' role='alert'><AlertCircle size={14} aria-hidden='true' /> {voice.error} <button type='button' className='btn-link-plain small' onClick={voice.clearError}>Dismiss</button></p>
+      )}
       <form className='chat__composer' onSubmit={(e) => { e.preventDefault(); send(input); }}>
         <label htmlFor={inputId} className='visually-hidden'>Message the concierge</label>
-        <textarea id={inputId} ref={inputRef} className='form-control' rows={2} dir='auto' value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onComposerKeyDown} placeholder='e.g. Plan 5 days in Hunza from Lahore for 2 people' autoComplete='off' enterKeyHint='send' data-autofocus disabled={sending} aria-describedby={compact ? keysId : `concierge-input-hint ${keysId}`} />
+        <textarea id={inputId} ref={inputRef} className='form-control' rows={1} dir='auto' value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onComposerKeyDown} placeholder={listening ? 'Speak now…' : 'Describe your trip…'} autoComplete='off' enterKeyHint='send' data-autofocus disabled={sending} aria-describedby={`concierge-input-hint ${keysId}`} />
+        {voice.supported && (
+          <button type='button' className={cx('btn chat__mic', listening && 'is-listening')} onClick={onMic} disabled={sending} aria-pressed={listening} aria-label={listening ? 'Stop voice typing' : 'Type by voice'} title={listening ? 'Stop voice typing' : 'Type by voice'}>
+            <Mic size={18} aria-hidden='true' />
+          </button>
+        )}
         <button type='submit' className='btn btn-accent' disabled={!input.trim() || sending} aria-label='Send'>
           {sending ? <Loader2 size={18} aria-hidden='true' className='spin' /> : <Send size={18} aria-hidden='true' />}
         </button>
       </form>
-      <div className='chat__foot'>
-        <span className='muted small' id='concierge-input-hint'>Answers draw on Explore Pakistan’s real destinations and packages. Live weather and road conditions aren’t included.</span>
-        <span className='muted small' id={keysId}>Press Enter to send, Shift+Enter for a new line.</span>
-        <span className='chat__foot-actions'>
-          {messages.length > 0 && <button type='button' className='btn-link-plain small' onClick={clear}><RotateCcw size={13} aria-hidden='true' /> New conversation</button>}
-          {compact && <Link to='/concierge' className='btn-link-plain small' onClick={onNavigate}>Open full view</Link>}
-        </span>
-        <p className='chat__voice muted small' id='concierge-voice-note'><VolumeX size={13} aria-hidden='true' /> Replies can be read aloud. Voice input isn’t offered — this app can’t confirm speech stays on your device.</p>
+      <span className='visually-hidden' id='concierge-input-hint'>Answers draw on Explore Pakistan’s real destinations and packages. Live weather and road conditions aren’t included.</span>
+      <span className='visually-hidden' id={keysId}>Press Enter to send, Shift+Enter for a new line.</span>
+    </div>
+  );
+}
+
+/** The concierge's live ticket: fills in from the latest backend-validated itinerary, blank until then. */
+function ConciergeTicket({ itinerary, destinations }) {
+  const blank = '—';
+  const from = itinerary?.origin || blank;
+  const to = destinations.length ? destinations[destinations.length - 1].name : blank;
+  const days = itinerary?.durationDays ? `${itinerary.durationDays} day${itinerary.durationDays === 1 ? '' : 's'}` : blank;
+  const people = itinerary?.travelerCount ? String(itinerary.travelerCount) : blank;
+  const budget = typeof itinerary?.budget?.amount === 'number' ? formatPkr(itinerary.budget.amount) : blank;
+  return (
+    <div className={cx('ticket', itinerary && 'is-printed')} key={itinerary?.title || 'blank'}>
+      <div className='ticket__head'>
+        <span className='ticket__urdu' lang='ur' dir='rtl'>انکوائری</span>
+        <h2 className='ticket__title'>{itinerary ? itinerary.title : 'Your ticket'}</h2>
       </div>
+      <dl className='ticket__fields'>
+        <div><dt>From</dt><dd>{from}</dd></div>
+        <div><dt>To</dt><dd>{to}</dd></div>
+        <div><dt>Days</dt><dd>{days}</dd></div>
+        <div><dt>Travellers</dt><dd>{people}</dd></div>
+        <div className='ticket__wide'><dt>Budget{itinerary?.budget?.isEstimate ? ' (estimate)' : ''}</dt><dd>{budget}</dd></div>
+      </dl>
+      {destinations.length > 0 ? (
+        <ol className='ticket__stops' aria-label='Stops on this plan'>
+          {destinations.map((d) => (
+            <li key={d.id}>
+              <Link to={`/destinations/${d.id}`}>{d.name}</Link>
+              <span>{regionName(d.region)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className='ticket__empty'>{itinerary ? 'This plan’s stops couldn’t be matched to the catalogue yet.' : 'Ask for a day-by-day plan and your ticket prints here, stop by stop.'}</p>
+      )}
+      {destinations.length > 0 && (
+        <Link to={`/map?focus=${destinations[0].id}`} className='btn btn-platform btn-sm ticket__map'><MapIcon size={15} aria-hidden='true' /> See the route on the map</Link>
+      )}
     </div>
   );
 }
@@ -5538,38 +6103,25 @@ function ConciergePage() {
   const lastItineraryDestinations = (lastItinerary?.destinationSlugs || []).map((slug) => getDestination(slug)).filter(Boolean);
   return (
     <div className='page container-wide page--concierge phase14-utility phase14-utility--concierge'>
-      <header className='page-head page-head--plain phase14-utility__head'>
-        <Eyebrow>Travel concierge</Eyebrow>
+      <header className='page-head page-head--plain phase14-utility__head concierge-head'>
         <h1>Plan out loud</h1>
-        <p className='page-lead'>Describe the trip you have in mind, in English or Urdu, and get suggestions drawn from Explore Pakistan’s own listings.</p>
+        <p className='page-lead'>Describe the trip you have in mind. Your ticket fills in as the plan takes shape.</p>
       </header>
       <div className='concierge-layout'>
-        <section className='panel panel--chat' aria-label='Conversation'><ConciergeChat /></section>
-        <aside className='concierge-side' aria-label='Trip context'>
-          {lastItinerary ? (
-            <div className='panel'>
-              <h2 className='h-sub'><MapPinned size={18} aria-hidden='true' /> Latest suggestions</h2>
-              {lastItineraryDestinations.length > 0 ? (
-                <>
-                  <ul className='plain-list phase14-utility__suggest'>{lastItineraryDestinations.map((d) => <li key={d.id}><DestinationImage destination={d} className='phase14-utility__thumb' /><Link to={`/destinations/${d.id}`}>{d.name}</Link></li>)}</ul>
-                  <Link to={`/map?focus=${lastItineraryDestinations[0].id}`} className='btn btn-ghost btn-sm mt-2'><MapIcon size={15} aria-hidden='true' /> Open the map</Link>
-                </>
-              ) : <p className='muted small'>The latest itinerary’s destinations couldn’t be matched to this app’s catalogue yet.</p>}
-            </div>
-          ) : (
-            <div className='panel'>
-              <h2 className='h-sub'><Compass size={18} aria-hidden='true' /> Your brief</h2>
-              <p className='muted small'>Nothing yet — ask for a destination, package, budget or day-by-day plan and the suggestions will show up here.</p>
-            </div>
-          )}
-          <div className='panel'>
-            <h2 className='h-sub'><RouteIcon size={18} aria-hidden='true' /> Keep going</h2>
-            <ul className='plain-list'>
-              <li><Link to='/plan'>Your trips ({trips.length})</Link></li>
-              <li><Link to='/compare'>Comparison ({comparison.length}/3)</Link></li>
-              <li><Link to='/quiz'>Take the quiz</Link></li>
-            </ul>
+        <section className='panel panel--chat counter' aria-label='Conversation'>
+          <div className='counter__bar' aria-hidden='true'>
+            <span>Enquiry</span>
+            <span className='counter__status'>Answers from published listings</span>
           </div>
+          <ConciergeChat />
+        </section>
+        <aside className='concierge-side' aria-label='Trip context'>
+          <ConciergeTicket itinerary={lastItinerary} destinations={lastItineraryDestinations} />
+          <nav className='concierge-next' aria-label='Keep going'>
+            <Link to='/plan'>Your trips <strong>{trips.length}</strong></Link>
+            <Link to='/compare'>Comparison <strong>{comparison.length}/3</strong></Link>
+            <Link to='/quiz'>Take the quiz <ArrowRight size={15} aria-hidden='true' /></Link>
+          </nav>
         </aside>
       </div>
     </div>
@@ -5725,7 +6277,7 @@ function StoryCard({ story: s, variant = 'default' }) {
   const { storyBookmarks, toggleStoryBookmark } = useApp();
   const saved = storyBookmarks.includes(s.id);
   return (
-    <article className={cx('story-card', `story-card--${variant}`)}>
+    <article className={cx('story-card', `story-card--${variant}`)} data-cursor="Read">
       <div className="story-card__media"><MediaImage image={storyImage(s)} label={lead?.name} /></div>
       <div className="story-card__body">
         <p className="story-card__cat">{labelOf(STORY_CATEGORIES, s.category)} <span className="muted">· {readMinutes(s)} min read</span></p>
@@ -6465,11 +7017,21 @@ function PasswordInput({ value, onChange, autoComplete, ...rest }) {
   );
 }
 
-function AuthForms() {
+// The public demo logins offered in the boarding drawer (seeded by server/src/scripts/seedDemoUser.js, and
+// on a staging server by its demo-account bootstrap). They are shown openly: a demo login, not a secret.
+const DEMO_ACCOUNTS = [
+  { id: 'traveller', label: 'Traveller', name: 'Demo traveller', email: 'demo@explorepakistan.example', password: 'DemoTraveller2026', to: null },
+  { id: 'admin', label: 'Administrator', name: 'Demo administrator', email: 'admin@explorepakistan.example', password: 'DemoAdmin2026', to: '/admin' },
+];
+
+function AuthForms({ variant, mode: controlledMode, onModeChange }) {
+  const gate = variant === 'gate';
   const { signIn, notify } = useApp();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [mode, setMode] = useState(params.get('mode') || 'signin');
+  const [ownMode, setOwnMode] = useState(params.get('mode') || 'signin');
+  const mode = controlledMode || ownMode;
+  const setMode = onModeChange || setOwnMode;
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -6479,6 +7041,9 @@ function AuthForms() {
   const [resetRequested, setResetRequested] = useState(false); // generic confirmation after a forgot-password submit
   const [resendState, setResendState] = useState('idle'); // 'idle' | 'sending' | 'sent'
   const [googleEnabled,setGoogleEnabled] = useState(false);
+  const [demoFilling, setDemoFilling] = useState(null); // the demo account being typed into the fields
+  const demoTimer = useRef(0);
+  useEffect(() => () => window.clearInterval(demoTimer.current), []);
   useEffect(() => { const controller = new AbortController(); Promise.resolve().then(() => authApi.googleStatus({signal:controller.signal})).then(x => { if (!controller.signal.aborted) setGoogleEnabled(Boolean(x.enabled)); }).catch(() => {}); return () => controller.abort(); }, []);
   const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setServerError(''); setNeedsVerification(false); };
   const next = params.get('next');
@@ -6520,9 +7085,10 @@ function AuthForms() {
         await authApi.register({ name: form.name.trim(), email: form.email.trim(), password: form.password, confirmPassword: form.confirm });
         setRegistered(true);
       } else {
-        await signIn({ email: form.email.trim(), password: form.password });
-        notify(`Welcome back, ${form.email.trim()}`);
-        if (next) navigate(`/${next}`); else navigate('/account');
+        const user = await signIn({ email: form.email.trim(), password: form.password });
+        notify(`Welcome ${gate ? 'aboard' : 'back'}, ${user?.name || form.email.trim()}`);
+        // From the gate, the visitor stays on the page they asked for; it simply opens.
+        if (next) navigate(`/${next}`); else if (!gate) navigate('/account');
       }
       setForm((f) => ({ ...f, password: '', confirm: '' })); // never keep the password around
     } catch (err) {
@@ -6539,12 +7105,47 @@ function AuthForms() {
     }
   };
 
+  // A demo account is typed into the two fields above, where the visitor can see it, then signed in.
+  const demoSignIn = async (account) => {
+    if (submitting || demoFilling) return;
+    window.clearInterval(demoTimer.current);
+    setErrors({}); setServerError(''); setNeedsVerification(false);
+    setDemoFilling(account.id);
+    const instant = import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    await new Promise((resolve) => {
+      if (instant) { setForm((f) => ({ ...f, email: account.email, password: account.password })); resolve(); return; }
+      const full = account.email + account.password;
+      let n = 0;
+      setForm((f) => ({ ...f, email: '', password: '' }));
+      demoTimer.current = window.setInterval(() => {
+        n = Math.min(full.length, n + 2);
+        const typed = full.slice(0, n);
+        setForm((f) => ({ ...f, email: typed.slice(0, account.email.length), password: typed.slice(account.email.length) }));
+        if (n >= full.length) { window.clearInterval(demoTimer.current); window.setTimeout(resolve, 180); }
+      }, 22);
+    });
+    setSubmitting(true);
+    try {
+      await signIn({ email: account.email, password: account.password });
+      notify(`Welcome aboard, ${account.name}`);
+      if (account.to) navigate(account.to); else if (next) navigate(`/${next}`);
+    } catch (err) {
+      setServerError(err instanceof ApiError ? err.message : 'The demo account is unavailable right now. Please try again.');
+    } finally {
+      setSubmitting(false);
+      setDemoFilling(null);
+      setForm((f) => ({ ...f, password: '' }));
+    }
+  };
+
   const tabs = [{ id: 'signin', label: 'Sign in' }, { id: 'register', label: 'Create account' }, { id: 'reset', label: 'Forgot password' }];
   return (
-    <div className="auth-card phase14-account">
-      <div className="segmented segmented--wide" role="tablist" aria-label="Account options">
-        {tabs.map((t) => <button key={t.id} type="button" role="tab" aria-selected={mode === t.id} className={cx(mode === t.id && 'is-on')} onClick={() => switchMode(t.id)}>{t.label}</button>)}
-      </div>
+    <div className={cx('auth-card phase14-account', gate && 'auth-card--gate')}>
+      {!gate && (
+        <div className="segmented segmented--wide" role="tablist" aria-label="Account options">
+          {tabs.map((t) => <button key={t.id} type="button" role="tab" aria-selected={mode === t.id} className={cx(mode === t.id && 'is-on')} onClick={() => switchMode(t.id)}>{t.label}</button>)}
+        </div>
+      )}
       <AnimatePresence mode="wait" initial={false}>
       <motion.div key={`${mode}-${registered}-${resetRequested}`} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: MOTION.fast + 0.06, ease: MOTION.ease }}>
       {mode === 'register' && registered ? (
@@ -6593,15 +7194,195 @@ function AuthForms() {
             </Field>
           )}
           {mode === 'register' && <Field label="Confirm password" error={errors.confirm}><PasswordInput value={form.confirm} onChange={set('confirm')} autoComplete="new-password" /></Field>}
-          <button type="submit" className="btn btn-primary w-100" disabled={submitting}>
+          <button type="submit" className={cx('btn w-100', gate ? 'btn-board gate__submit' : 'btn-primary')} disabled={submitting || Boolean(demoFilling)}>
             {submitting ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'register' ? 'Create account' : 'Send reset link'}
+            {gate && !submitting && <ArrowRight size={18} aria-hidden="true" />}
           </button>
-          <p className="muted small mt-3 mb-0"><Lock size={13} aria-hidden="true" /> Your password is never stored in this browser — only a secure session with our server.</p>
+          {gate && mode === 'signin' && (
+            <fieldset className="gate-demo">
+              <legend>Fill in a demo account</legend>
+              <div className="gate-demo__list">
+                {DEMO_ACCOUNTS.map((a) => (
+                  <button key={a.id} type="button" className={cx('gate-demo__btn', `gate-demo__btn--${a.id}`, demoFilling === a.id && 'is-filling')} disabled={submitting || Boolean(demoFilling)} onClick={() => demoSignIn(a)}>
+                    <strong>{a.label}</strong>
+                    <span>{a.email}</span>
+                    <span>{a.password}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {!gate && <p className="muted small mt-3 mb-0"><Lock size={13} aria-hidden="true" /> Your password is never stored in this browser — only a secure session with our server.</p>}
         </form>
       )}
       </motion.div>
       </AnimatePresence>
-      <p className="mt-4 mb-0 text-center"><Link to="/explore">Continue as a guest</Link></p>
+      {gate ? (
+        <p className="gate__switch">
+          {mode === 'signin'
+            ? <><button type="button" className="link-btn" onClick={() => switchMode('register')}>New here? Create an account</button><span aria-hidden="true">·</span><button type="button" className="link-btn" onClick={() => switchMode('reset')}>Forgot password?</button></>
+            : <button type="button" className="link-btn" onClick={() => switchMode('signin')}>Back to sign in</button>}
+        </p>
+      ) : <p className="mt-4 mb-0 text-center"><Link to="/explore">Continue as a guest</Link></p>}
+    </div>
+  );
+}
+
+// ---- The way in. A signed-out visitor gets the Indus ride as the front page, with no menu: only the
+// wordmark, the day's date and a vertical stack of two tabs on the right edge (ShifaCare's pattern).
+// Either tab grows into the boarding drawer, a vertically stacked sign-in. Every other page asked for
+// opens the same front page with the drawer already out, and is shown as soon as they are signed in.
+// Signed in, the full menu appears and the home page no longer makes them ride the line again. ----
+const GATE_OPEN_PATHS = ['/verify-email', '/reset-password', '/credits'];
+// On unless the build sets VITE_AUTH_GATE=off (an open deployment). The test suite runs with it off so
+// each page is tested on its own merits; src/authGate.test.jsx switches it back on to test the gate itself.
+const authGateOn = () => import.meta.env.VITE_AUTH_GATE !== 'off';
+const BOARDING_TITLES = { signin: 'Welcome aboard', register: 'Get your ticket', reset: 'Reset your password' };
+
+function Landing() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [panel, setPanelState] = useState(() => (pathname === '/' ? null : 'signin'));
+  useEffect(() => { if (pathname !== '/') setPanelState((p) => p || 'signin'); }, [pathname]);
+  // Folding the drawer away on a deep link returns the address to the front page it is showing.
+  const setPanel = useCallback((mode) => { setPanelState(mode); if (!mode && pathname !== '/') navigate('/', { replace: true }); }, [pathname, navigate]);
+  useDocumentTitle(panel ? 'Sign in' : '');
+  useSmoothScroll('landing');
+  const today = useMemo(() => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()), []);
+  return (
+    <AppDataGate>{({ ready, chromeReady }) => (
+      <>
+        <RouteMeta pathname="/" ready={ready} />
+        <SplashScreen />
+        <div className={cx('landing', panel && 'is-boarding-open')}>
+          <header className="landing-bar">
+            <a href="#main" className="skip-link">Skip to content</a>
+            <Wordmark />
+            <p className="landing-bar__date">Departure <strong>{today}</strong></p>
+          </header>
+          <main id="main" tabIndex={-1}>
+            <Hero catalogReady={chromeReady} onBoard={setPanel} />
+            <AgentFilm />
+            <LandingFinale onBoard={setPanel} />
+          </main>
+          <BoardingTabs panel={panel} onPanel={setPanel} />
+        </div>
+      </>
+    )}</AppDataGate>
+  );
+}
+
+function LandingFinale({ onBoard }) {
+  return (
+    <section className="landing-finale" aria-labelledby="landing-finale-title">
+      <div className="landing-finale__inner">
+        <p className="landing-finale__urdu" lang="ur" dir="rtl" aria-hidden="true">آپ کا سفر منتظر ہے</p>
+        <h2 id="landing-finale-title" className="landing-finale__title"><SplitWords text="Your platform is waiting." /></h2>
+        <p className="landing-finale__lede">Sign in to open every guide, save the places you love, plan a trip day by day and see what each operator really charges.</p>
+        <div className="landing-finale__ctas">
+          <button type="button" className="btn btn-board" onClick={() => onBoard('signin')}>Sign in <ArrowRight size={18} aria-hidden="true" /></button>
+          <button type="button" className="btn btn-platform-ink" onClick={() => onBoard('register')}>Create an account</button>
+        </div>
+      </div>
+      <p className="landing-finale__fine">© {new Date().getFullYear()} Explore Pakistan · Heights are approximate, in metres above mean sea level · <Link to="/credits">Photo credits</Link></p>
+    </section>
+  );
+}
+
+// The two tabs, and the drawer either one grows into. The drawer opens out of the tab that was pressed
+// (a clip from the tab's own edges to the full panel), so it reads as the tab unfolding.
+function BoardingTabs({ panel, onPanel }) {
+  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const phone = useMediaQuery('(max-width: 767.98px)');
+  const open = Boolean(panel);
+  const drawerRef = useRef(null);
+  const tabRefs = useRef({});
+  const lastTab = useRef('signin');
+  const [from, setFrom] = useState(null);
+  const close = useCallback(() => onPanel(null), [onPanel]);
+  const choose = (mode) => {
+    lastTab.current = mode;
+    const tab = tabRefs.current[mode]?.getBoundingClientRect();
+    if (tab && !phone) {
+      const w = Math.min(window.innerWidth - 24, 620);
+      const left = window.innerWidth - 12 - w;
+      setFrom(`inset(${Math.max(0, tab.top - 12)}px ${Math.max(0, window.innerWidth - 12 - tab.right)}px ${Math.max(0, window.innerHeight - 12 - tab.bottom)}px ${Math.max(0, tab.left - left)}px)`);
+    } else setFrom(null);
+    onPanel(mode);
+  };
+  // While the drawer is out the page behind it holds still and Escape folds it away.
+  useEffect(() => {
+    if (!open) return undefined;
+    window.__lenis?.stop();
+    document.documentElement.classList.add('is-drawer-open');
+    const opener = document.activeElement;
+    const t = window.setTimeout(() => drawerRef.current?.querySelector('input, button:not(.boarding__close)')?.focus({ preventScroll: true }), 60);
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+      if (e.key !== 'Tab' || !drawerRef.current) return;
+      const nodes = [...drawerRef.current.querySelectorAll(FOCUSABLE)].filter((n) => n.offsetParent !== null);
+      if (!nodes.length) return;
+      if (e.shiftKey && document.activeElement === nodes[0]) { e.preventDefault(); nodes[nodes.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === nodes[nodes.length - 1]) { e.preventDefault(); nodes[0].focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener('keydown', onKey);
+      document.documentElement.classList.remove('is-drawer-open');
+      if (!document.documentElement.classList.contains('is-boarding')) window.__lenis?.start();
+      if (opener && typeof opener.focus === 'function' && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [open, close]);
+  const full = 'inset(0px 0px 0px 0px)';
+  const anim = reduce
+    ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
+    : phone
+      ? { initial: { y: '100%' }, animate: { y: 0 }, exit: { y: '100%' } }
+      : { initial: { clipPath: from || 'inset(0px 0px 0px 100%)' }, animate: { clipPath: full }, exit: { clipPath: from || 'inset(0px 0px 0px 100%)' } };
+  return (
+    <>
+      <div className={cx('board-tabs', open && 'is-away')} role="group" aria-label="Board the Indus line">
+        {[['signin', 'Sign in'], ['register', 'Create account']].map(([mode, label]) => (
+          <button key={mode} type="button" ref={(n) => { tabRefs.current[mode] = n; }} className={cx('board-tab', `board-tab--${mode}`)} onClick={() => choose(mode)} aria-haspopup="dialog" aria-expanded={panel === mode} tabIndex={open ? -1 : 0}>
+            <span className="board-tab__label">{label}</span>
+            <Plus size={18} aria-hidden="true" className="board-tab__plus" />
+          </button>
+        ))}
+      </div>
+      <AnimatePresence>
+        {open && <motion.div key="veil" className="boarding-veil" onClick={close} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} />}
+        {open && (
+          <motion.div
+            key="drawer"
+            ref={drawerRef}
+            className="boarding"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="boarding-title"
+            data-lenis-prevent=""
+            {...anim}
+            transition={{ duration: reduce ? 0.15 : 0.62, ease: [0.76, 0, 0.24, 1] }}
+          >
+            <motion.div className="boarding__body" initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: reduce ? 0 : 0.32, ease: MOTION.ease }}>
+              <button type="button" className="boarding__close" onClick={close} aria-label="Close"><X size={22} aria-hidden="true" /></button>
+              <p className="boarding__urdu" lang="ur" dir="rtl" aria-hidden="true">خوش آمدید</p>
+              <h2 id="boarding-title" className="boarding__title">{BOARDING_TITLES[panel] || BOARDING_TITLES.signin}</h2>
+              <AuthForms variant="gate" mode={panel} onModeChange={(m) => onPanel(m)} />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+// Shown for the moment the session is being checked, so a signed-in visitor never sees the gate flash.
+function TicketCheck() {
+  return (
+    <div className="ticket-check" role="status" aria-live="polite">
+      <div className="ticket-check__board"><span lang="ur" dir="rtl" aria-hidden="true">ایکسپلور پاکستان</span><strong>Explore Pakistan</strong></div>
+      <p><Loader2 size={18} className="spin" aria-hidden="true" /> Checking your ticket…</p>
     </div>
   );
 }
@@ -6691,7 +7472,6 @@ function AccountPage() {
               <li><RouteIcon size={18} aria-hidden="true" /> Sign in to access your trips and saved places across devices.</li>
               <li><BadgeCheck size={18} aria-hidden="true" /> Stamp each place you reach in your discovery passport.</li>
             </ul>
-            {art && <p className="account-art__tag">Editorial artwork</p>}
           </div>
         </motion.aside>
         <motion.section className="account-form" aria-labelledby="account-form-title" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: MOTION.slow, delay: 0.08, ease: MOTION.ease }}>
@@ -7180,6 +7960,13 @@ function submitPaymentRedirectForm(actionUrl, fields) {
   form.submit();
 }
 
+// Each plan printed as a rail ticket: what kind of ticket it is, by what it lets you do.
+const PLAN_TICKETS = {
+  explorer: { kind: 'Platform ticket' },
+  plus: { kind: 'Season ticket' },
+  trailblazer: { kind: 'All-lines pass' },
+};
+
 function MembershipPage() {
   useDocumentTitle('Membership');
   const { profile, plan: current, membershipData, refreshMembership, notify } = useApp();
@@ -7190,6 +7977,14 @@ function MembershipPage() {
   const idempotencyKeyRef = useRef(null);
   const eligible = TOUR_PACKAGES.filter((p) => p.membershipEligibility.length);
   const select = (p) => { setCheckoutError(''); idempotencyKeyRef.current = null; setChoosing(p); };
+  // Choosing a plan tears its ticket's stub off along the perforation, then opens checkout.
+  const reduceMotion = useReducedMotion();
+  const [tearing, setTearing] = useState(null);
+  const choose = (p) => {
+    if (reduceMotion || import.meta.env.MODE === 'test') { select(p); return; }
+    setTearing(p.id);
+    window.setTimeout(() => { setTearing(null); select(p); }, 380);
+  };
 
   // If the account already has an active paid membership with time
   // remaining, Explore Pakistan has no proration policy for switching
@@ -7273,7 +8068,7 @@ function MembershipPage() {
         </div>
       )}
       <div className="plan-grid phase14-account">
-        {MEMBERSHIP_PLANS.map((p) => {
+        {MEMBERSHIP_PLANS.map((p, i) => {
           const isCurrent = current.id === p.id;
           const isFree = p.pricePkr === 0;
           // A free plan is never something to click into — it's just
@@ -7283,13 +8078,18 @@ function MembershipPage() {
           const disabled = isCurrent || isFree;
           const label = isCurrent ? 'Current plan' : isFree ? 'Included until a paid plan starts' : `Choose ${p.name}`;
           return (
-            <article key={p.id} className={cx('plan-card', `plan-card--${p.id}`, isCurrent && 'is-current')}>
+            <article key={p.id} className={cx('plan-card', `plan-card--${p.id}`, isCurrent && 'is-current', tearing === p.id && 'is-tearing')}>
+              <div className="plan-card__stub" aria-hidden="true">
+                <span className="plan-card__class">{PLAN_TICKETS[p.id]?.kind || 'Ticket'}</span>
+                <span className="plan-card__serial">No. EP-{String(i + 1).padStart(4, '0')}</span>
+                <span className="plan-card__notch plan-card__notch--l" /><span className="plan-card__notch plan-card__notch--r" />
+              </div>
               {isCurrent && <span className="plan-card__badge">Your plan</span>}
               <h2>{p.name}</h2>
               <p className="plan-card__price">{p.pricePkr ? <>{formatPkr(p.pricePkr)}<span> / year</span></> : 'Free'}</p>
               <p className="muted">{p.summary}</p>
               <ul className="tick-list">{p.benefits.map((b) => <li key={b}>{b}</li>)}</ul>
-              <button type="button" className={cx('btn w-100', disabled ? 'btn-ghost' : 'btn-primary')} disabled={disabled} onClick={() => select(p)}>{label}</button>
+              <button type="button" className={cx('btn w-100', disabled ? 'btn-ghost' : 'btn-primary')} disabled={disabled || Boolean(tearing)} onClick={() => choose(p)}>{label}</button>
             </article>
           );
         })}
@@ -7561,6 +8361,15 @@ function CreditsPage() {
           </ul>
         </section>
       ))}
+      <section className="credits-group phase14-support" aria-labelledby="cr-map-data">
+        <h2 id="cr-map-data" className="h-sub">The Indus line map</h2>
+        <p>The homepage’s 3D ride is drawn from real elevation and land cover, illustrated in our own colours. Landmark models are simplified studies, not survey models.</p>
+        <ul className="plain-list">
+          <li>Elevation: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener noreferrer">Terrain Tiles</a> (Mapzen, AWS Open Data), including SRTM (NASA/USGS), GMTED2010 (USGS) and ETOPO1 (NOAA).</li>
+          <li>Land cover: illustrated from <a href="https://s2maps.eu" target="_blank" rel="noopener noreferrer">Sentinel-2 cloudless 2016 by EOX IT Services GmbH</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>; contains modified Copernicus Sentinel data 2016.</li>
+          <li>Hunza detail terrain: Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA.</li>
+        </ul>
+      </section>
     </div>
   );
 }
@@ -7684,20 +8493,102 @@ function DocumentCentrePage() {
   return <DocumentCentre profile={profile} authStatus={authStatus} />;
 }
 
+/**
+ * Split-flap lettering, like a station's departures board: each cell riffles through the alphabet and
+ * lands on its letter, left to right. Screen readers get the words at once; reduced motion lands at once.
+ * `run` changes to riffle it again.
+ */
+const FLAP_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+function FlapText({ text, delay = 0, run = 0, className }) {
+  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const target = text.toUpperCase();
+  const still = reduce || import.meta.env.MODE === 'test';
+  const [shown, setShown] = useState(still ? target : target.replace(/\S/g, ' '));
+  useEffect(() => {
+    if (still) { setShown(target); return undefined; }
+    let raf = 0;
+    const start = performance.now() + delay;
+    const tick = (now) => {
+      const t = now - start;
+      let done = true;
+      const out = [...target].map((ch, i) => {
+        if (ch === ' ' || !/[A-Z0-9]/.test(ch)) return t >= i * 24 ? ch : ' ';
+        const land = 160 + i * 24;
+        if (t >= land) return ch;
+        done = false;
+        return t < 0 ? ' ' : FLAP_GLYPHS[(Math.floor(t / 40) + i * 7) % FLAP_GLYPHS.length];
+      }).join('');
+      setShown(out);
+      if (!done) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, delay, run, still]);
+  // Cells are grouped by word, so a narrow board wraps between words, never inside one.
+  const words = [];
+  let at = 0;
+  target.split(' ').forEach((w) => { words.push([at, w.length]); at += w.length + 1; });
+  return (
+    <span className={cx('flap', className)}>
+      <span className="visually-hidden">{text}</span>
+      <span className="flap__cells" aria-hidden="true">
+        {words.map(([from, len]) => (
+          <span key={from} className="flap__word">{[...shown.slice(from, from + len)].map((c, i) => <span key={i} className={cx('flap__cell', c === ' ' && 'is-blank')}>{c}</span>)}</span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+// The departures board offered in place of a missing page: the service asked for is cancelled, and the
+// rest of the site leaves from the platforms below. Hovering or focusing a row riffles it again.
+const DEPARTURES = [
+  { to: '/', name: 'The Indus line', platform: '1', status: 'Boarding' },
+  { to: '/explore', name: 'All destinations', platform: '2', status: 'On time' },
+  { to: '/map', name: 'The map', platform: '3', status: 'On time' },
+  { to: '/plan', name: 'Trip planner', platform: '4', status: 'On time' },
+  { to: '/concierge', name: 'Travel concierge', platform: '5', status: 'On time' },
+];
 function NotFoundPage() {
   useDocumentTitle('Page not found');
+  const [clock] = useState(() => new Date());
+  const at = (mins) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(clock.getTime() + mins * 60000));
+  const [replay, setReplay] = useState({});
+  const riffle = (i) => setReplay((r) => ({ ...r, [i]: (r[i] || 0) + 1 }));
   return (
-    <div className="page container-narrow">
+    <div className="page container-wide">
       <section className="trail-lost" aria-labelledby="trail-lost-title">
-        <ContourArt className="trail-lost__contours" />
-        <Compass className="trail-lost__compass" size={44} strokeWidth={1.5} aria-hidden="true" />
-        <p className="trail-lost__code">Error 404</p>
-        <h1 id="trail-lost-title" className="trail-lost__title">This trail doesn’t lead anywhere</h1>
-        <p className="trail-lost__text">The page may have moved, or the link was mistyped.</p>
-        <div className="trail-lost__actions">
-          <Link to="/" className="btn btn-primary">Go home</Link>
-          <Link to="/explore" className="btn btn-ghost">Explore destinations</Link>
-          <Link to="/map" className="btn btn-ghost"><MapIcon size={16} aria-hidden="true" /> Open the map</Link>
+        <div className="trail-lost__copy">
+          <p className="trail-lost__code">Error 404</p>
+          <h1 id="trail-lost-title" className="trail-lost__title">This trail doesn’t lead anywhere</h1>
+          <p className="trail-lost__text">The page may have moved, or the link was mistyped. Every other service is running: pick a departure.</p>
+          <Link to="/" className="btn btn-board trail-lost__home">Back to the Indus line <ArrowRight size={18} aria-hidden="true" /></Link>
+        </div>
+        <div className="departures">
+          <div className="departures__head">
+            <span className="departures__urdu" lang="ur" dir="rtl" aria-hidden="true">روانگی</span>
+            <p className="departures__title">Departures</p>
+            <time className="departures__clock" dateTime={clock.toISOString()}>{at(0)}</time>
+          </div>
+          <div className="departures__cols" aria-hidden="true"><span>Time</span><span>Destination</span><span>Plat.</span><span>Status</span></div>
+          <ol className="departures__rows">
+            <li className="departures__row is-cancelled">
+              <span className="departures__time">{at(0)}</span>
+              <FlapText className="departures__name" text="Platform 404" />
+              <span className="departures__plat">404</span>
+              <span className="departures__status">Cancelled</span>
+            </li>
+            {DEPARTURES.map((d, i) => (
+              <li key={d.to}>
+                <Link to={d.to} className="departures__row" onMouseEnter={() => riffle(i)} onFocus={() => riffle(i)}>
+                  <span className="departures__time">{at(4 + i * 5)}</span>
+                  <FlapText className="departures__name" text={d.name} delay={120 + i * 110} run={replay[i] || 0} />
+                  <span className="departures__plat"><span className="visually-hidden">Platform </span>{d.platform}</span>
+                  <span className="departures__status">{d.status}<ArrowRight size={15} aria-hidden="true" /></span>
+                </Link>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
     </div>
@@ -7785,17 +8676,23 @@ function AppDataGate({ children }) {
 // without changing any of the existing public <Route> elements below.
 function AppShell() {
   const { pathname } = useLocation();
-  const { profile } = useApp();
+  const { profile, authStatus } = useApp();
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     return <><RouteMeta pathname={pathname} /><RoutedErrorBoundary><Suspense fallback={<main role="status" aria-live="polite" className="page container-narrow">Loading administration…</main>}><AdminApp profile={profile} /></Suspense></RoutedErrorBoundary></>;
   }
+  // Everything sits behind sign-in, except the links in verification and reset emails and the credits.
+  const open = !authGateOn() || GATE_OPEN_PATHS.includes(pathname);
+  if (!open && authStatus === 'loading') return <TicketCheck />;
+  if (!open && !profile.signedIn) return <Landing />;
   return (
     <AppDataGate>{({ ready, chromeReady, pending }) => (
       <><RouteMeta pathname={pathname} ready={ready} />
+      <SplashScreen />
       <Layout catalogReady={ready} chromeReady={chromeReady}>
         <RoutedErrorBoundary>
-          {ready || pathname === '/' ? <Routes>
+          {ready || pathname === '/' || pathname === '/ride' ? <Routes>
             <Route path="/" element={<HomePage catalogReady={ready} chromeReady={chromeReady} pending={pending} />} />
+            <Route path="/ride" element={<RidePage catalogReady={ready} chromeReady={chromeReady} />} />
             <Route path="/explore" element={<ExplorePage />} />
             <Route path="/destinations/:id" element={<DestinationPage />} />
             <Route path="/packages" element={<PackagesPage />} />
@@ -7829,17 +8726,19 @@ function AppShell() {
   );
 }
 
-// Cinematic one-time entrance: shown only for the home page's first mount in a session, and
-// skipped entirely under reduced motion or save-data (those visitors go straight to the real
-// page rather than sit through a flourish). The real app mounts underneath immediately, so the
-// catalogue fetch is already in flight by the time the splash closes.
+// Cinematic one-time entrance, and the ride's preloader: shown for the home page's first mount in a
+// session (after sign-in), skipped entirely under reduced motion or save-data. The real app mounts
+// underneath immediately, so the hero builds its 3D world while the splash counts its boarding
+// progress; it opens through the "o" only once the ride is ready (or the hero has fallen back to
+// the still board), never onto a half-built scene. A visitor may still skip it.
 const SPLASH_SESSION_KEY = 'ep:splash-shown';
 const SPLASH_MIN_MS = 2200;
+const SPLASH_MAX_MS = 32000;
 const SPLASH_CLOSE_MS = 900;
 const SPLASH_WORDS = [['Explore', false], ['Pakistan', true]];
 
 function readSplashSkip(pathname) {
-  if (pathname !== '/' || typeof window === 'undefined') return true;
+  if ((pathname !== '/' && pathname !== '/ride') || typeof window === 'undefined') return true;
   const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const saveData = Boolean(window.navigator?.connection?.saveData);
   let shown = true;
@@ -7853,6 +8752,7 @@ function SplashScreen() {
   const [closing, setClosing] = useState(false);
   const [done, setDone] = useState(skip);
   const [origin, setOrigin] = useState(null);
+  const [boarding, setBoarding] = useState(() => window.__epBoarding || 0);
   const globeRef = useRef(null);
   const hostRef = useRef(null);
   const portalRef = useRef(null);
@@ -7888,16 +8788,26 @@ function SplashScreen() {
       }).catch(() => {});
     }
     const fontsReady = document.fonts?.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();
-    fontsReady.then(() => {
-      if (cancelled) return;
+    // Open from the "o" in Explore (the one true literal reading of "opens into a 3D world") once the
+    // fonts are in, the minimum beat has passed and the ride is boarded.
+    let fonts = false; let boarded = (window.__epBoarding || 0) >= 100;
+    const tryOpen = () => {
+      if (cancelled || !fonts || !boarded) return;
       const remaining = Math.max(0, SPLASH_MIN_MS - (Date.now() - start));
-      // Open from the "o" in Explore: the one true literal reading of "opens into a 3D world".
       window.setTimeout(() => { if (!cancelled) closeNow(); }, remaining);
-    });
+    };
+    fontsReady.then(() => { fonts = true; tryOpen(); });
+    const onBoarding = (e) => {
+      const pct = Number(e.detail) || 0;
+      setBoarding((b) => Math.max(b, pct));
+      if (pct >= 100 && !boarded) { boarded = true; tryOpen(); }
+    };
+    window.addEventListener('ep:boarding', onBoarding);
+    const cap = window.setTimeout(() => { if (!cancelled) closeNow(); }, SPLASH_MAX_MS);
     const onKey = (e) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') closeNow(); };
     window.addEventListener('keydown', onKey);
     try { window.sessionStorage.setItem(SPLASH_SESSION_KEY, '1'); } catch { /* private mode: it may replay */ }
-    return () => { cancelled = true; window.removeEventListener('keydown', onKey); if (disposeGlobe) disposeGlobe(); };
+    return () => { cancelled = true; window.clearTimeout(cap); window.removeEventListener('ep:boarding', onBoarding); window.removeEventListener('keydown', onKey); if (disposeGlobe) disposeGlobe(); };
   }, [skip, closeNow]);
 
   if (done) return null;
@@ -7933,11 +8843,11 @@ function SplashScreen() {
         <motion.div
           className="splash__progress-fill"
           initial={{ scaleX: 0 }}
-          animate={{ scaleX: 1 }}
-          transition={{ duration: SPLASH_MIN_MS / 1000, ease: 'linear' }}
+          animate={{ scaleX: Math.max(0.04, boarding / 100) }}
+          transition={{ duration: 0.45, ease: 'easeOut' }}
         />
       </div>
-      <p className="splash__caption" aria-hidden="true">Explore Pakistan — tap or press Esc to skip</p>
+      <p className="splash__caption" role="status">{boarding >= 100 ? 'All aboard' : `Boarding ${boarding}%`} <span aria-hidden="true">— tap or press Esc to skip</span></p>
     </div>
   );
 }
@@ -7947,7 +8857,6 @@ export function App() {
     <BrowserRouter>
       <MotionConfig reducedMotion="user">
         <AppProvider>
-          <SplashScreen />
           <AppShell />
         </AppProvider>
       </MotionConfig>

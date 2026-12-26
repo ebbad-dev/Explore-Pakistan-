@@ -20,7 +20,7 @@ vi.mock('./services/api/packages.js', () => ({ fetchAllPackages: vi.fn() }));
 const defer=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject};};
 const href=window.location.href,state=window.history.state;
 let auth,catalog,stored;
-const home=()=>screen.getByRole('heading',{level:1,name:'Pakistan, beyond the expected.'});
+const home=()=>screen.getByRole('heading',{level:1,name:'Explore Pakistan'});
 const search=()=>screen.getByRole('button',{name:'Search destinations and stories'});
 const concierge=()=>screen.getByRole('button',{name:'Plan with the concierge'});
 const packages=()=>document.querySelector('.pkg-card');

@@ -68,11 +68,11 @@ const swipe = (el, dx, dy = 0) => { fireEvent.pointerDown(el, { ...touch, client
 
 describe('FeaturedAlbum states', () => {
   it('0 records render nothing', () => { const { container } = mount([]); expect(container.querySelector('.u2-album')).toBeNull(); });
-  it('1 record: card and credits, no navigation', () => {
+  it('1 record: card only, no navigation (photo credits live in the footer)', () => {
     mount(dests().slice(0, 1));
     expect(shown()).toBe(dests()[0].name);
     expect(screen.queryByRole('button', { name: /destination/ })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Image credits' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Image credits' })).toBeNull();
   });
   it('2 records: ends are aria-disabled and the bar steps once', () => {
     mount(dests().slice(0, 2));
@@ -92,7 +92,7 @@ describe('FeaturedAlbum states', () => {
     const { container } = mount(dests());
     expect(container.querySelectorAll('.u2-album__peek a, .u2-album__peek button, .u2-album__peek [tabindex]').length).toBe(0);
     container.querySelectorAll('.u2-album__peek').forEach((p) => expect(p.getAttribute('aria-hidden')).toBe('true'));
-    expect(container.querySelectorAll('a[href], button').length).toBe(5); // card link+button, prev, next, credits
+    expect(container.querySelectorAll('a[href], button').length).toBe(4); // card link+button, prev, next (photo credits live in the footer)
   });
   it('is still operable with reduced motion', () => {
     mm((m) => m.includes('prefers-reduced-motion'));
@@ -184,25 +184,15 @@ describe('FeaturedAlbumBoundary', () => {
   });
 });
 
-/* ---------- App level: flag, access path, F1 invariants, passage gate, video ---------- */
+/* ---------- App level: flag, access path, F1 invariants, video ---------- */
 function open() { window.history.pushState({}, '', '/'); return render(<App />); }
 const ready = async () => { await settle(auth); await settle(catalog); await waitFor(() => expect(document.querySelector('.dest-card')).toBeTruthy()); };
-const spatialEnv = ({ reduce = false, compact = false, saveData = false, css = true } = {}) => {
-  vi.stubEnv('VITE_FLAG_ALBUM', '1');
-  mm((m) => (m.includes('prefers-reduced-motion') ? reduce : m.includes('max-width: 767.98px') ? compact : m.includes('min-width: 1024px')));
-  vi.stubGlobal('CSS', { supports: () => css });
-  window.requestIdleCallback = (cb) => { cb(); return 1; };
-  window.cancelIdleCallback = () => {};
-  Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'complete' });
-  if (saveData) Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
-};
-
 describe('home flag and F1 invariants', () => {
   it('flag off: existing featured grid, no album, no spatial layers', async () => {
     vi.stubEnv('VITE_FLAG_ALBUM', '0');
     open(); await ready();
     expect(document.querySelector('.featured-grid .dest-card')).toBeTruthy();
-    expect(document.querySelector('.u2-album, .u2-aperture, .u2-passage')).toBeNull();
+    expect(document.querySelector('.u2-album')).toBeNull();
     expect(within(document.getElementById('featured')).getByRole('link', { name: 'All destinations' }).getAttribute('href')).toBe('/explore');
   });
   it('flag on: one interactive album card, All destinations stays, hero poster and single h1 intact', async () => {
@@ -218,83 +208,17 @@ describe('home flag and F1 invariants', () => {
   });
 });
 
-describe('hero aperture and passage gate', () => {
-  it('renders with the flag, wide viewport, motion allowed and timeline support', async () => {
-    spatialEnv();
-    open();
-    expect(document.querySelector('.u2-aperture').getAttribute('aria-hidden')).toBe('true');
-    await ready();
-    const passage = await waitFor(() => { const p = document.querySelector('.u2-passage'); expect(p).toBeTruthy(); return p; });
-    const art = passage.querySelector('.u2-passage__stage');
-    expect(art.getAttribute('aria-hidden')).toBe('true');
-    expect(art.querySelectorAll('a, button, input, [tabindex]').length).toBe(0);
-    expect(within(passage).getByRole('link', { name: /^Open the .* guide$/ }).getAttribute('href')).toBe('/destinations/hunza');
-    expect(passage.querySelector('a[href="#featured"]')).toBeTruthy();
-    expect(passage.querySelector('.u2-passage__photo')).toBeTruthy();
-    expect(document.querySelectorAll('#main h1').length).toBe(1);
-  });
-  it.each([
-    ['reduced motion', { reduce: true }],
-    ['compact viewport', { compact: true }],
-    ['saveData', { saveData: true }],
-    ['no scroll-timeline support', { css: false }],
-  ])('is absent for %s', async (_n, opts) => {
-    spatialEnv(opts);
-    open(); await ready();
-    expect(document.querySelector('.u2-aperture')).toBeNull();
-    expect(document.querySelector('.hero__poster')).toBeTruthy();
-    const passage = document.querySelector('.u2-passage');
-    expect(within(passage).getByRole('heading', { level: 2 }).textContent).toBe('Start with the sky. Arrive in Hunza Valley.');
-    expect(within(passage).getByRole('link', { name: /^Open the .* guide$/ }).getAttribute('href')).toBe('/destinations/hunza');
-    expect(within(passage).getByRole('link', { name: /^Skip to featured places/ }).getAttribute('href')).toBe('#featured');
-    expect(passage.querySelector('.u2-passage__stage').querySelectorAll('a, button, input, [tabindex]').length).toBe(0);
-    if (opts.css === false) { // no native timelines: the lazy timeline is the equivalent on a capable desktop
-      await waitFor(() => expect(passage.dataset.motion).toBe('on'));
-      expect(motionLib.gsap.timeline).toHaveBeenCalled();
-    } else {
-      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-      expect(motionLib.gsap.context).not.toHaveBeenCalled();
-      expect(passage.dataset.motion).toBeUndefined();
-    }
-    if (opts.saveData) {
-      expect(passage.hasAttribute('data-lite')).toBe(true);
-      expect(passage.querySelector('.u2-passage__photo')).toBeNull();
-    }
-  });
-});
-
-describe('passage defaults and motion lifecycle', () => {
-  it('is on with the album when the flag is unspecified, without motion on an incapable viewport', async () => {
+describe('album flag defaults', () => {
+  it('is on when the flag is unspecified', async () => {
     vi.stubEnv('VITE_FLAG_ALBUM', '');
     open(); await ready();
     expect(document.querySelector('.u2-album')).toBeTruthy();
-    expect(document.querySelector('.u2-passage')).toBeTruthy();
-    expect(document.querySelector('.u2-aperture')).toBeNull();
-    expect(motionLib.gsap.context).not.toHaveBeenCalled();
   });
   it.each(['false', 'maybe'])('stays off for the flag value %s', async (value) => {
     vi.stubEnv('VITE_FLAG_ALBUM', value);
     open(); await ready();
     expect(document.querySelector('.featured-grid')).toBeTruthy();
-    expect(document.querySelector('.u2-album, .u2-passage')).toBeNull();
-  });
-  it('starts the timeline on a capable desktop and reverts it on unmount', async () => {
-    spatialEnv();
-    const { unmount } = open(); await ready();
-    await waitFor(() => expect(document.querySelector('.u2-passage').dataset.motion).toBe('on'));
-    expect(motionLib.gsap.registerPlugin).toHaveBeenCalledWith(motionLib.ScrollTrigger);
-    unmount();
-    expect(motionLib.revert).toHaveBeenCalled();
-  });
-  it('keeps the static passage when the motion library fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    motionLib.gsap.context.mockImplementation(() => { throw new Error('motion failed'); });
-    spatialEnv();
-    open(); await ready();
-    await waitFor(() => expect(motionLib.gsap.context).toHaveBeenCalled());
-    const passage = document.querySelector('.u2-passage');
-    await waitFor(() => expect(passage.dataset.motion).toBeUndefined());
-    expect(within(passage).getByRole('link', { name: /^Open the .* guide$/ })).toBeTruthy();
+    expect(document.querySelector('.u2-album')).toBeNull();
   });
 });
 
@@ -339,10 +263,10 @@ describe('hero video', () => {
 });
 
 describe('media and CSS contracts', () => {
-  it('preserves the existing hero video and ambient sound, rejects unapproved remote sources', async () => {
+  it('preserves the existing hero video, drops the recorded bird loop, rejects unapproved remote sources', async () => {
     const { HERO_MEDIA: real } = await vi.importActual('./data/content.js');
     expect(real.video).toBe('https://videos.pexels.com/video-files/29278952/12628629_3840_2160_30fps.mp4');
-    expect(real.audio).toBe('/audio/nature-peaceful.m4a');
+    expect(real.audio).toBeUndefined(); // the journey sound is synthesised (utils/rideSound.js)
     expect(real.poster).toBeTruthy();
     expect(isSupportedHeroVideo(real.video)).toBe(true);
     expect(isSupportedHeroVideo('/__u2-test-hero.mp4')).toBe(true);
@@ -351,22 +275,10 @@ describe('media and CSS contracts', () => {
   });
   const css = readFileSync(resolve(process.cwd(), 'src/style.css'), 'utf8');
   const u2 = css.slice(css.indexOf('/* U2:BEGIN'), css.indexOf('/* U2:END */'));
-  const albumCss = u2.slice(0, u2.indexOf('/* Hero passage'));
   it('keeps vertical pan native, no clip-path on the album, no snap/hijack/external urls', () => {
     expect(u2.length).toBeGreaterThan(500);
     expect(u2).toContain('touch-action: pan-y');
-    expect(albumCss.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/(?:^|[;{])\s*(?:-webkit-)?clip-path\s*:/i);
+    expect(u2.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/(?:^|[;{])\s*(?:-webkit-)?clip-path\s*:/i);
     expect(u2).not.toMatch(/url\(|https?:|scroll-snap|overscroll-behavior|scroll-behavior|position: sticky/);
-  });
-  it('keeps the story sticky only while motion is active, with no hijacking or external assets', () => {
-    const motionCss = css.slice(css.indexOf('/* U2-MOTION:BEGIN'), css.indexOf('/* U2-MOTION:END */'));
-    expect(motionCss.length).toBeGreaterThan(500);
-    expect(motionCss).not.toMatch(/url\(|https?:|scroll-snap|overscroll-behavior|scroll-behavior/);
-    expect(motionCss.match(/position: sticky/g)).toHaveLength(1);
-    expect(motionCss).toContain("[data-motion='on'] .u2-story__pin { position: sticky");
-  });
-  it('gates the spatial layer on timelines, wide viewport and no-preference motion', () => {
-    expect(u2).toMatch(/@supports \(animation-timeline: view\(\)\)/);
-    expect(u2).toContain('(min-width: 1024px) and (min-height: 601px) and (prefers-reduced-motion: no-preference)');
   });
 });

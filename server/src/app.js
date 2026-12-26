@@ -74,7 +74,10 @@ export function createApp() {
     '/api',
     rateLimit({
       windowMs: 15 * 60 * 1000,
-      limit: 300,
+      // Raised from 300: a class or office behind one shared address (one IP for everyone) browsing at
+      // once could reach 300 within minutes, since every page load makes several catalogue calls. The
+      // brute-force limits on sign-in and registration (auth.routes.js) are unchanged in what they count.
+      limit: 3000,
       standardHeaders: true,
       legacyHeaders: false,
       skip: () => env.nodeEnv === 'test',

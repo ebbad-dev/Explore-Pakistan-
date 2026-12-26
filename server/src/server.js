@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import { demoAccountsEnabled, ensureDemoAccounts } from './services/demoAccounts.js';
 
 async function connectDb() {
   if (!env.mongoUri) {
@@ -16,6 +17,12 @@ async function connectDb() {
     console.log('[server] MongoDB connected');
   } catch (err) {
     console.error('[server] MongoDB connection failed:', err.message);
+    return;
+  }
+  // The public demo logins, on a demo deployment only (see services/demoAccounts.js). A failure here
+  // never stops the server: the site simply runs without them.
+  if (demoAccountsEnabled(env)) {
+    await ensureDemoAccounts().catch((err) => console.error('[demo] could not prepare the demo accounts:', err.message));
   }
 }
 

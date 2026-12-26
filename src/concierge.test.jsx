@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react';
 
 vi.mock('./services/api/hydrateAppData.js', () => ({
   hydrateAppData: () => Promise.resolve({ destinationCount: 0, packageCount: 0 }),
@@ -71,7 +71,9 @@ describe('Concierge conversation (Phase 10F)', () => {
     send('Plan a 3-day trip to Hunza.');
     await waitFor(() => expect(screen.getByText('Here is a 3-day Hunza plan.')).toBeTruthy());
 
-    expect(screen.getByText('Hunza — 3 days')).toBeTruthy();
+    // The card in the conversation carries the plan's title, and the ticket beside it prints the same title.
+    expect(within(screen.getByRole('region', { name: 'Chat messages' })).getByText('Hunza — 3 days')).toBeTruthy();
+    expect(within(screen.getByRole('complementary', { name: 'Trip context' })).getByRole('heading', { name: 'Hunza — 3 days' })).toBeTruthy();
     expect(screen.getByText('Suggested itinerary — not yet saved to your trips.')).toBeTruthy();
     const meta = document.querySelector('.itinerary-proposal__meta');
     expect(meta.textContent).toContain('3 days');

@@ -19,7 +19,7 @@ const openMenu = () => {
   fireEvent.click(opener);
   return { opener, dialog: screen.getByRole('dialog', { name: 'Menu' }) };
 };
-const MENU_ROUTES = ['/', '/explore', '/partners?type=accommodation', '/map', '/stories', '/quiz', '/plan', '/concierge', '/toolkit', '/compare', '/saved', '/account', '/membership', '/contact'];
+const MENU_ROUTES = ['/', '/ride', '/explore', '/partners?type=accommodation', '/map', '/stories', '/quiz', '/plan', '/concierge', '/toolkit', '/compare', '/saved', '/account', '/membership', '/contact'];
 
 beforeEach(() => {
   session.user = null;
@@ -77,7 +77,7 @@ describe('Phase 14.1 mobile menu', () => {
 describe('Phase 14.1 hero', () => {
   it('shows the search form and calls to action without a delayed wrapper', async () => {
     renderAt('/');
-    const title = await screen.findByRole('heading', { level: 1, name: 'Pakistan, beyond the expected.' });
+    const title = await screen.findByRole('heading', { level: 1, name: 'Explore Pakistan' });
     const hero = title.closest('.hero');
     const form = within(hero).getByRole('search');
     for (let node = form; node !== hero; node = node.parentElement) {
@@ -125,7 +125,9 @@ describe('Phase 14.1 not found and motion', () => {
     renderAt('/secret-trail-123?token=abc');
     const title = await screen.findByRole('heading', { level: 1, name: 'This trail doesn’t lead anywhere' });
     const section = title.closest('section');
-    expect(hrefs(section)).toEqual(['/', '/explore', '/map']);
+    // The way home, then the departures board: every row leads somewhere real.
+    expect(hrefs(section)).toEqual(['/', '/', '/explore', '/map', '/plan', '/concierge']);
+    expect(within(section).getByText('Cancelled')).toBeTruthy();
     expect(within(section).getByText('Error 404')).toBeTruthy();
     await waitFor(() => expect(document.title).toBe('Page not found · Explore Pakistan'));
     expect(document.head.querySelector('meta[name="robots"]').getAttribute('content')).toBe('noindex');

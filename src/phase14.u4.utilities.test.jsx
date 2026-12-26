@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent, within, act } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DESTINATIONS } from './data/destinations.js';
@@ -41,7 +41,7 @@ function send(text) {
 const dump = () => Object.keys(window.localStorage).map((k) => window.localStorage.getItem(k)).join('|');
 
 describe('U4 concierge', () => {
-  it('renders the premium composer, live region, suggestions and an honest voice note', async () => {
+  it('renders the composer, live region and suggestions, with no fine print under the input', async () => {
     await renderAt('/concierge');
     await screen.findByLabelText('Message the concierge');
     const root = document.querySelector('.phase14-utility--chat');
@@ -52,7 +52,47 @@ describe('U4 concierge', () => {
     expect(screen.getByLabelText('Send').disabled).toBe(true);
     expect(screen.getByText('Where would you like to go?')).toBeTruthy();
     expect(root.querySelectorAll('.suggestion-chip').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Voice input isn.t offered/)).toBeTruthy();
+    expect(screen.queryByText(/Voice input isn.t offered/)).toBeNull();
+    // The input's hints stay available to screen readers.
+    expect(document.getElementById('concierge-input-hint').className).toContain('visually-hidden');
+    // No speech recognition in this browser: no microphone button.
+    expect(screen.queryByRole('button', { name: 'Type by voice' })).toBeNull();
+  });
+
+  it('types by voice: says once where speech is transcribed, then fills the composer as words are heard', async () => {
+    const made = [];
+    class FakeRecognition {
+      constructor() { made.push(this); this.started = false; }
+      start() { this.started = true; }
+      stop() { this.onend?.(); }
+      abort() {}
+    }
+    window.SpeechRecognition = FakeRecognition;
+    try {
+      await renderAt('/concierge');
+      const input = await screen.findByLabelText('Message the concierge');
+      fireEvent.change(input, { target: { value: 'Plan' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Type by voice' }));
+      // First use: the note on where the words are made, before anything listens.
+      expect(screen.getByText(/never receives the audio/)).toBeTruthy();
+      expect(made.length).toBe(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Start speaking' }));
+      await waitFor(() => expect(made[0]?.started).toBe(true));
+      expect(made[0].lang).toBe('en-US');
+      expect(window.localStorage.getItem('ep:voice-consent')).toBe('1');
+      const heard = (text, isFinal) => act(() => { made[0].onresult({ resultIndex: 0, results: [Object.assign([{ transcript: text }], { isFinal })] }); });
+      // Words typed before speaking are kept; heard words follow them, interim ones included.
+      heard('five days in Hunza', false);
+      expect(input.value).toBe('Plan five days in Hunza');
+      expect(screen.getByText(/Listening/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'اردو' }));
+      await waitFor(() => expect(made[1]?.lang).toBe('ur-PK'));
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(screen.queryByText(/Listening/)).toBeNull());
+      expect(sendMock).not.toHaveBeenCalled(); // the words wait for the person to check and send
+    } finally {
+      delete window.SpeechRecognition;
+    }
   });
 
   it('sends Urdu text unchanged and renders messages direction-aware', async () => {

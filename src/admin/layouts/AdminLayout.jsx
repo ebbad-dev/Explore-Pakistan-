@@ -117,8 +117,9 @@ export function AdminLayout({ children }) {
     <div className="admin-shell">
       <aside id="admin-sidebar" ref={sidebarRef} className={`admin-sidebar ${navOpen ? 'is-open' : ''}`}>
         <div className="admin-sidebar-brand">
+          <span className="admin-sidebar-urdu" lang="ur" dir="rtl" aria-hidden="true">ایکسپلور پاکستان</span>
           <span className="admin-sidebar-title">Explore Pakistan</span>
-          <span className="admin-sidebar-subtitle">Administration</span>
+          <span className="admin-sidebar-subtitle">Control room</span>
         </div>
         <nav className="admin-nav" aria-label="Admin sections">
           {NAV_GROUPS.map((group) => (

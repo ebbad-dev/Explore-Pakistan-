@@ -11,3 +11,7 @@ __pycache__/
 *.py[cod]
 test-results
 playwright-report
+
+# Design-tool scratch
+.impeccable/
+PRODUCT.md
