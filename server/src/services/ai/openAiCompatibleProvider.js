@@ -1,9 +1,10 @@
 import { ConciergeProviderError } from './aiProvider.js';
 
 // A second LLM behind the same interface as Groq: Gemini or OpenRouter, both of which speak the OpenAI chat format.
+// Free OpenRouter models come and go or get busy, so it is given a list and moves to the next by itself.
 const PRESETS = {
-  gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
-  openrouter: { baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-oss-20b:free' },
+  gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['gemini-3.5-flash-lite'] },
+  openrouter: { baseUrl: 'https://openrouter.ai/api/v1', models: ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'z-ai/glm-5.3:free'] },
 };
 
 // Gemini's function schemas reject JSON-schema type arrays, so `[type, 'null']` goes back to a single type.
@@ -21,7 +22,8 @@ export function createOpenAiCompatibleProvider({ kind, apiKey, model, timeoutMs 
   const preset = PRESETS[kind];
   if (!preset) throw new Error(`Unknown fallback LLM "${kind}"`);
   if (!apiKey) throw new Error('createOpenAiCompatibleProvider requires apiKey');
-  const useModel = model || preset.model;
+  // GEMINI_MODEL / OPENROUTER_MODEL may name one model or a comma-separated list.
+  const useModels = model ? String(model).split(',').map((m) => m.trim()).filter(Boolean) : preset.models;
 
   return {
     name: kind,
@@ -34,7 +36,8 @@ export function createOpenAiCompatibleProvider({ kind, apiKey, model, timeoutMs 
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
           body: JSON.stringify({
-            model: useModel,
+            model: useModels[0],
+            ...(kind === 'openrouter' && useModels.length > 1 ? { models: useModels } : {}),
             messages: [{ role: 'system', content: instructions }, ...messages],
             max_tokens: maxOutputTokens,
             ...(tools?.length && !finalCall ? { tools: plainTools(tools) } : {}),

@@ -109,8 +109,21 @@ describe('fallback LLM and provider chain', () => {
     expect(out.text).toBe('Hello');
     const body = JSON.parse(fetchImpl.mock.calls[0][1].body);
     expect(fetchImpl.mock.calls[0][0]).toContain('generativelanguage.googleapis.com');
-    expect(body.model).toBe('gemini-2.5-flash');
+    expect(body.model).toBe('gemini-3.5-flash-lite');
+    expect(body.models).toBeUndefined();
     expect(body.tools[0].function.parameters.properties.a).toEqual({ type: 'string', enum: ['x'] });
+  });
+
+  it('gives OpenRouter a list of free models to move through, or the ones named in its setting', async () => {
+    const fetchImpl = vi.fn(async () => okBody({ role: 'assistant', content: 'hi' }));
+    await createOpenAiCompatibleProvider({ kind: 'openrouter', apiKey: 'k', fetchImpl }).generateReply({ messages: [], instructions: 's' });
+    const preset = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(preset.models.length).toBeGreaterThan(1);
+    expect(preset.model).toBe(preset.models[0]);
+    await createOpenAiCompatibleProvider({ kind: 'openrouter', apiKey: 'k', model: 'a/one:free, b/two:free', fetchImpl }).generateReply({ messages: [], instructions: 's' });
+    expect(JSON.parse(fetchImpl.mock.calls[1][1].body)).toMatchObject({ model: 'a/one:free', models: ['a/one:free', 'b/two:free'] });
+    await createOpenAiCompatibleProvider({ kind: 'openrouter', apiKey: 'k', model: 'only/one', fetchImpl }).generateReply({ messages: [], instructions: 's' });
+    expect(JSON.parse(fetchImpl.mock.calls[2][1].body).models).toBeUndefined();
   });
 
   it('maps tool calls into the shared shape', async () => {
