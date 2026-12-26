@@ -167,7 +167,7 @@ export function AdminLayout({ children }) {
           <div className="admin-topbar-user" role="group" aria-label="Signed-in account">
             <span className="admin-topbar-name" title={profile.name}>{profile.name}</span>
             <span className="admin-role-pill">Admin</span>
-            {profile.email === 'admin@explorepakistan.example' && <span className="admin-demo-pill" title="Public demo account: changes are switched off as a safeguard">Demo · view only</span>}
+            {profile.email === 'admin@explorepakistan.example' && <span className="admin-demo-pill" title="Public demo account: changes are switched off and travellers’ personal details are hidden, as a safeguard">Demo · view only</span>}
             {onSignOut && (
               <button type="button" className="admin-signout" onClick={signOut} disabled={signingOut} aria-label="Sign out">
                 <LogOut size={16} aria-hidden="true" />

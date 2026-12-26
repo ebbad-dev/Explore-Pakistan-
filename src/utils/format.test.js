@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel,
+  formatPkr, formatDate, addDaysIso, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel,
 } from './format.js';
 
 // Characterization tests: pin down current behavior before/during Phase 1 extraction and later refactors
@@ -16,6 +16,18 @@ describe('formatPkr', () => {
     expect(formatPkr(NaN)).toBe('—');
     expect(formatPkr(Infinity)).toBe('—');
     expect(formatPkr(undefined)).toBe('—');
+  });
+});
+
+describe('addDaysIso', () => {
+  it('keeps the start date for day one and counts on from there, across months and years', () => {
+    expect(addDaysIso('2027-04-10', 0)).toBe('2027-04-10');
+    expect(addDaysIso('2027-04-30', 1)).toBe('2027-05-01');
+    expect(addDaysIso('2027-12-31', 1)).toBe('2028-01-01');
+    expect(addDaysIso('2028-02-28', 1)).toBe('2028-02-29');
+  });
+  it('returns an empty string for a date it cannot read', () => {
+    expect(addDaysIso('', 0)).toBe('');
   });
 });
 

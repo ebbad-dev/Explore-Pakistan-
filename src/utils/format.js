@@ -9,6 +9,12 @@ export const formatDate = (iso) => {
   const d = new Date(`${iso}T00:00:00`);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 };
+// A calendar date some days after an ISO date. Works in UTC throughout, so no time zone can move it to the day before.
+export const addDaysIso = (iso, days) => {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  const at = new Date(Date.UTC(y, m - 1, d + days));
+  return Number.isNaN(at.getTime()) ? '' : at.toISOString().slice(0, 10);
+};
 export const cx = (...parts) => parts.filter(Boolean).join(' ');
 export const uid = (prefix = 'id') => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 export const toNumber = (v, fallback = 0) => {

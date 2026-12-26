@@ -58,7 +58,7 @@ import { PAKISTAN_BORDER } from './data/pakistanBorder.js';
 import { buildTimeline, sampleTimeline, progressForStop, plateAt, railAt, DIVE_OPEN } from './components/indusTimeline.js';
 import { rideSound } from './utils/rideSound.js';
 import { useVoiceTyping, voiceConsent, onDeviceAvailable, VOICE_LANGS } from './utils/voiceTyping.js';
-import { formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel } from './utils/format.js';
+import { formatPkr, formatDate, addDaysIso, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel } from './utils/format.js';
 
 import { PRICE_BASIS_LABEL, EMPTY_FILTERS, FILTER_KEYS, DEFAULT_BUDGET, getDestination, getPackage, getStory, getPlan, packagesFor, lowestPrice, mapsSearchUrl, mapsDirectionsUrl, mapsRouteUrl, matchesQuery, filterDestinations, sortDestinations, filtersFromParams, filtersToParams, buildSearchResults, rankDestinations, calculateBudget, memberPrice, newDay, newTrip, tripDestinationIds, tripBudget, moveItem, buildPackingList } from './utils/domain.js';
 import { TRANSPORT_MODES, getTransportMode, estimateTripTransport } from './utils/transport.js';
@@ -202,8 +202,10 @@ function ExternalA({ href, children, className, ...rest }) {
   );
 }
 
-function Eyebrow({ children, tone }) {
-  return <p className={cx('eyebrow', tone && `eyebrow--${tone}`)}>{children}</p>;
+// The label over a heading; at the head of a page it also carries the page's name in Urdu, as a station's nameboard does.
+function Eyebrow({ children, tone, urdu }) {
+  const label = <p className={cx('eyebrow', tone && `eyebrow--${tone}`)}>{children}</p>;
+  return urdu ? <>{label}<span className="page-head__urdu" lang="ur" dir="rtl" aria-hidden="true">{urdu}</span></> : label;
 }
 
 function SectionHeading({ eyebrow, title, lead, action, id, tone }) {
@@ -639,7 +641,7 @@ function AppProvider({ children }) {
 
   const notify = useCallback((text, opts = {}) => {
     const id = uid('toast');
-    setToasts((t) => [...t.slice(-2), { id, text, ...opts }]);
+    setToasts((t) => [...t.filter((x) => !opts.group || x.group !== opts.group).slice(-1), { id, text, ...opts }]);
     window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), opts.duration || 4200);
   }, []);
   const dismissToast = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
@@ -758,7 +760,7 @@ function AppProvider({ children }) {
       notify('You can compare up to 3 places. Remove one to add another.', { tone: 'warn', action: { label: 'Open comparison', to: '/compare' } });
     } else {
       setComparison((prev) => [...prev.filter((x) => x !== id), id].slice(0, 3));
-      if (announce) notify(`Added ${d.name} to comparison`, { action: { label: 'Compare now', to: '/compare' } });
+      if (announce) notify(`Added ${d.name} to comparison`, { group: 'compare', action: { label: 'Compare now', to: '/compare' } });
     }
   }, [comparisonRaw, setComparison, notify]);
 
@@ -1335,6 +1337,15 @@ function SiteHeader({ onSearch, catalogReady }) {
 }
 
 // Search dialog
+const SEARCH_ICONS = { Region: MapIcon, Category: Compass };
+function SearchThumb({ item }) {
+  const story = item.type === 'Story' && getStory(item.id);
+  const image = story ? storyImage(story) : ['Destination', 'Popular'].includes(item.type) ? destinationMedia(item.id).hero : null;
+  if (image) return <MediaImage image={image} alt="" className="search-result__thumb" eager sizes="84px" />;
+  const Icon = SEARCH_ICONS[item.type] || MapPinned;
+  return <span className="search-result__thumb search-result__thumb--sign"><Icon size={22} aria-hidden="true" /></span>;
+}
+
 function SearchDialog({ open, onClose }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -1382,6 +1393,7 @@ function SearchDialog({ open, onClose }) {
         {items.map((item, i) => (
           <li key={`${item.type}-${item.id}`} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
             <button type="button" className={cx('search-result', i === active && 'is-active')} onMouseEnter={() => setActive(i)} onClick={() => go(item)} tabIndex={-1}>
+              <SearchThumb item={item} />
               <span className="search-result__type">{item.type}</span>
               <span className="search-result__label">{item.label}</span>
               <span className="search-result__sub">{item.sub}</span>
@@ -1655,7 +1667,9 @@ function CursorTag() {
     };
     const move = (e) => {
       tx = e.clientX; ty = e.clientY;
-      const next = e.target.closest?.('[data-cursor]')?.getAttribute('data-cursor') || '';
+      const host = e.target.closest?.('[data-cursor]');
+      // A button inside the card does something else, so the tag steps aside there.
+      const next = host && !e.target.closest('button, input, select, textarea, label') ? host.getAttribute('data-cursor') : '';
       if (next !== label) {
         if (!label) { x = tx; y = ty; }
         label = next;
@@ -1666,8 +1680,9 @@ function CursorTag() {
     };
     const leave = () => { label = ''; el.classList.remove('is-on'); };
     document.addEventListener('pointermove', move, { passive: true });
+    document.addEventListener('click', leave, true);
     document.documentElement.addEventListener('pointerleave', leave);
-    return () => { cancelAnimationFrame(raf); document.removeEventListener('pointermove', move); document.documentElement.removeEventListener('pointerleave', leave); };
+    return () => { cancelAnimationFrame(raf); document.removeEventListener('pointermove', move); document.removeEventListener('click', leave, true); document.documentElement.removeEventListener('pointerleave', leave); };
   }, []);
   return <div ref={ref} className="cursor-tag" aria-hidden="true"><span /></div>;
 }
@@ -1781,12 +1796,13 @@ function PackageCard({ pkg, compact }) {
   }, [params, pkg.id]);
   return (
     <article className={cx('pkg-card', compact && 'pkg-card--compact')} data-cursor="See the rate">
+      {!compact && dests[0] && <div className="pkg-card__media"><DestinationImage destination={dests[0]} sizes="(max-width: 767px) 92vw, 420px" /></div>}
       <div className="pkg-card__top">
         <p className="pkg-card__operator">{pkg.operatorName}</p>
         <h3 className="pkg-card__title">{pkg.title}</h3>
         <p className="pkg-card__dests">{dests.map((d, i) => <Fragment key={d.id}>{i > 0 && ' + '}<Link to={`/destinations/${d.id}`}>{d.name}</Link></Fragment>)}</p>
       </div>
-      <PriceTag pkg={pkg} />
+      <div className="pkg-card__stub"><PriceTag pkg={pkg} /></div>
       {member && (
         <p className="pkg-card__member"><Crown size={14} aria-hidden="true" /> {member.plan.name}: <s>{formatPkr(member.base)}</s> <strong>{formatPkr(member.price)}</strong> <span className="muted">(proposed member saving)</span></p>
       )}
@@ -1845,6 +1861,11 @@ function PackageDetails({ pkg }) {
     </div>
   );
 }
+
+const phoneHint = (profile, method) => {
+  const need = method === 'email' ? 'Optional' : 'Required for this contact method';
+  return DEMO_ACCOUNTS.some((a) => a.email === profile.email) ? `${need}. Everyone shares this demo account, so please make one up.` : need;
+};
 
 // Booking inquiry — never a reservation or payment: this only sends Explore Pakistan a request to review and
 function BookingInquiryForm({ pkg }) {
@@ -1955,7 +1976,7 @@ function BookingInquiryForm({ pkg }) {
           <option value="whatsapp">WhatsApp</option>
         </select>
       </Field>
-      <Field label="Contact phone" error={errors.customerPhone} hint={form.preferredContactMethod === 'email' ? 'Optional' : 'Required for this contact method'}>
+      <Field label="Contact phone" error={errors.customerPhone} hint={phoneHint(profile, form.preferredContactMethod)}>
         <input type="tel" value={form.customerPhone} onChange={set('customerPhone')} />
       </Field>
       <Field label="Additional requirements">
@@ -2081,7 +2102,7 @@ function SupplierEnquiryForm({ supplier, sourceTripId, sourceDestinationSlug, on
           <option value="whatsapp">WhatsApp</option>
         </select>
       </Field>
-      <Field label="Contact phone" error={errors.customerPhone} hint={form.preferredContactMethod === 'email' ? 'Optional' : 'Required for this contact method'}>
+      <Field label="Contact phone" error={errors.customerPhone} hint={phoneHint(profile, form.preferredContactMethod)}>
         <input type="tel" value={form.customerPhone} onChange={set('customerPhone')} />
       </Field>
       <Field label="What do you need from this supplier?" error={errors.serviceRequirements}>
@@ -2682,12 +2703,16 @@ const ATLAS_CORRIDORS = [
 const ATLAS_TOUR = ['makli-thatta', 'mohenjo-daro', 'lahore', 'islamabad', 'fairy-meadows', 'skardu', 'hunza'];
 const ATLAS_SPINE_MS = 9000;
 
-function SchematicMap({ highlight }) {
+function SchematicMap({ highlight, stops = null }) {
   const reduce = useReducedMotion();
   const ref = useRef(null);
   const [inView, setInView] = useState(false);
   const [tour, setTour] = useState(0);
   const [pointed, setPointed] = useState(null);
+  const own = stops?.length ? stops : null;
+  const corridors = own ? [own] : ATLAS_CORRIDORS;
+  const tourIds = own || ATLAS_TOUR;
+  const canTravel = corridors[0].length > 1;
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver !== 'function') { setInView(true); return undefined; }
@@ -2698,15 +2723,16 @@ function SchematicMap({ highlight }) {
   // The readout steps through the line's main stops while the board is on screen and nothing is pointed at.
   useEffect(() => {
     if (reduce || !inView || pointed) return undefined;
-    const id = setInterval(() => setTour((t) => (t + 1) % ATLAS_TOUR.length), 2400);
+    const id = setInterval(() => setTour((t) => t + 1), 2400);
     return () => clearInterval(id);
   }, [reduce, inView, pointed]);
   const byId = (id) => DESTINATIONS.find((d) => d.id === id);
   const corridorD = (ids) => atlasPath(ids.map(byId).filter(Boolean).map((d) => [d.coords.lng, d.coords.lat]));
-  const activeId = highlight || pointed || ATLAS_TOUR[tour];
+  const activeId = highlight || pointed || tourIds[tour % tourIds.length];
+  const stopNo = own ? own.indexOf(activeId) + 1 : 0;
   const active = byId(activeId);
   return (
-    <div ref={ref} className={cx('schematic-map', 'atlas', inView && 'is-drawn', reduce && 'is-still')} role="group" aria-label="Destinations on a map of Pakistan">
+    <div ref={ref} className={cx('schematic-map', 'atlas', own && 'atlas--trip', inView && 'is-drawn', reduce && 'is-still')} role="group" aria-label={own ? 'Your trip on a map of Pakistan' : 'Destinations on a map of Pakistan'}>
       <svg className="schematic-map__route-svg atlas__svg" viewBox={`0 0 ${ATLAS_W} ${ATLAS_H}`} aria-hidden="true" focusable="false">
         <g className="atlas__grid">
           {[24, 26, 28, 30, 32, 34, 36].map((lat) => { const [, y] = atlasXY(ATLAS_B.minLng, lat); return <line key={lat} x1="0" x2={ATLAS_W} y1={y} y2={y} />; })}
@@ -2721,11 +2747,11 @@ function SchematicMap({ highlight }) {
         <path className="atlas__border" d={ATLAS_BORDER_D} pathLength="1" />
         <path className="atlas__indus" d={ATLAS_INDUS_D} pathLength="1" />
         <text className="atlas__river-name" x={atlasXY(70.15, 30.2)[0]} y={atlasXY(70.15, 30.2)[1]}>Indus</text>
-        {ATLAS_CORRIDORS.map((ids, i) => <path key={`h${i}`} className="atlas__route-halo" d={corridorD(ids)} />)}
-        {ATLAS_CORRIDORS.map((ids, i) => <path key={ids.join('-')} id={i === 0 ? 'atlas-spine' : undefined} className={cx('schematic-map__route-line', 'atlas__route', i === 0 && 'atlas__route--spine')} d={corridorD(ids)} style={{ '--i': i }} />)}
-        {!reduce && inView && (
-          <g className="atlas__lamp">
-            <path className="atlas__trail" d={corridorD(ATLAS_CORRIDORS[0])} pathLength="100" strokeDasharray="9 91">
+        {corridors.map((ids, i) => <path key={`h${i}`} className="atlas__route-halo" d={corridorD(ids)} />)}
+        {corridors.map((ids, i) => <path key={ids.join('-')} id={i === 0 ? 'atlas-spine' : undefined} className={cx('schematic-map__route-line', 'atlas__route', i === 0 && 'atlas__route--spine')} d={corridorD(ids)} style={{ '--i': i }} />)}
+        {!reduce && inView && canTravel && (
+          <g className="atlas__lamp" key={corridors[0].join('-')}>
+            <path className="atlas__trail" d={corridorD(corridors[0])} pathLength="100" strokeDasharray="9 91">
               <animate attributeName="stroke-dashoffset" from="109" to="9" dur={`${ATLAS_SPINE_MS}ms`} repeatCount="indefinite" />
             </path>
             <circle className="atlas__lamp-halo" r="7">
@@ -2739,7 +2765,7 @@ function SchematicMap({ highlight }) {
       </svg>
       {active && (
         <div className="atlas__readout" aria-hidden="true">
-          <span className="atlas__readout-k">Now showing</span>
+          <span className="atlas__readout-k">{stopNo ? `Stop ${stopNo} of ${own.length}` : 'Now showing'}</span>
           <strong key={active.id} className="atlas__readout-name">{active.name}</strong>
           <span className="atlas__readout-meta">{regionName(active.region)} · <span className="coord">{formatCoords(active.coords)}</span></span>
         </div>
@@ -2750,7 +2776,7 @@ function SchematicMap({ highlight }) {
           <Link
             key={d.id}
             to={`/destinations/${d.id}`}
-            className={cx('schematic-map__dot', d.id === activeId && 'is-on')}
+            className={cx('schematic-map__dot', d.id === activeId && 'is-on', own && !own.includes(d.id) && 'is-elsewhere')}
             style={{ left: `${(x / ATLAS_W) * 100}%`, top: `${(y / ATLAS_H) * 100}%`, '--i': i }}
             onPointerEnter={() => setPointed(d.id)}
             onPointerLeave={() => setPointed(null)}
@@ -3324,7 +3350,7 @@ function ExplorePage() {
   return (
     <div className='page page--explore'>
       <header className='page-head page-head--u3 container-wide'>
-        <Eyebrow>Explore</Eyebrow>
+        <Eyebrow urdu="دریافت">Explore</Eyebrow>
         <h1>Find your place in Pakistan</h1>
         <div className='explore-search'>
           <DestinationAutocomplete value={filters.q} onChange={(q) => setFilters((f) => ({ ...f, q }))} onPick={(d) => navigate(`/destinations/${d.id}`)} />
@@ -4235,7 +4261,7 @@ function PackagesPage() {
   return (
     <div className='page container-wide page--packages'>
       <header className='page-head page-head--plain packages-head'>
-        <Eyebrow>Tour rates</Eyebrow>
+        <Eyebrow urdu="سفری نرخ">Tour rates</Eyebrow>
         <h1>Published starting rates</h1>
         <p className='page-lead'>Each rate comes from a named operator’s own website, checked on {formatDate(PRICE_SNAPSHOT_DATE)}. They are starting points for comparison — not quotes, and not a guarantee of availability.</p>
       </header>
@@ -4311,10 +4337,10 @@ const MAP_STYLES = [
 ];
 
 // Map fallback
-function MapFallback({ destinations, state }) {
+function MapFallback({ destinations, state, ordered = false }) {
   return (
     <div className="map-fallback" role="region" aria-label="Map unavailable — destination list">
-      {state !== 'loading' && <SchematicMap />}
+      {state !== 'loading' && <SchematicMap stops={ordered ? destinations.map((d) => d.id) : null} />}
       <div className="map-fallback__head">
         <MapPinned size={22} aria-hidden="true" />
         <div>
@@ -4722,7 +4748,7 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
   };
 
   const selected = getDestination(selectedId);
-  if (state !== 'ready') return <div className={cx('map-panel', className)}><MapFallback destinations={destinations} state={state} /></div>;
+  if (state !== 'ready') return <div className={cx('map-panel', className)}><MapFallback destinations={destinations} state={state} ordered={ordered} /></div>;
   return (
     <div className={cx('map-panel', className)}>
       <div ref={setMapEl} className='map-panel__canvas' role='region' aria-label='Interactive map of destinations' />
@@ -4789,7 +4815,7 @@ function MapPage() {
   return (
     <div className='page page--map'>
       <header className='page-head container-wide'>
-        <Eyebrow>The atlas</Eyebrow>
+        <Eyebrow urdu="نقشہ">The atlas</Eyebrow>
         <h1>Every destination on the map</h1>
         <p className='map-count' role='status' aria-live='polite'>{list.length} {list.length === 1 ? 'destination' : 'destinations'}</p>
         <div className='map-controls'>
@@ -4889,7 +4915,7 @@ function TripList() {
   return (
     <div className="page container-wide phase14-planner phase14-planner--list">
       <header className="page-head page-head--plain phase14-planner__hero">
-        <Eyebrow>Trip planner</Eyebrow>
+        <Eyebrow urdu="سفر کا منصوبہ">Trip planner</Eyebrow>
         <h1>Your trips</h1>
         <p className="page-lead">Guest trips are saved in this browser. Signed-in trips are saved to your account. {Number.isFinite(plan.limits.trips) ? `Your ${plan.name} plan includes up to ${plan.limits.trips} trips.` : `Your ${plan.name} plan includes unlimited trips.`}</p>
       </header>
@@ -5318,7 +5344,7 @@ function TripEditor({ tripId }) {
                     <div className="day__marker" aria-hidden="true">{String(di + 1).padStart(2, '0')}</div>
                     <div className="day__body">
                       <div className="day__head">
-                        <h3>Day {di + 1}{trip.startDate && <span className="muted small"> · {formatDate(new Date(new Date(`${trip.startDate}T00:00:00`).getTime() + di * 86400000).toISOString().slice(0, 10))}</span>}</h3>
+                        <h3>Day {di + 1}{trip.startDate && <span className="muted small"> · {formatDate(addDaysIso(trip.startDate, di))}</span>}</h3>
                         <div className="day__tools">
                           <button type="button" className="icon-btn icon-btn--sm" onClick={() => setDays((d) => moveItem(d, di, di - 1))} disabled={di === 0} aria-label={`Move day ${di + 1} earlier`}><ArrowUp size={16} aria-hidden="true" /></button>
                           <button type="button" className="icon-btn icon-btn--sm" onClick={() => setDays((d) => moveItem(d, di, di + 1))} disabled={di === trip.days.length - 1} aria-label={`Move day ${di + 1} later`}><ArrowDown size={16} aria-hidden="true" /></button>
@@ -6041,7 +6067,7 @@ function ConciergeTicket({ itinerary, destinations }) {
         <p className='ticket__empty'>{itinerary ? 'This plan’s stops couldn’t be matched to the catalogue yet.' : 'Ask for a day-by-day plan and your ticket prints here, stop by stop.'}</p>
       )}
       {destinations.length > 0 && (
-        <Link to={`/map?focus=${destinations[0].id}`} className='btn btn-platform btn-sm ticket__map'><MapIcon size={15} aria-hidden='true' /> See the route on the map</Link>
+        <Link to={`/map?focus=${destinations[0].id}`} className='btn btn-platform-ink ticket__map'><MapIcon size={15} aria-hidden='true' /> See the route on the map</Link>
       )}
     </div>
   );
@@ -6081,12 +6107,48 @@ function ConciergePage() {
 }
 
 // Quiz Me
+const quizShort = (q, id) => q.options.find((o) => o.id === id)?.label.replace(/\s*\(.*\)$/, '').split(' — ')[0];
+/** The traveller's ticket: each answer is printed on it as it is given. */
+function QuizTicket({ answers }) {
+  const said = (id) => {
+    const q = QUIZ_QUESTIONS.find((x) => x.id === id);
+    return answers[id] ? quizShort(q, answers[id]) : null;
+  };
+  const likes = answers.interests.map((id) => quizShort(QUIZ_QUESTIONS.find((x) => x.id === 'interests'), id));
+  const fields = [
+    ['Looking for', said('vibe'), true],
+    ['From', said('from')], ['Days', said('days')],
+    ['When', said('season')], ['Party', said('group')],
+    ['Budget', said('budget')], ['Effort', said('effort')],
+    ['Enjoys', likes.length ? `${likes.slice(0, 3).join(', ')}${likes.length > 3 ? ` + ${likes.length - 3}` : ''}` : null, true],
+  ];
+  return (
+    <div className='ticket quiz-ticket'>
+      <div className='ticket__head'>
+        <span className='ticket__urdu' lang='ur' dir='rtl'>ٹکٹ</span>
+        <h2 className='ticket__title'>Your ticket</h2>
+      </div>
+      <dl className='ticket__fields'>
+        {fields.map(([label, value, wide]) => (
+          <div key={label} className={cx(wide && 'ticket__wide')}><dt>{label}</dt><dd>{value ? <span key={value} className='quiz-ticket__print'>{value}</span> : '—'}</dd></div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+const QUIZ_SLIDE = {
+  enter: (dir) => ({ opacity: 0, x: 36 * dir }),
+  here: { opacity: 1, x: 0 },
+  leave: (dir) => ({ opacity: 0, x: -36 * dir }),
+};
 function QuizPage() {
   useDocumentTitle('Quiz me');
   const reduce = useReducedMotion();
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({ interests: [] });
   const [done, setDone] = useState(false);
+  const [dir, setDir] = useState(1); // which way the next question slides in from
   const app = useApp();
   const navigate = useNavigate();
   const q = QUIZ_QUESTIONS[step];
@@ -6099,7 +6161,8 @@ function QuizPage() {
       setAnswers((a) => ({ ...a, [q.id]: a[q.id]?.includes(opt) ? a[q.id].filter((x) => x !== opt) : [...(a[q.id] || []), opt] }));
     } else setAnswers((a) => ({ ...a, [q.id]: opt }));
   };
-  const next = () => (step < total - 1 ? setStep(step + 1) : setDone(true));
+  const next = () => { setDir(1); if (step < total - 1) setStep(step + 1); else setDone(true); };
+  const back = () => { setDir(-1); setStep(step - 1); };
   const restart = () => { setAnswers({ interests: [] }); setStep(0); setDone(false); };
   const askConcierge = () => {
     const from = CITIES.find((c) => c.id === answers.from)?.name;
@@ -6120,7 +6183,7 @@ function QuizPage() {
     return (
       <div className='page container-wide page--quiz phase14-utility phase14-utility--quiz phase14-utility--quiz-results'>
         <header className='page-head page-head--plain phase14-utility__head'>
-          <Eyebrow>Your shortlist</Eyebrow>
+          <Eyebrow urdu="آپ کا سفر">Your shortlist</Eyebrow>
           <h1>{results.length ? 'Places that fit what you told us' : 'No strong match — yet'}</h1>
           <p className='page-lead'>Matches are a simple scoring of your answers against each destination’s seasons, length, effort, interests and distance from your starting city. Labels describe fit, not a scientific score.</p>
         </header>
@@ -6160,23 +6223,28 @@ function QuizPage() {
   const picked = q.type === 'multi' ? (answers[q.id] || []).length : 0;
 
   return (
-    <div className='page container-narrow page--quiz phase14-utility phase14-utility--quiz'>
+    <div className='page container-wide page--quiz phase14-utility phase14-utility--quiz'>
       <header className='quiz-head phase14-utility__head'>
-        <Eyebrow>Quiz me</Eyebrow>
+        <Eyebrow urdu="آپ کا سفر">Quiz me</Eyebrow>
         <p className='quiz-progress-label' aria-live='polite'>Question {String(step + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</p>
-        <div className='quiz-progress' role='progressbar' aria-valuemin={1} aria-valuemax={total} aria-valuenow={step + 1} aria-label='Quiz progress'><span style={{ width: `${((step + 1) / total) * 100}%` }} /></div>
+        <div className='quiz-progress' role='progressbar' aria-valuemin={1} aria-valuemax={total} aria-valuenow={step + 1} aria-label='Quiz progress'>
+          <span className='quiz-progress__line' style={{ transform: `scaleX(${step / (total - 1)})` }} />
+          {QUIZ_QUESTIONS.map((x, i) => <i key={x.id} className={cx(i < step && 'is-passed', i === step && 'is-here')} />)}
+        </div>
       </header>
-      <AnimatePresence mode='wait'>
-        <motion.fieldset key={q.id} className='quiz-step' initial={reduce ? false : { opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={reduce ? { opacity: 0 } : { opacity: 0, x: -24 }} transition={{ duration: reduce ? 0 : 0.22 }}>
+      <div className='quiz-desk'>
+      <div className='quiz-window'>
+      <AnimatePresence mode='wait' custom={dir} initial={false}>
+        <motion.fieldset key={q.id} className='quiz-step' custom={dir} variants={QUIZ_SLIDE} initial={reduce ? false : 'enter'} animate='here' exit={reduce ? undefined : 'leave'} transition={{ duration: reduce ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}>
           <legend><h1 className='quiz-title'>{q.title}</h1></legend>
           {q.hint && <p className='muted'>{q.hint}</p>}
           <div className={cx('quiz-options', q.options.length > 5 && 'quiz-options--many')}>
-            {q.options.map((o) => {
+            {q.options.map((o, i) => {
               const on = q.type === 'multi' ? (answers[q.id] || []).includes(o.id) : answers[q.id] === o.id;
               return (
                 <button key={o.id} type='button' className={cx('quiz-option', on && 'is-on')} aria-pressed={on} onClick={() => choose(o.id)}>
-                  {o.icon && <o.icon size={20} aria-hidden='true' />}
-                  <span>{o.label}</span>
+                  <span className='quiz-option__no' aria-hidden='true'>{o.icon ? <o.icon size={24} /> : q.options.some((x) => x.icon) ? '?' : i + 1}</span>
+                  <span className='quiz-option__label'>{o.label}</span>
                   <span className='quiz-option__check' aria-hidden='true'>{on ? <Check size={16} /> : null}</span>
                 </button>
               );
@@ -6186,9 +6254,12 @@ function QuizPage() {
         </motion.fieldset>
       </AnimatePresence>
       <div className='quiz-nav'>
-        <button type='button' className='btn btn-ghost' onClick={() => setStep(step - 1)} disabled={step === 0}><ChevronLeft size={16} aria-hidden='true' /> Back</button>
+        <button type='button' className='btn btn-ghost' onClick={back} disabled={step === 0}><ChevronLeft size={16} aria-hidden='true' /> Back</button>
         {q.optional && (answers[q.id] || []).length === 0 && <button type='button' className='btn-link-plain' onClick={next}>Skip</button>}
         <button type='button' className='btn btn-primary' onClick={next} disabled={!answered}>{step === total - 1 ? 'See my shortlist' : 'Continue'} <ChevronRight size={16} aria-hidden='true' /></button>
+      </div>
+      </div>
+      <aside className='quiz-desk__side' aria-label='Your answers so far'><QuizTicket answers={answers} /></aside>
       </div>
     </div>
   );
@@ -6208,8 +6279,17 @@ const STORY_IMAGE_HINTS = {
   'light-at-deosai': ['sheosar', 'deosai', 'plain'],
   'what-to-eat-in-the-north': ['bazaar', 'karimabad', 'apricot', 'altit', 'shigar'],
 };
+// Where the catalogue gives a story only its destination's own cover, it takes the photo that tells the story instead, so the
+// stories page never shows one picture twice. A cover chosen by an editor always stands.
+const STORY_PHOTOS = {
+  'spring-blossom-high-valleys': 'hunza-03',
+  'leave-no-trace-above-treeline': 'naran-kaghan-03',
+  'light-at-deosai': 'deosai-03',
+};
 function storyImage(s) {
   const pool = s.destinationIds.flatMap((id) => destinationMedia(id).gallery);
+  const chosen = STORY_PHOTOS[s.id] && pool.find((img) => img.id === STORY_PHOTOS[s.id]);
+  if (chosen && (!s.coverImage || s.destinationIds.some((id) => destinationMedia(id).hero?.path === s.coverImage.path))) return chosen;
   if (s.coverImage) return pool.find(img => img.path === s.coverImage.path) || s.coverImage;
   if (!pool.length) return null;
   const hints = STORY_IMAGE_HINTS[s.id] || [];
@@ -6252,7 +6332,7 @@ function StoriesPage() {
   return (
     <div className='page container-wide page--stories'>
       <header className='page-head page-head--plain stories-head'>
-        <Eyebrow>Stories</Eyebrow>
+        <Eyebrow urdu="کہانیاں">Stories</Eyebrow>
         <h1>Heritage, food, festivals and the open road</h1>
         <div className='stories-tools'>
           <label className='visually-hidden' htmlFor='story-q'>Search stories</label>
@@ -6525,7 +6605,7 @@ function PartnersPage() {
   return (
     <div className='page container-wide page--partners'>
       <header className='page-head page-head--plain partners-head'>
-        <Eyebrow>Partners & suppliers</Eyebrow>
+        <Eyebrow urdu="مقامی کاروبار">Partners & suppliers</Eyebrow>
         <h1>Businesses Explore Pakistan has researched and verified where possible</h1>
         <p className='muted partners-head__intro'>
           Every listing here shows exactly what we have — and have not — independently confirmed. A listing is
@@ -6675,7 +6755,7 @@ function ToolkitPage() {
   return (
     <div className="page">
       <header className="page-head page-head--plain container-wide">
-        <Eyebrow>Travel toolkit</Eyebrow>
+        <Eyebrow urdu="سفر کی تیاری">Travel toolkit</Eyebrow>
         <h1>Budget, pack and time it right</h1>
         <nav className="toc phase14-support" aria-label="On this page"><a href="#budget">Budget calculator</a><a href="#packing">Packing list</a><a href="#seasons">Seasonal guide</a><a href="#routes">Routes</a></nav>
       </header>
@@ -6742,7 +6822,7 @@ function ComparePage() {
   return (
     <div className='page container-wide phase14-utility phase14-utility--compare'>
       <header className='page-head page-head--plain phase14-utility__head'>
-        <Eyebrow>Compare</Eyebrow>
+        <Eyebrow urdu="موازنہ">Compare</Eyebrow>
         <h1>Side by side</h1>
         <p className='page-lead'>Compare up to three places. Your selection is saved in this browser.</p>
       </header>
@@ -6831,7 +6911,7 @@ function SavedPage() {
   return (
     <div className='page container-wide phase14-utility phase14-utility--saved'>
       <header className='page-head page-head--plain phase14-utility__head'>
-        <Eyebrow>Saved</Eyebrow>
+        <Eyebrow urdu="محفوظ مقامات">Saved</Eyebrow>
         <h1>Your places</h1>
         <p className='page-lead'>Three separate things, kept apart on purpose: places you have saved, places in your trips, and places you say you have visited.</p>
         {!app.storageAvailable && <p className='note'><AlertCircle size={14} aria-hidden='true' /> Your browser is blocking storage, so saved items will be lost when you close this tab.</p>}
@@ -7509,7 +7589,7 @@ function AccountPage() {
   return (
     <div className="page container-wide">
       <header className="page-head page-head--plain">
-        <Eyebrow>Account</Eyebrow>
+        <Eyebrow urdu="میرا کھاتہ">Account</Eyebrow>
         <h1>Salaam, {profile.name}</h1>
         <p className="page-lead">Signed in on this device as {profile.email}.</p>
         <p><Link to="/account/documents">Open your document centre</Link></p>
@@ -8037,7 +8117,7 @@ function MembershipPage() {
   return (
     <div className="page container-wide">
       <header className="page-head page-head--plain">
-        <Eyebrow>Membership</Eyebrow>
+        <Eyebrow urdu="رکنیت">Membership</Eyebrow>
         <h1>Choose how you travel with us</h1>
         <p className="page-lead">Explorer is free for everyone. Plan prices and benefits below are Explore Pakistan’s proposed programme terms — they are not tour operators’ rates or offers.</p>
       </header>
@@ -8154,7 +8234,7 @@ function AboutPage() {
   return (
     <div className="page">
       <header className="page-head page-head--plain container-narrow">
-        <Eyebrow>About</Eyebrow>
+        <Eyebrow urdu="ہمارے بارے میں">About</Eyebrow>
         <h1>A travel guide that shows its sources</h1>
         <p className="page-lead">Explore Pakistan helps you find places, understand when to go and what to expect, and plan a trip you can actually take. We curate destinations across every province and territory, write our own guides, and link every tour price to the operator’s own page with the date we checked it.</p>
         <p>We don’t sell tours, invent ratings, or claim live conditions we can’t see. When something changes quickly — prices, roads, weather — we say so and point you to the people who know.</p>
@@ -8185,7 +8265,7 @@ function FaqPage() {
   return (
     <div className="page container-narrow">
       <header className="page-head page-head--plain">
-        <Eyebrow>Help</Eyebrow>
+        <Eyebrow urdu="سوال و جواب">Help</Eyebrow>
         <h1>Frequently asked questions</h1>
         <div className="autocomplete mt-3"><Search size={18} aria-hidden="true" /><label htmlFor="faq-q" className="visually-hidden">Search questions</label><input id="faq-q" type="search" className="form-control" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search questions" /></div>
       </header>
@@ -8260,7 +8340,7 @@ function ContactPage() {
   return (
     <div className="page container-narrow contact-page phase14-support">
       <header className="page-head page-head--plain contact-page__head">
-        <Eyebrow>Contact</Eyebrow>
+        <Eyebrow urdu="رابطہ">Contact</Eyebrow>
         <h1>Let’s talk about your next journey</h1>
         <p className="page-lead">Questions, corrections or feedback are welcome. Reach us directly, or leave a message and choose whether to continue by WhatsApp or email.</p>
       </header>
@@ -8320,7 +8400,7 @@ function CreditsPage() {
   return (
     <div className="page container-wide">
       <header className="page-head page-head--plain">
-        <Eyebrow>Credits</Eyebrow>
+        <Eyebrow urdu="تصاویر">Credits</Eyebrow>
         <h1>Photo credits</h1>
         <p className="page-lead">Our photographs are reused under the licences their creators chose. Each entry links to the original file page and licence. Digital illustrations and artworks are creative representations of Pakistan's diverse regions.</p>
       </header>
@@ -8332,8 +8412,8 @@ function CreditsPage() {
           <ul className="credits-list">
             {imgs.map((img) => (
               <li key={img.id}>
-                <MediaImage image={img} className="credits-list__img" sizes="88px" />
-                <div>
+                <MediaImage image={img} className="credits-list__img" sizes="(max-width: 575px) 45vw, 240px" />
+                <div className="credits-list__label">
                   <strong>{img.title}</strong>
                   <MediaCredit image={img} />
                 </div>
@@ -8362,7 +8442,7 @@ function PrivacyPage() {
   return (
     <div className="page container-narrow privacy">
       <header className="page-head page-head--plain">
-        <Eyebrow>Privacy</Eyebrow>
+        <Eyebrow urdu="رازداری">Privacy</Eyebrow>
         <h1>Privacy policy</h1>
         <p className="page-lead">What Explore Pakistan collects, why we need it, who processes it for us, and how to have it removed. Last updated {formatDate(PRIVACY_UPDATED)}.</p>
       </header>
@@ -8655,26 +8735,48 @@ class ErrorBoundary extends Component {
   }
 }
 
+// The wait for the first catalogue: the station board, the train running on its line, and the page's cards taking shape.
+function PageWait({ level = 1 }) {
+  const Heading = `h${level}`;
+  return (
+    <div className={cx('page-wait', level === 1 && 'page-wait--page container-wide')} aria-busy="true">
+      <div className="page-wait__board">
+        <span className="page-wait__urdu" lang="ur" dir="rtl" aria-hidden="true">گاڑی آ رہی ہے</span>
+        <Heading className="page-wait__title">Loading the travel catalogue…</Heading>
+        <p>This usually takes a moment. Live tour rates are loading.</p>
+        <span className="page-wait__line" aria-hidden="true">{INDUS_LINE.map((s) => <b key={s.id} />)}<i /></span>
+      </div>
+      {level === 1 && <div className="page-wait__cards" aria-hidden="true">{[0, 1, 2].map((i) => <span key={i} style={{ '--i': i }}><b /><b /><b /></span>)}</div>}
+      <p className="visually-hidden" role="status">Loading live catalogue.</p>
+    </div>
+  );
+}
+
 function RoutedErrorBoundary({ children }) {
   const { pathname } = useLocation();
   return <ErrorBoundary key={pathname}>{children}</ErrorBoundary>;
 }
 
 // Static home hero may render immediately; every catalogue-backed or account-sensitive surface still waits for both live
+const CATALOGUE_FRESH_MS = 5 * 60 * 1000;
 function AppDataGate({ children }) {
   const { pathname } = useLocation();
   const { authStatus } = useApp();
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState(null);
-  const [hasHydratedOnce, setHasHydratedOnce] = useState(false);
-  const status = result?.pathname === pathname && result?.attempt === attempt ? result.status : 'loading';
+  // One catalogue serves the whole visit, so turning a page never waits on it: it is fetched again, quietly, only when a
+  // page is opened after it has aged, and the page in view takes the new rates as they land.
+  const [catalogue, setCatalogue] = useState({ status: 'loading', at: 0 });
+  const loadedAt = useRef(0);
+  const { status } = catalogue;
   useEffect(() => {
+    if (loadedAt.current && Date.now() - loadedAt.current < CATALOGUE_FRESH_MS) return undefined;
     const controller = new AbortController();
-    setResult({ pathname, attempt, status: 'loading' });
-    const settle = (status) => {
+    if (!loadedAt.current) setCatalogue({ status: 'loading', at: 0 });
+    const settle = (next) => {
       if (controller.signal.aborted) return;
-      setResult({ pathname, attempt, status });
-      if (status === 'ready') setHasHydratedOnce(true);
+      if (next === 'ready') loadedAt.current = Date.now();
+      else if (loadedAt.current) return; // a refresh that fails leaves the catalogue already on the page
+      setCatalogue({ status: next, at: loadedAt.current });
     };
     const timeout = window.setTimeout(() => { settle('error'); controller.abort(); }, 15000);
     hydrateAppData({ signal: controller.signal })
@@ -8689,7 +8791,7 @@ function AppDataGate({ children }) {
   }, [pathname, attempt]);
 
   const ready = status === 'ready' && authStatus === 'ready';
-  const chromeReady = hasHydratedOnce && authStatus === 'ready';
+  const chromeReady = ready;
   // Preserve persistent main focus when an explicitly clicked retry button is removed.
   const retry = () => { document.getElementById('main')?.focus({ preventScroll: true }); setAttempt((n) => n + 1); };
   const pending = (level = 1) => status === 'error' ? (
@@ -8699,12 +8801,7 @@ function AppDataGate({ children }) {
       </EmptyState>
     </div>
   ) : (
-    <div className="page container-narrow">
-      <div aria-busy="true"><EmptyState level={level} icon={Loader2} title="Loading the travel catalogue…">
-        This usually takes a moment. Live tour rates are loading.
-      </EmptyState></div>
-      <p className="visually-hidden" role="status">Loading live catalogue.</p>
-    </div>
+    <PageWait level={level} />
   );
   return children({ ready, chromeReady, pending });
 }

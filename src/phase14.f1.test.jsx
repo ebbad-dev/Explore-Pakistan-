@@ -124,8 +124,20 @@ describe('F1 shell-first catalogue gate',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Try again'}));await settle(next);
     const card=packages();expect(card).toBeTruthy();await settle(catalog);expect(packages()).toBe(card);
   });
-  it('preserves the open concierge draft, dialog and launcher across route refresh and hides current rates',async()=>{
+  it('turns the page at once on the catalogue already loaded, without asking for it again',async()=>{
+    at();await settle(auth);await settle(catalog);await waitFor(()=>expect(packages()).toBeTruthy());
+    go('/packages');expect(packages()).toBeTruthy();expect(screen.queryByText('Live tour rates are loading.',{exact:false})).toBeNull();
+    go('/explore');go('/packages');expect(packages()).toBeTruthy();expect(hydrateAppData).toHaveBeenCalledTimes(1);
+  });
+  it('refreshes an aged catalogue quietly behind the page, and keeps it if the refresh fails',async()=>{
     const next=defer();vi.mocked(hydrateAppData).mockImplementationOnce(()=>catalog.promise).mockImplementationOnce(()=>next.promise);
+    at();await settle(auth);await settle(catalog);await waitFor(()=>expect(packages()).toBeTruthy());
+    const now=Date.now();vi.spyOn(Date,'now').mockImplementation(()=>now+6*60*1000);
+    go('/packages');expect(hydrateAppData).toHaveBeenCalledTimes(2);expect(packages()).toBeTruthy();
+    await act(async()=>{next.reject(new Error('offline fixture'));try{await next.promise}catch{}});
+    expect(packages()).toBeTruthy();expect(screen.queryByText(/Couldn.t load the travel catalogue/)).toBeNull();
+  });
+  it('preserves the open concierge draft, dialog and launcher across a route change, with its rates still live',async()=>{
     vi.mocked(sendConciergeMessage).mockResolvedValue({reply:'Fixture plan',itinerary:{title:'Fixture Hunza itinerary',durationDays:1,travelerCount:2,destinationSlugs:['hunza'],days:[{id:'fixture-day',dayNumber:1,notes:'Fixture day',stops:[]}],budget:null}});
     at();await settle(auth);await settle(catalog);await waitFor(()=>expect(packages()).toBeTruthy());
     const launcher=screen.getByRole('button',{name:/Ask the concierge/});fireEvent.click(launcher);
@@ -133,16 +145,16 @@ describe('F1 shell-first catalogue gate',()=>{
     await screen.findByText('Fixture plan');const mini=document.querySelector('.mini-card__body .muted');expect(mini.textContent).toMatch(/tours from/i);
     fireEvent.change(field,{target:{value:'Draft kept through refresh'}});field.focus();go('/packages');
     expect(screen.getByLabelText('Message the concierge')).toBe(field);expect(field.value).toBe('Draft kept through refresh');expect(document.activeElement).toBe(field);
-    expect(screen.getByRole('button',{name:/Ask the concierge/})).toBe(launcher);expect(search().disabled).toBe(false);expect(packages()).toBeNull();
-    expect(mini.textContent).toMatch(/tour rates updating/i);expect(mini.textContent).not.toMatch(/tours from/i);
-    await settle(next);await waitFor(()=>expect(packages()).toBeTruthy());expect(mini.textContent).toMatch(/tours from/i);expect(field.value).toBe('Draft kept through refresh');
+    expect(screen.getByRole('button',{name:/Ask the concierge/})).toBe(launcher);expect(search().disabled).toBe(false);
+    await waitFor(()=>expect(packages()).toBeTruthy());expect(mini.textContent).toMatch(/tours from/i);expect(field.value).toBe('Draft kept through refresh');
   });
   it('keeps the open search and recomputes results from the refreshed live catalogue',async()=>{
     const next=defer();vi.mocked(hydrateAppData).mockImplementationOnce(()=>catalog.promise).mockImplementationOnce(()=>next.promise);
     at();await settle(auth);await settle(catalog);await waitFor(()=>expect(search().disabled).toBe(false));fireEvent.click(search());
     const field=await screen.findByRole('combobox',{name:'Search'});fireEvent.change(field,{target:{value:'Unique refreshed fixture valley'}});field.focus();
     const results=()=>within(screen.getByRole('listbox',{name:'Search results'}));
-    expect(results().queryByRole('option',{name:/Unique refreshed fixture valley/})).toBeNull();go('/packages');
+    expect(results().queryByRole('option',{name:/Unique refreshed fixture valley/})).toBeNull();
+    const now=Date.now();vi.spyOn(Date,'now').mockImplementation(()=>now+6*60*1000);go('/packages');
     expect(results().queryByRole('option',{name:/Unique refreshed fixture valley/})).toBeNull();
     expect(screen.getByRole('combobox',{name:'Search'})).toBe(field);expect(search().disabled).toBe(false);
     const index=DESTINATIONS.findIndex(d=>d.id==='hunza'),old=DESTINATIONS[index];expect(old).toBeTruthy();

@@ -28,7 +28,8 @@ afterEach(() => {
 });
 const route=path=>act(()=>{window.history.pushState({},'',path);window.dispatchEvent(new PopStateEvent('popstate'));});
 describe('Live public story integration',()=>{
-  it('renders API data, navigates by slug and removes a withdrawn story on rehydration',async()=>{
+  it('renders API data, navigates by slug and drops a withdrawn story once the catalogue has aged',async()=>{
+    let now=Date.now(); vi.spyOn(Date,'now').mockImplementation(()=>now);
     window.history.replaceState({},'','/stories');
     render(<App />);
     const link=await screen.findByRole('link',{name:'Live DB Editorial'});
@@ -38,6 +39,13 @@ describe('Live public story integration',()=>{
     expect(screen.getByText('Content from MongoDB API.')).toBeTruthy();
     expect(document.querySelector('link[rel="canonical"]').getAttribute('href')).toContain('/stories/db-editorial-story');
     records=[];
+    // Within the same few minutes a page turn uses the catalogue already loaded, with no loader and no new request.
+    const calls=vi.mocked(fetch).mock.calls.length;
+    route('/stories');
+    expect(await screen.findByRole('link',{name:'Live DB Editorial'})).toBeTruthy();
+    expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
+    now+=6*60*1000;
+    route('/explore');
     route('/stories');
     await screen.findByText('No stories match');
     expect(screen.queryByRole('link',{name:'Live DB Editorial'})).toBeNull();
