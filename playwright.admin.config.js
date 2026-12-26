@@ -1,12 +1,4 @@
-// Phase 11C — a separate Playwright config for the admin supplier-workflow
-// E2E suite, deliberately apart from playwright.config.js (the Phase 10H
-// map smoke tests, which assume a developer's own dev server is already
-// running). This suite is fully self-contained: globalSetup.js brings up
-// an isolated ephemeral MongoDB plus real backend and frontend instances
-// of its own (on ports distinct from the normal dev defaults), and
-// globalTeardown.js tears them all down again. No Render/cloud-host
-// verification happens here — that is explicitly out of scope for Phase
-// 11C and belongs to the separate deployment phase.
+// A separate Playwright config for the admin supplier-workflow E2E suite, deliberately apart from playwright.config.js.
 import { defineConfig, devices } from '@playwright/test';
 import { PORTS } from './e2e/admin/processRegistry.js';
 

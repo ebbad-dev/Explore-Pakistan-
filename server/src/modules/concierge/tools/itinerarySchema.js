@@ -1,21 +1,6 @@
 import { z } from 'zod';
 
-// The canonical, strictly-validated itinerary object (brief §8). Its
-// `days[].stops[]` shape is deliberately identical to the real Trip API's
-// own create/update input shape
-// (server/src/modules/trips/trip.validation.js's dayInputSchema/
-// stopInputSchema) — not an invented "activities" format. The real `Trip`
-// model has no concept of a typed "activity"; a day is only ever `{id,
-// notes, stops: [{id, destinationSlug, note}]}`. Matching that shape
-// exactly (option 1 of brief §5, not a translation adapter) means a
-// future "save as trip" feature can send this object's `days` straight to
-// `POST /trips` unchanged — nothing here invents a format the planner
-// doesn't already understand.
-//
-// `id` fields are always generated server-side by the tool (see
-// itineraryTool.js) — the model never supplies one, so there is no
-// arbitrary model-generated application identifier anywhere in this
-// object (brief §8's explicit requirement).
+// The canonical, strictly-validated itinerary object.
 
 const stopResultSchema = z.object({
   id: z.string(),
@@ -60,13 +45,7 @@ export const itineraryResultSchema = z.object({
     message: 'Every stop must reference one of the itinerary\'s own resolved destinationSlugs.',
   });
 
-// Defence-in-depth: validates a constructed itinerary object before it is
-// ever allowed to leave the tool, the orchestrator, or the API response —
-// never trusting that the construction code above got every invariant
-// right by inspection alone. Throws (caught by the tool's own handler,
-// which never lets an invalid object escape as a fabricated success) if
-// anything is wrong, including NaN/Infinity (rejected by `.finite()`) or
-// an unknown property (rejected by `.strict()`).
+// Defence-in-depth: validates a constructed itinerary object before it is ever allowed to leave the tool
 export function validateItineraryResult(candidate) {
   return itineraryResultSchema.parse(candidate);
 }

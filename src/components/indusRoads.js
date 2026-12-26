@@ -1,20 +1,10 @@
-/**
- * Roads for the Indus line, drawn into the ground rather than laid on it: each station gets a texture
- * the terrain shader paints over its own colour, so roads take the land's light, baked shadow and cloud
- * shadow and never flicker against it. Real arterials are traced from the map (lat, lng), cities add a
- * grid of streets at their own bearing, parks are painted in, and the Karakoram Highway follows the
- * line an engineer would take over the elevation data (see src/data/indusHighways.js).
- *
- * Widths are in km at the towns' scale: their houses are shown about four times life size, so the
- * streets between them are too.
- */
+// Roads for the Indus line, drawn into the ground rather than laid on it
 import * as THREE from 'three';
 import { KKH_HUNZA, KARIMABAD_ROAD, KKH_KHUNJERAB } from '../data/indusHighways.js';
 
 const rect = (lat0, lng0, lat1, lng1) => [[lat0, lng0], [lat0, lng1], [lat1, lng1], [lat1, lng0]];
 
-// box: the side of the square drawn round the station (km); px: its texture size. near: the side of a sharper
-// square (2048 px) round the landmark, where the camera comes down to eye level.
+// box: the side of the square drawn round the station; px: its texture size. near
 export const ROADS = {
   karachi: {
     box: 5.6, px: 2048, near: 2.4,
@@ -71,10 +61,7 @@ export const ROADS = {
   },
 };
 
-// Layers from the kerb in (colour, share of the width), a median, and painted lines (offsets as shares of
-// the width, line width, dash on/off in km; no dash: solid).
-// Sun-aged, dusty asphalt reflects about 15% of the light (fresh black tar ~5%): darker than the soil
-// around it, never so dark it reads as a shadow. Kerbs and shoulders are paler dust and concrete.
+// Layers from the kerb in, a median, and painted lines.
 const STYLE = {
   avenue: { layers: [['#9a948a', 1], ['#6c6a66', 0.86]], median: ['#a9a68c', 0.07], lines: [{ col: '#e9e6dc', at: [-0.24, 0.24], w: 0.0024, dash: [0.012, 0.016] }] },
   highway: { layers: [['#968f82', 1], ['#6e6c68', 0.88]], lines: [{ col: '#e3e0d6', at: [-0.4, 0.4], w: 0.002 }, { col: '#e2bf4c', at: [0], w: 0.002, dash: [0.014, 0.02] }] },
@@ -86,10 +73,7 @@ const STYLE = {
 };
 const ORDER = ['track', 'lane', 'street', 'road', 'avenue', 'highway'];
 
-/**
- * Builds every station's road texture and an index of the roads for placing buildings.
- * `stations`: [{ stop, ground, siteDist }]; returns { textures: { id: { tex, box } }, near(x, z), inPark(x, z) }.
- */
+// Builds every station's road texture and an index of the roads for placing buildings.
 export function buildRoads({ stations, toXZ, heightAt, classAt, latlng, keep, maxAniso = 8 }) {
   let seed = 4242;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -196,8 +180,7 @@ export function buildRoads({ stations, toXZ, heightAt, classAt, latlng, keep, ma
     }
     drawn.forEach(([, way, run]) => { for (let i = 0; i < run.length - 1; i += 1) addSeg(run[i][0], run[i][1], run[i + 1][0], run[i + 1][1], way.w / 2); });
 
-    // ---- Paint ----
-    // One square of the map, minX0/minZ0 its corner and side its size (km), at W0 pixels.
+    // Paint One square of the map, minX0/minZ0 its corner and side its size, at W0 pixels.
     const paint = (minX0, minZ0, side, W0) => {
       const P0 = W0 / side;
       const cv = document.createElement('canvas');
@@ -250,8 +233,7 @@ export function buildRoads({ stations, toXZ, heightAt, classAt, latlng, keep, ma
     return tex;
     };
     const tex = paint(minX, minZ, cfg.box, W);
-    // Round the landmark, where the camera comes down to eye level, a second, sharper square (about a
-    // metre a pixel), so kerbs, medians and markings stay crisp underfoot.
+    // Round the landmark, where the camera comes down to eye level, a second, sharper square, so kerbs
     const nb = cfg.near || 0;
     const nearTex = nb ? paint(sx - nb / 2, sz - nb / 2, nb, 2048) : null;
     textures[st.stop.id] = { tex, box: new THREE.Vector4(minX, minZ, cfg.box, cfg.box), nearTex, nearBox: nb ? new THREE.Vector4(sx - nb / 2, sz - nb / 2, nb, nb) : null };

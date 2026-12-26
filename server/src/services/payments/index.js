@@ -3,14 +3,7 @@ import { createMockProvider } from './mockProvider.js';
 import { createPayfastProvider } from './payfastProvider.js';
 import { createSafepayProvider } from './safepayProvider.js';
 
-// Mirrors server/src/services/email/index.js's selection pattern exactly:
-// pick the first real, fully-configured provider; otherwise fall back to
-// the mock provider for local development and tests, and warn loudly if
-// that fallback is ever reached in production (which it never should be —
-// production with no real provider means checkout correctly returns a 503
-// "payment provider not configured" rather than ever pretending to charge
-// anyone). PayFast is checked first per the brief's instruction to
-// evaluate it ahead of Safepay.
+// Mirrors server/src/services/email/index.js's selection pattern exactly: pick the first real, fully-configured provider
 const safepayReady = () => Boolean(process.env.SAFEPAY_API_KEY && process.env.SAFEPAY_SECRET_KEY &&
   process.env.SAFEPAY_WEBHOOK_SECRET && ['sandbox', 'production'].includes(process.env.SAFEPAY_ENV));
 let provider;
@@ -38,9 +31,7 @@ export function getPaymentProvider() {
   return provider;
 }
 
-// True only when a real (non-mock) provider is actually configured — the
-// membership checkout route uses this to return an honest 503 rather than
-// silently falling through to the mock provider outside test/dev.
+// True only when a real provider is actually configured
 export function isRealPaymentProviderConfigured() {
   return Boolean(
     (process.env.PAYFAST_MERCHANT_ID && process.env.PAYFAST_SECURED_KEY)

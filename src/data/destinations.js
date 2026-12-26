@@ -1,7 +1,4 @@
-// Canonical destinations dataset (38 entries).
-// Extracted from src/main.jsx (Phase 1 modularization) — content unchanged.
-// Photos are resolved separately at runtime from src/data/destination-media.json
-// via destinationMedia(id) — not inlined here.
+// Canonical destinations dataset.
 
 export const DESTINATIONS = [
   {

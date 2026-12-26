@@ -1,12 +1,6 @@
 import { ApiError } from '../../middleware/errorHandler.js';
 
-// The summary PDF uses the built-in Helvetica faces, which can only encode
-// WinAnsi. PDFKit does not fail on anything outside that set — it writes wrong
-// or missing glyphs — so every string is checked here before it is drawn.
-//
-// Other scripts, including Urdu and Arabic, are handled only by the opt-in
-// support in unicodeSupport.js. Without it such text is refused rather than
-// printed incorrectly.
+// The summary PDF uses the built-in Helvetica faces, which can only encode WinAnsi.
 const WIN_ANSI_EXTRAS = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
 const PRINTABLE = new RegExp(`^[\\n\\x20-\\x7E\\xA0-\\xFF${WIN_ANSI_EXTRAS}]*$`);
 

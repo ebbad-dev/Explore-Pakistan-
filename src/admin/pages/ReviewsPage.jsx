@@ -7,8 +7,6 @@ import { DataTable } from '../components/DataTable.jsx';
 import { Pagination } from '../components/Pagination.jsx';
 
 // `all` is a real value the backend's listAdminReviewsQuerySchema accepts
-// (server/src/modules/reviews/review.validation.js) — not a client-side
-// convention of "send nothing".
 export const REVIEW_STATUS_FILTERS = ['pending', 'published', 'rejected', 'all'];
 export const REVIEW_STATUS_LABELS = { pending: 'Pending', published: 'Published', rejected: 'Rejected', all: 'All statuses' };
 
@@ -24,18 +22,9 @@ function previewText(review) {
   return review.body.length > 60 ? `${review.body.slice(0, 60)}…` : review.body;
 }
 
-// The moderation queue's whole purpose is surfacing what needs action, so
-// it opens on `pending` — the backend's own default if the param were
-// omitted (server/src/modules/reviews/review.validation.js), sent
-// explicitly here so the UI's selected filter always matches what was
-// actually requested.
+// The moderation queue's whole purpose is surfacing what needs action, so it opens on `pending`
 export function ReviewsPage() {
-  // Reads ?status= once, on mount — lets the dashboard's "Pending reviews"
-  // stat card link straight into /admin/reviews?status=pending with the
-  // filter pre-selected (Phase 9G), instead of opening on `pending` always
-  // and forcing a second click to confirm that's the one already
-  // requested. An unrecognised or absent value still falls back to the
-  // queue's own default.
+  // Reads ?status= once, on mount — lets the dashboard's "Pending reviews" stat card link straight into
   const [searchParams] = useSearchParams();
   const initialStatus = REVIEW_STATUS_FILTERS.includes(searchParams.get('status')) ? searchParams.get('status') : 'pending';
 

@@ -3,10 +3,7 @@ import { CONTACT_METHOD_IDS, BOOKING_STATUS_IDS, CONFIRMATION_METHOD_IDS } from 
 
 const isIsoDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-// .strict() throughout — an attempt to also send userId/requestNumber/
-// status/price/operator/publication fields is rejected outright (400),
-// never silently dropped. The only package reference accepted is a plain
-// slug string; the server resolves the real document itself (brief §5).
+// .strict throughout — an attempt to also send userId/requestNumber/ status/price/operator/publication fields is rejected
 export const createBookingRequestSchema = z
   .object({
     packageSlug: z.string().trim().min(1).max(160),
@@ -39,9 +36,7 @@ export const cancelBookingRequestSchema = z.object({
   reason: z.string().trim().max(500).optional().default(''),
 }).strict();
 
-// Not a request body — the Idempotency-Key header is validated separately
-// in the controller (headers aren't run through the body Zod schema), but
-// kept here so the acceptable shape is defined in one place.
+// Not a request body — the Idempotency-Key header is validated separately in the controller
 export const IDEMPOTENCY_KEY_PATTERN = /^[a-zA-Z0-9_-]{1,100}$/;
 
 // --- Admin ---
@@ -64,14 +59,7 @@ const confirmationInputSchema = z.object({
   internalExplanation: z.string().trim().max(1000).optional().default(''),
 }).strict();
 
-// A status change always requires a customer-visible message (the brief's
-// "appropriate explanation" for every transition, not just decline). Marking
-// `confirmed` additionally requires a genuine confirmation record — there is
-// no way to reach `confirmed` through this schema without one. Cancelling a
-// request that is currently `confirmed` additionally requires an explicit
-// acknowledgement flag, since the brief singles that transition out as
-// needing "an authorized administrative cancellation workflow", not just an
-// ordinary status change.
+// A status change always requires a customer-visible message.
 export const updateBookingRequestStatusSchema = z.object({
   status: z.enum(BOOKING_STATUS_IDS),
   message: z.string().trim().min(1, 'A customer-visible message is required.').max(500),

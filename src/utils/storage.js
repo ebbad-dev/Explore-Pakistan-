@@ -1,6 +1,4 @@
-// localStorage persistence: namespacing, availability probe, validated
-// read/write, and the small shape-validators used by AppProvider.
-// Extracted from src/main.jsx (Phase 1) — behavior unchanged.
+// localStorage persistence: namespacing, availability probe, validated read/write
 
 export const STORAGE_PREFIX = 'explorePakistan:v1:';
 

@@ -1,18 +1,4 @@
-/**
- * The journey's sound, synthesised in the browser with Web Audio: nothing to download, nothing to
- * license, and it follows the ride rather than looping a clip. Opt-in from the sound switch.
- *
- *  - Wind: a bed that rises with altitude and with the speed of the scroll, rushing during the dive
- *    through the O, with a thin whistle over the high passes.
- *  - The coast: slow surf at Karachi.
- *  - The line: rail joints under a train ("da-dum ... da-dum") on the legs travelled by rail, quickening
- *    with the scroll; a low engine on the legs travelled by road. Silent while standing at a station.
- *  - Arrival: a soft two-tone station chime at each stop.
- *  - Attabad Lake: water lapping under the low flight.
- *
- * Off the homepage only the quiet wind bed plays. The module is a singleton: the switch turns it on and
- * off, the homepage ride reports where it is with update(), and leaving the ride calls update(null).
- */
+// The journey's sound, synthesised in the browser with Web Audio: nothing to download, nothing to license
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -21,8 +7,7 @@ let graph = null;
 let timer = 0;
 let on = false;
 const listeners = new Set();
-// Where the ride is: phase ('none' off the ride, else board, intro, dwell, travel, outro), the stop
-// index, the leg's fraction f, the height in metres, the scroll progress p and the next leg's mode.
+// Where the ride is: phase, the stop index, the leg's fraction f, the height in metres
 const ride = { phase: 'none', index: -1, f: 0, heightM: 0, p: 0, leg: 'rail' };
 let lastP = 0; let speed = 0; let lastTick = 0; let arrivedAt = -1; let nextClack = 0; let clackCount = 0;
 

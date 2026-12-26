@@ -20,10 +20,7 @@ function generateOrderRef() {
   return `EP-MEM-${date}-${suffix}`;
 }
 
-// Mirrors bookingRequest.controller.js's safeSendEmail exactly: an email
-// failure must never roll back or fail the real state change it's
-// describing — the membership has already been activated/the payment
-// already recorded before this runs.
+// Mirrors bookingRequest.controller.js's safeSendEmail exactly
 async function safeSendEmail(sendFn) {
   try {
     await sendFn();
@@ -32,12 +29,7 @@ async function safeSendEmail(sendFn) {
   }
 }
 
-// Writes an audit-log entry attributed to the account the payment
-// belongs to, for the webhook path where there is no req.user (no
-// authenticated session exists on a server-to-server callback) —
-// recordAuditLog(req, ...) itself requires req.user._id, so this calls
-// AuditLog.create directly instead, same write-and-move-on philosophy
-// (never throws, only logs on failure).
+// Writes an audit-log entry attributed to the account the payment belongs to
 async function recordSystemAuditLog({ actorUserId, action, resourceType, resourceId, summary, metadata = {} }) {
   try {
     await AuditLog.create({ actorUserId, action, resourceType, resourceId, summary, metadata });
@@ -74,10 +66,7 @@ export const checkout = asyncHandler(async (req, res) => {
     }
   }
 
-  // Outside production, the mock provider is a legitimate stand-in (dev/
-  // test only). In production with no real provider configured, checkout
-  // must refuse honestly rather than silently falling through to the
-  // mock provider and pretending a real gateway is live.
+  // Outside production, the mock provider is a legitimate stand-in.
   if (env.isProduction && !isRealPaymentProviderConfigured()) {
     throw new ApiError(503, 'Online payment is not available yet. No real payment provider is configured, so no charge can be made.');
   }
@@ -148,13 +137,7 @@ export const getMyPayment = asyncHandler(async (req, res) => {
   });
 });
 
-// Explicit server-to-server verification path (brief §4's "documented
-// provider-status verification" option) — lets the return page actively
-// ask "is this actually done yet?" instead of only waiting passively for
-// a webhook that may never arrive (e.g. a provider whose adapter hasn't
-// implemented webhook signature verification yet — see
-// payfastProvider.js). Idempotent for the same reason processWebhookEvent
-// below is: calling it twice on an already-completed payment is a no-op.
+// Explicit server-to-server verification path — lets the return page actively ask "is this actually done yet?" instead of
 export const verifyMyPayment = asyncHandler(async (req, res) => {
   const payment = await Payment.findOne({ _id: req.params.id, userId: req.user._id });
   if (!payment) throw new ApiError(404, 'Payment not found.');
@@ -181,13 +164,7 @@ export const verifyMyPayment = asyncHandler(async (req, res) => {
   ok(res, { status: payment.status });
 });
 
-// The one function that is ever allowed to mark a Payment 'completed' and
-// activate the membership it's for — called from both the webhook path
-// and the explicit verify path above, so there is exactly one activation
-// code path regardless of which one actually observes success first.
-// Idempotent: a Payment already 'completed' is left untouched (its
-// providerTransactionId's unique index is the hard backstop against two
-// different Payment documents ever claiming the same real transaction).
+// The one function that is ever allowed to mark a Payment 'completed' and activate the membership it's for
 async function finalizePaymentCompleted(payment, providerTransactionId) {
   if (payment.status === 'completed') return;
   payment.status = 'completed';
@@ -224,16 +201,11 @@ async function finalizePaymentCompleted(payment, providerTransactionId) {
   }
 }
 
-// One webhook route per provider (see membership.routes.js) —
-// req.params.provider picks which adapter's parseWebhookEvent runs, so a
-// provider's own webhook payload shape never has to be sniffed.
+// One webhook route per provider — req.params.provider picks which adapter's parseWebhookEvent runs
 export const handleWebhook = asyncHandler(async (req, res) => {
   const provider = getPaymentProvider();
   if (provider.name !== req.params.provider) {
     // The configured provider doesn't match the URL a webhook arrived on
-    // — most likely a stale/misconfigured endpoint on the provider's
-    // side after a provider switch. Acknowledge with 200 so the provider
-    // doesn't retry forever, but do nothing with it.
     res.status(200).json({ received: true, ignored: true });
     return;
   }
@@ -259,9 +231,7 @@ export const handleWebhook = asyncHandler(async (req, res) => {
     ],
   });
   if (!payment) {
-    // Acknowledge rather than error — a webhook for an order this system
-    // never created (e.g. a test event from the provider's dashboard)
-    // isn't actionable, but retrying it forever helps no one either.
+    // Acknowledge rather than error — a webhook for an order this system never created isn't actionable
     res.status(200).json({ received: true, matched: false });
     return;
   }
@@ -321,12 +291,7 @@ export const getAdminPayment = asyncHandler(async (req, res) => {
   ok(res, payment);
 });
 
-// Records that a refund happened — it does NOT itself call the payment
-// provider's refund API (no such integration is built in this phase; see
-// docs/PHASE_13_AUDIT.md). An admin uses this after actually issuing the
-// refund through the provider's own dashboard or support channel, so this
-// system's records match reality. Always ends the membership immediately
-// (see membership.service.js's cancelMembershipForRefundedPayment).
+// Records that a refund happened — it does NOT itself call the payment provider's refund API.
 export const recordPaymentRefund = asyncHandler(async (req, res) => {
   const payment = await Payment.findById(req.params.id);
   if (!payment) throw new ApiError(404, 'Payment not found.');

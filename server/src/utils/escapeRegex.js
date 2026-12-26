@@ -1,7 +1,4 @@
-// Turns user input into a pattern that only ever matches it as a literal
-// substring. Every user-supplied value that reaches a MongoDB `$regex` must
-// pass through here: unescaped, "." is a wildcard, "[" is a query error and
-// "(a+)+" is a catastrophic-backtracking risk.
+// Turns user input into a pattern that only ever matches it as a literal substring.
 export function escapeRegex(value) {
   return String(value)
     .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

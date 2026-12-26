@@ -8,11 +8,7 @@ describe('calculate_trip_budget tool', () => {
       roomRate: 10000, foodPerPersonPerDay: 1500, transport: 20000, activities: 5000,
       packagesTotal: 0, other: 0, contingencyPct: 10,
     });
-    // accommodation = 10000 * 3 nights * 1 room = 30000
-    // food = 1500 * 2 travellers * 4 days = 12000
-    // subtotal = 20000 (transport) + 30000 + 12000 + 5000 (activities) = 67000
-    // contingency = round(67000 * 0.10) = 6700
-    // total = 73700; perPerson = round(73700 / 2) = 36850
+    // accommodation = 10000 * 3 nights * 1 room = 30000 food = 1500 * 2 travellers * 4 days = 12000 subtotal = 20000 + 30000
     expect(result.reliable).toBe(true);
     expect(result.subtotal).toBe(67000);
     expect(result.contingency).toBe(6700);
@@ -22,19 +18,7 @@ describe('calculate_trip_budget tool', () => {
   });
 
   it('parity check against src/utils/domain.js\'s calculateBudget arithmetic for the same inputs', async () => {
-    // domain.js's calculateBudget({roomRate, nights, rooms, foodPerPersonPerDay,
-    // travellers, days, transport, activities, packages, other, contingencyPct}):
-    //   accommodation = roomRate * nights * rooms
-    //   food = foodPerPersonPerDay * travellers * days
-    //   subtotal = transport + accommodation + food + activities + packages + other
-    //   contingency = round(subtotal * contingencyPct / 100)
-    //   total = subtotal + contingency; perPerson = round(total / travellers)
-    // This backend tool is a deliberate re-implementation (not an import —
-    // see budgetTool.js's comment on why), so parity is proven here by
-    // independently computing the frontend formula's expected result for
-    // the same inputs and asserting an exact match, rather than by
-    // importing domain.js (which pulls in lucide-react and is not
-    // resolvable in this backend test environment).
+    // domain.js's calculateBudget: accommodation = roomRate * nights * rooms food = foodPerPersonPerDay * travellers * days
     const input = {
       travellers: 3, days: 5, nights: 4, rooms: 2,
       roomRate: 8000, foodPerPersonPerDay: 1200, transport: 15000, activities: 3000,

@@ -229,9 +229,7 @@ describe('Admin supplier-enquiry management', () => {
       expect(detail.body.data.supplierNotifications[0].sentAt).toBe(stored.supplierNotifications[0].sentAt.toISOString());
       expect(await AuditLog.countDocuments({ action: 'supplierEnquiry.notify-supplier' })).toBe(1);
 
-      // A real send failure must surface to the admin as an error, not a
-      // silent "success" — unlike the fire-and-forget customer-facing
-      // emails, this is an explicit action whose result the admin relies on.
+      // A real send failure must surface to the admin as an error, not a silent "success"
       const provider = getEmailProvider();
       const spy = vi.spyOn(provider, 'sendEmail').mockRejectedValueOnce(new Error('provider down'));
       const enquiry2 = await createEnquiry({ userId: traveler._id, supplierId: supplier._id });

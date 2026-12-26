@@ -1,7 +1,4 @@
-// Turns a *customer DTO* into the text of a summary. These builders must only
-// ever be given the output of toCustomerBookingRequest /
-// toCustomerSupplierEnquiry, never a raw database document: the DTO is the
-// privacy boundary.
+// Turns a *customer DTO* into the text of a summary.
 import { normalizeText } from './textSupport.js';
 
 export const MAX_HISTORY_ENTRIES = 20;

@@ -1,6 +1,4 @@
-// Tour packages dataset (11 entries: 9 via the ttPackage() factory for
-// Travelon Today, 2 raw objects for Pakistan Tour N Travel and Paramount
-// Adventure Club). Extracted from src/main.jsx (Phase 1) — content unchanged.
+// Tour packages dataset
 
 export const PRICE_SNAPSHOT_DATE = '2026-10-27';
 

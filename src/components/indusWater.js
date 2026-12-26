@@ -1,13 +1,4 @@
-/**
- * Water for the Indus line's Attabad Lake: the lake surface itself, the wooden boats that ferry visitors
- * across it, and a meltwater cascade falling down the gorge wall into it.
- *
- * The lake is the turquoise of glacial rock flour: milky and opaque past a few metres, paler over the
- * shallows. On it: wind ripples in three sizes that cross and re-form, slow patches of rough and glassy
- * water where gusts touch down, the gorge walls and the sky mirrored by Fresnel, the sun's glitter, a
- * wet line and lapping at the shore, the boats' wakes and the plunge pool under the cascade. It shares
- * the terrain's baked mountain shade and the cloud shadows, so it darkens where the land does.
- */
+// Water for the Indus line's Attabad Lake: the lake surface itself, the wooden boats that ferry visitors across it
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLOUD_COVER_GLSL } from './indusClouds.js';
@@ -22,10 +13,7 @@ const LIGHTS_WITH_SUN = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= tSun;',
 );
 
-/**
- * The lake's material. Its geometry carries aDepth (metres of water above the bed, negative on land)
- * and aPatchUv (the station patch's texture coordinates, for its baked light and imagery).
- */
+// The lake's material.
 export function lakeMaterial({ shared, local, patchKm, boats, fall, inflow, flow }) {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   mat.onBeforeCompile = (shader) => {
@@ -201,11 +189,7 @@ const piece = (g, hex) => {
 };
 const boxAt = (w, h, d, x, y, z, hex) => piece(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), hex);
 
-/**
- * One of Attabad's wooden passenger boats, about 11 m long: a painted plank hull with a raised bow, a
- * coloured band under the gunwale, benches under a cloth canopy, an outboard at the stern and passengers
- * in orange life jackets. The bow points along +x; the waterline is y = 0. Returned in scene km.
- */
+// One of Attabad's wooden passenger boats, about 11 m long: a painted plank hull with a raised bow
 export function buildBoat({ hull = 0xe9e4d8, band = 0xb0322a, canopy = 0xd8a21e, canopyStripe = 0x1f6f4a } = {}) {
   const L = 11; const B = 2.3;
   const NS = 22; const K = 10;
@@ -277,11 +261,7 @@ export function buildBoat({ hull = 0xe9e4d8, band = 0xb0322a, canopy = 0xd8a21e,
 
 // ---- The cascade ----
 
-/**
- * White water running down a gully: streaks pour down its length, its edges fray, and it thins where the
- * slope eases. The ribbon carries aAcross (-1 to 1), aAlong (scene km from the top), aSteep (0 to 1) and
- * aPatchUv (for the baked shade, so it dims in the gorge's shadow like the rock around it).
- */
+// White water running down a gully: streaks pour down its length, its edges fray, and it thins where the slope eases.
 export function cascadeMaterial({ shared, local, length }) {
   // Pulled towards the camera in depth, so the rock it runs over never pokes through it.
   const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });

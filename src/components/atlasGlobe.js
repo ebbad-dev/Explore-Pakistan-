@@ -1,13 +1,4 @@
-/*
- * Atlas globe: a lit, lightly stylized globe used behind the splash screen and the home hero.
- * Not atlasTerrain.js's DEM-accurate elevation model — this carries no elevation claim — but its
- * surface does draw Pakistan's actual national border, not an abstract blob: a simplified public
- * boundary polygon (community-maintained world.geo.json, itself derived from Natural Earth),
- * centred on the country's approximate centroid. Hovering (or, with no hover input, a tap) eases
- * the camera in and turns the sphere to face Pakistan, so the border reads clearly up close.
- * Everything is drawn procedurally onto a CanvasTexture; nothing is fetched at runtime.
- * Uses three@0.180.0 and no other dependency, matching atlasTerrain.js.
- */
+// Atlas globe: a lit, lightly stylized globe used behind the splash screen and the home hero.
 import {
   AmbientLight,
   CanvasTexture,
@@ -38,9 +29,7 @@ function lonDelta(a, b) {
   return d;
 }
 
-// Draws the equirectangular surface texture: faint lat/long dot grid, ink base, and concentric
-// contour rings radiating from the given locator (plain Euclidean distance in degree-space — a
-// stylized ornament, not a projection-correct distance field).
+// Draws the equirectangular surface texture: faint lat/long dot grid, ink base
 export function paintGlobeTexture(canvas, { locator = PAKISTAN_CENTROID } = {}) {
   const ctx = canvas.getContext('2d');
   const w = canvas.width;
@@ -61,8 +50,7 @@ export function paintGlobeTexture(canvas, { locator = PAKISTAN_CENTROID } = {}) 
     }
   }
 
-  // Pakistan's actual border: a filled, lit landmass sitting on the dot-grid "ocean" beneath it —
-  // what makes the globe a real place rather than a decorated sphere.
+  // Pakistan's actual border: a filled, lit landmass sitting on the dot-grid "ocean" beneath it
   ctx.beginPath();
   PAKISTAN_BORDER.forEach(([lon, lat], i) => {
     const { x, y } = toXY(lat, lon);
@@ -76,8 +64,7 @@ export function paintGlobeTexture(canvas, { locator = PAKISTAN_CENTROID } = {}) 
   ctx.lineWidth = 2.8;
   ctx.stroke();
 
-  // Concentric contour rings around the locator, fading outward. Ring radius is expressed in
-  // degrees of (dLat, dLon * cos(lat)) so rings stay roughly circular near the locator's latitude.
+  // Concentric contour rings around the locator, fading outward.
   const cosLat = Math.cos((locator.lat * Math.PI) / 180);
   const ringSteps = 7;
   for (let i = ringSteps; i >= 1; i -= 1) {
@@ -123,12 +110,7 @@ export function buildGlobeTexture({ locator } = {}) {
   return texture;
 }
 
-// Mounts an ambient, auto-rotating globe into `container`. Render loop runs continuously (this
-// is decorative, not render-on-demand) but pauses while the tab or element is hidden. On a
-// hover-capable pointer, hovering (on touch, tapping) eases the camera in and the sphere toward
-// facing Pakistan; `reduced` disables both the ambient rotation and this interaction, rendering
-// one static frame instead. Resolves once that frame is drawn; throws (without leaving listeners
-// attached) if WebGL is unavailable.
+// Mounts an ambient, auto-rotating globe into `container`.
 export function mountGlobe({ container, locator, reduced = false, onError } = {}) {
   if (!container) throw new Error('A container element is required.');
   const scene = new Scene();
@@ -137,13 +119,10 @@ export function mountGlobe({ container, locator, reduced = false, onError } = {}
 
   const texture = buildGlobeTexture({ locator });
   const geometry = new SphereGeometry(1, 48, 48);
-  // Real lighting (not self-lit) so the sphere's terminator actually reads as a sphere at
-  // badge size, not a flat disc; a touch of transparency lets the ContourArt fallback show
-  // faintly through rather than being fully hidden behind the canvas (see file header).
+  // Real lighting so the sphere's terminator actually reads as a sphere at badge size, not a flat disc
   const material = new MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0.12, transparent: true, opacity: 0.94 });
   const globe = new Mesh(geometry, material);
-  // Face the Pakistan-centroid hemisphere (contour rings + glow marker) toward the camera, so
-  // the globe reads as a specific place, not an unbroken dot-grid disc from every angle.
+  // Face the Pakistan-centroid hemisphere toward the camera, so the globe reads as a specific place
   const faceY = -(Math.PI * (90 + PAKISTAN_CENTROID.lon)) / 180;
   const faceX = (PAKISTAN_CENTROID.lat * Math.PI) / 180;
   globe.rotation.y = faceY;
@@ -162,8 +141,7 @@ export function mountGlobe({ container, locator, reduced = false, onError } = {}
   let height = 1;
   let observer = null;
   let io = null;
-  // Zoom-on-hover (or zoom-on-tap where there's no hover): eased, not snapped, and only wired up
-  // when motion is allowed. `focus` 0 = ambient idle, 1 = dollied in and facing Pakistan.
+  // Zoom-on-hover: eased, not snapped, and only wired up when motion is allowed.
   const CAM_FAR = 2.3;
   const CAM_NEAR = 1.55;
   let focus = 0;

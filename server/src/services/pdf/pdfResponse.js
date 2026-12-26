@@ -1,5 +1,4 @@
-// Mounted ahead of authentication so that 401/403/404 and errors are
-// uncacheable too, not only the successful download.
+// Mounted ahead of authentication so that 401/403/404 and errors are uncacheable too, not only the successful download.
 export function noStore(req, res, next) {
   res.set('Cache-Control', 'private, no-store');
   next();

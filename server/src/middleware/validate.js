@@ -1,7 +1,6 @@
 import { ApiError } from './errorHandler.js';
 
-// Validates req[part] (default "query") against a Zod schema and replaces it
-// with the parsed/coerced value, so controllers always see clean input.
+// Validates req[part] against a Zod schema and replaces it with the parsed/coerced value
 export function validate(schema, part = 'query') {
   return (req, res, next) => {
     const result = schema.safeParse(req[part]);

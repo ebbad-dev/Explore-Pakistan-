@@ -5,8 +5,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { runSeed } from '../src/scripts/seed.js';
 import { createApp } from '../src/app.js';
 
-// Separate from dbTestHelper.js: this suite needs to kill the DB mid-test,
-// which the shared helper's clean start/stop lifecycle doesn't support.
+// Separate from dbTestHelper.js: this suite needs to kill the DB mid-test
 let mongod;
 const app = createApp();
 
@@ -38,10 +37,7 @@ describe('API behavior when MongoDB becomes unavailable', () => {
     expect(res.body.success).toBe(false);
     expect(res.body).toHaveProperty('message');
     expect(res.body).toHaveProperty('errors');
-    // Found during verification: with no serverSelectionTimeoutMS set, this used
-    // to take ~30s (the MongoDB driver's default server-selection timeout) before
-    // failing. Fixed by setting serverSelectionTimeoutMS: 5000 on connect — this
-    // guards against that regression coming back.
+    // Found during verification: with no serverSelectionTimeoutMS set, this used to take ~30s before failing.
     expect(elapsedMs).toBeLessThan(10_000);
   }, 15_000);
 

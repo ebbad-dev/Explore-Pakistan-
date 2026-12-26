@@ -1,5 +1,4 @@
 // Travel-journal stories and their categories.
-// Extracted from src/main.jsx (Phase 1) — content unchanged.
 
 export const STORIES = [
   {

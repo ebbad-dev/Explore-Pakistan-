@@ -137,8 +137,7 @@ describe('Booking requests API (customer)', () => {
       const agent = request.agent(app);
       await loginAgent(agent);
       const csrf = await getCsrf(agent);
-      // priceAmount isn't even an accepted field (see above), but confirm the
-      // snapshot always reflects the real, current package regardless.
+      // priceAmount isn't even an accepted field, but confirm the snapshot always reflects the real, current package regardless.
       const res = await agent.post('/api/v1/booking-requests').set('x-csrf-token', csrf).send(validInquiry());
       expect(res.body.data.packageSnapshot.priceAmount).toBe(75000);
     });

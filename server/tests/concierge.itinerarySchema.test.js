@@ -72,9 +72,7 @@ describe('itineraryResultSchema (Phase 10E canonical shape)', () => {
   });
 
   it('rejects a model-style arbitrary id format being required — any string id is fine as long as it is present', () => {
-    // ids are server-generated (see itineraryTool.js); the schema itself
-    // only requires a string, which is the correct boundary — id
-    // *provenance* is a construction-time guarantee, not a schema one.
+    // ids are server-generated; the schema itself only requires a string, which is the correct boundary
     expect(() => validateItineraryResult(validCandidate())).not.toThrow();
   });
 

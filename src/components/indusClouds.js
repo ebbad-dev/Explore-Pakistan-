@@ -1,18 +1,4 @@
-/**
- * The cloud layer over the Karachi coast: fair-weather cumulus at a fixed height, as it really lies on
- * a sunny day there. One coverage field (how thick the cloud is at each point, 0 to 1) drives
- * everything, so all of it agrees:
- *  - the layer seen from orbit and on the way down: white heaps with real relief from above (a short
- *    ray march over the field as a height map), flat grey bases from below, as cumulus have;
- *  - the puffs you fly through, placed only where the field is thick;
- *  - the white-out when the camera is inside a cloud;
- *  - the cloud shadows on the ground and the buildings, cast along the sun's direction.
- * The field drifts with the wind (south-westerly, the sea breeze), and so do the puffs and shadows.
- *
- * The field is baked once on the CPU into a texture: broad weather (wetter over the sea and coast,
- * drier inland), cumulus cells from two octaves of the shared tileable noise, a thick patch where the
- * descent crosses the layer (so you pass through cloud) and sunny gaps over the stations.
- */
+// The cloud layer over the Karachi coast: fair-weather cumulus at a fixed height, as it really lies on a sunny day there.
 import * as THREE from 'three';
 
 // Wind, in scene units (km) per second: towards the north-east (+x east, -z north), about 12 m/s.
@@ -20,8 +6,7 @@ export const CLOUD_WIND = new THREE.Vector2(0.011, -0.005);
 
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// Bilinear, wrapping samples of the shared 256x256 noise's height channel, from a mip pyramid (box
-// filtered, as the GPU's), so an octave finer than the bake's texels is averaged, not aliased.
+// Bilinear, wrapping samples of the shared 256x256 noise's height channel, from a mip pyramid
 function noisePyramid(data, N = 256) {
   const levels = [];
   let cur = new Float32Array(N * N);
@@ -47,22 +32,17 @@ function noisePyramid(data, N = 256) {
   };
 }
 
-// The octaves, in world km per noise tile, each turned so they never line up: two for the cumulus cells,
-// a finer one for the heave of their tops.
+// The octaves, in world km per noise tile, each turned so they never line up: two for the cumulus cells
 const K1 = 1 / 41; const K2 = 1 / 13.7; const K3 = 1 / 5.3;
 const R1 = [0.8, 0.6]; const R2 = [-0.28, 0.96]; const R3 = [0.6, -0.8];
 
-/**
- * Bakes the coverage field over a box (scene units) around the coast.
- * wells: [{ x, z, sigma, amount }] thick (positive) or clear (negative) patches.
- */
+// Bakes the coverage field over a box around the coast. wells: [{ x, z, sigma, amount }] thick or clear patches.
 export function bakeCloudCover({ box, size = 1536, noiseData, heightAt, wells = [], seed = 7 }) {
   const pyr = noisePyramid(noiseData);
   const W = box.x1 - box.x0; const D = box.z1 - box.z0;
   const step = W / size;
   const n1s = pyr(step * K1 * 256); const n2s = pyr(step * K2 * 256); const n3s = pyr(step * K3 * 256);
-  // Broad weather on a coarse grid: how much of the land within ~25 km is sea (marine air, more
-  // cumulus), plus a slow, non-repeating swell of cloudiness from a few random Gaussian blobs.
+  // Broad weather on a coarse grid: how much of the land within ~25 km is sea, plus a slow
   const C = 160;
   const sea = new Float32Array(C * C);
   for (let j = 0; j < C; j += 1) {
@@ -104,8 +84,7 @@ export function bakeCloudCover({ box, size = 1536, noiseData, heightAt, wells = 
     const edge = Math.min(x - box.x0, box.x1 - x, z - box.z0, box.z1 - z);
     return b - (1 - smoothstep(0, 22, edge)) * 0.8;
   };
-  // The broad weather changes over kilometres (its narrowest well is 2.4 km across), so it is worked out
-  // on a coarser grid and read back bilinearly: the same field at a tenth of the cost.
+  // The broad weather changes over kilometres, so it is worked out on a coarser grid and read back bilinearly
   const BG = Math.min(size, 512);
   const broad = new Float32Array(BG * BG);
   for (let j = 0; j < BG; j += 1) {
@@ -150,8 +129,7 @@ export function bakeCloudCover({ box, size = 1536, noiseData, heightAt, wells = 
     return (arr[j * size + i] * (1 - u) + arr[j * size + i1] * u) * (1 - v) + (arr[j1 * size + i] * (1 - u) + arr[j1 * size + i1] * u) * v;
   };
   const sample = (x, z, t = 0) => sampleBaked(field, x - CLOUD_WIND.x * t, z - CLOUD_WIND.y * t);
-  // A cloud's top, as a fraction of the layer's thickness: domed by its thickness, heaving with the
-  // finer octave. The same formula as cloudTop() in the GLSL.
+  // A cloud's top, as a fraction of the layer's thickness: domed by its thickness, heaving with the finer octave.
   const top = (x, z, t = 0) => {
     const c = sample(x, z, t);
     return Math.pow(c * c * (3 - 2 * c), 0.75) * (0.55 + 0.45 * sampleBaked(heave, x - CLOUD_WIND.x * t, z - CLOUD_WIND.y * t));
@@ -183,10 +161,7 @@ export const CLOUD_COVER_GLSL = /* glsl */`
   }
 `;
 
-/**
- * The uniforms that go with CLOUD_COVER_GLSL; one object shared by every material. Made empty (no
- * layer) before the field exists, so materials can be built first; setCloudCover fills it in.
- */
+// The uniforms that go with CLOUD_COVER_GLSL; one object shared by every material.
 export function makeCloudUniforms(time) {
   const none = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
   none.needsUpdate = true;
@@ -210,10 +185,7 @@ const LIGHTS_UNDER_CLOUD = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= cloudSun( vCloudW, uCloudSunW );',
 );
 
-/**
- * Cloud shadows for ordinary lit materials (buildings, landmarks, trees, the flag): the sun's direct
- * light is dimmed by the same coverage as the ground's. Chains any onBeforeCompile already set.
- */
+// Cloud shadows for ordinary lit materials: the sun's direct light is dimmed by the same coverage as the ground's.
 export function addCloudShadows(material, uniforms, sun) {
   if (material.userData.cloudShadows) return material;
   material.userData.cloudShadows = true;
@@ -249,10 +221,7 @@ const LAYER_VERT = /* glsl */`
   }
 `;
 
-// Seen from above, the layer's top is the coverage as a height map (domes: thickness^0.7), found by
-// marching the view ray down through the slab; lit by the sun with soft self-shadow and a cool sky
-// fill. Seen from below, the bases are flat, as cumulus bases are, grey where the cloud is thick and
-// bright at the thin edges. Close to the layer it fades: the puffs and the white-out take over there.
+// Seen from above, the layer's top is the coverage as a height map, found by marching the view ray down through the slab
 const LAYER_FRAG = /* glsl */`
   ${CLOUD_COVER_GLSL}
   uniform sampler2D uNoise;

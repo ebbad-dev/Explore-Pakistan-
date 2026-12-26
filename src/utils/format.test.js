@@ -3,8 +3,7 @@ import {
   formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel,
 } from './format.js';
 
-// Characterization tests: pin down current behavior before/during Phase 1
-// extraction and later refactors, so regressions are caught immediately.
+// Characterization tests: pin down current behavior before/during Phase 1 extraction and later refactors
 
 describe('formatPkr', () => {
   it('formats a whole number with PKR prefix and thousands separators', () => {

@@ -13,11 +13,7 @@ const BLANK = {
   officialWebsite: '',
 };
 
-// Create only — a new Supplier always starts with the model's own
-// defaults (not_independently_verified / not_checked / no_agreement /
-// draft / unpublished, see server/src/modules/suppliers/supplier.model.js).
-// Every status field and evidence record is managed afterward from
-// SupplierDetailPage, never set here.
+// Create only — a new Supplier always starts with the model's own defaults.
 export function SupplierFormPage() {
   const navigate = useNavigate();
   const { notify } = useAdmin();

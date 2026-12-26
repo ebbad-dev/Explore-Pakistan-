@@ -2,15 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, MousePointer2, Pause, Play, RotateCcw } from 'lucide-react';
 import './agentFilm.css';
 
-/*
- * "Watch one trip come together": a short product film on the signed-out landing. It is built from
- * real DOM on one clock (not a video), so it stays sharp at any size, weighs a few kilobytes, can be
- * paused or jumped by chapter, and holds still for reduced motion. The concierge reads a request,
- * checks the season, the published rates and the road, lays out the days and saves the trip; the
- * last chapter shows it landing on the traveller's own departures board.
- * The figures are the catalogue's own: Hunza is in season in spring, and Travelon Today publishes a
- * Hunza tour from PKR 28,500 per person (5–7 days).
- */
+// "Watch one trip come together": a short product film on the signed-out landing.
 
 const REQUEST = 'Plan me 5 days in Hunza in April, mid-range, from Islamabad.';
 

@@ -33,8 +33,7 @@ export function DashboardPage() {
 
   const { users, destinations, packages, stories, bookingRequests, supplierEnquiries, reviews, memberships, recentActivity } = data;
 
-  // Booking and supplier lists don't read a status from the URL, so their
-  // links open the whole list and say so.
+  // Booking and supplier lists don't read a status from the URL, so their links open the whole list and say so.
   const queues = [
     {
       key: 'bookings',
@@ -102,9 +101,7 @@ export function DashboardPage() {
             to="/admin/supplier-enquiries"
           />
         ) : null}
-        {/* Missing/failed review statistics never break the rest of the
-            dashboard — this card simply doesn't render rather than reading
-            undefined fields or showing a fabricated zero. */}
+        {/* Missing/failed review statistics never break the rest of the dashboard */}
         {reviews ? (
           <StatCard
             icon={Star}

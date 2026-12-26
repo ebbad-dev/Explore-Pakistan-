@@ -6,8 +6,7 @@
 
 /* Tokens */
 :root {
-  /* Station boards: Pakistan Railways green fields, chrome-yellow enamel boards, black sign lettering,
-     ticket-green card stock, platform-grey ground. Legacy token names are kept so every page re-inks. */
+  /* Station boards: Pakistan Railways green fields, chrome-yellow enamel boards, black sign lettering */
   --ink-950: #0F3321;
   --ink-900: #1F5F3A;
   --ink-700: #2F4A3A;
@@ -656,8 +655,7 @@ main { min-height: 60vh; outline: none; }
 .map-fallback__list li > span:first-child { display: flex; flex-direction: column; }
 .map-fallback__links { display: flex; gap: var(--space-4); font-size: .875rem; }
 
-/* Phase 10H-D: compact base-map + overlay selector — Explore Pakistan's
-   own palette, not a copy of Google's own Layers UI. */
+/* Compact base-map + overlay selector — Explore Pakistan's own palette, not a copy of Google's own Layers UI. */
 .map-layers { position: relative; }
 .map-layers__panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: 268px; max-width: calc(100vw - 32px); background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
 .map-layers__heading { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); margin: 0 0 .45rem; }
@@ -677,14 +675,11 @@ main { min-height: 60vh; outline: none; }
 .map-layers__overlay-btn.is-on { background: var(--ink-900); color: var(--ivory); border-color: var(--ink-900); }
 
 @media (max-width: 575.98px) {
-  /* Phase 10H-C: keep the toolbar usable and the markers/preview visible
-     on a phone-width viewport — smaller min-height, icon-sized buttons,
-     wrapping instead of a tall fixed column that could crowd the map. */
+  /* Keep the toolbar usable and the markers/preview visible on a phone-width viewport — smaller min-height */
   .map-panel { min-height: 420px; }
   .map-panel__toolbar { flex-direction: row; flex-wrap: wrap; right: 10px; }
   .map-panel__toolbar .btn { padding: .3rem .5rem; font-size: .78rem; }
-  /* Phase 10H-D: anchor the layers panel to the map area itself (not the
-     trigger button) so it can never overflow a narrow viewport. */
+  /* Anchor the layers panel to the map area itself so it can never overflow a narrow viewport. */
   .map-layers { position: static; }
   .map-layers__panel { left: 10px; right: 10px; top: 54px; width: auto; max-width: none; }
   .map-layers__option, .map-layers__overlay-btn { min-height: 40px; }
@@ -815,7 +810,7 @@ main { min-height: 60vh; outline: none; }
 .chat--compact .chat__scroll, .chat--compact .chat__composer, .chat--compact .chat__foot { padding-inline: var(--space-4); }
 .msg__error { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; color: var(--danger); font-weight: 600; margin: .4rem 0 0; max-width: min(680px, 92%); }
 .msg--user .msg__error { align-self: flex-end; }
-/* Phase 10F: the structured, backend-validated itinerary proposal card. */
+/* The structured, backend-validated itinerary proposal card. */
 .itinerary-proposal { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--space-3) var(--space-4); background: var(--paper); }
 .itinerary-proposal__badge { text-transform: uppercase; letter-spacing: .04em; font-size: .72rem; font-weight: 700; margin-top: -.2rem; }
 .itinerary-proposal__meta { display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: center; }
@@ -2080,7 +2075,7 @@ main { min-height: 60vh; outline: none; }
 
 
 /* Phase 14 U5 D1a N1a */
-/* Phase 14 — U5 account, support and summary refinement (scoped) */
+/* U5 account, support and summary refinement (scoped) */
 .phase14-account.auth-card { border-radius: var(--r-lg, 16px); box-shadow: none; }
 .phase14-account .segmented button, .phase14-account .btn { min-height: 44px; }
 .phase14-account .form-control, .phase14-account .form-select { min-height: 46px; }
@@ -2187,13 +2182,13 @@ main { min-height: 60vh; outline: none; }
 
 
 /* Phase 14 F3 public editorial polish */
-/* F3: short public route entrance. No fill mode, so no transform remains afterwards. */
+/* Short public route entrance. No fill mode, so no transform remains afterwards. */
 @media (prefers-reduced-motion: no-preference) {
   .route-enter { animation: route-enter 200ms var(--ease); }
 }
 @keyframes route-enter { from { opacity: .92; transform: translateY(9px); } to { opacity: 1; transform: none; } }
 
-/* F3: destination card hover is for fine pointers; keyboard focus gets the same feedback. */
+/* Destination card hover is for fine pointers; keyboard focus gets the same feedback. */
 @media (hover: none), (pointer: coarse) {
   .dest-card:hover:not(:focus-within) { border-color: var(--line); box-shadow: none; }
   .dest-card:hover .media-img img { transform: none; }
@@ -2256,8 +2251,7 @@ main { min-height: 60vh; outline: none; }
 @keyframes phase141-rule { from { transform: scaleX(.25); } to { transform: scaleX(1); } }
 
 /* Not found */
-/* ---- 404: a departures board. The service asked for is cancelled; the rest of the site leaves from
-   the platforms below, in split-flap letters. ---- */
+/* 404: a departures board. */
 .trail-lost { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: center; padding-block: clamp(.5rem, 3vw, 2.5rem); }
 .trail-lost__code { display: inline-flex; align-items: center; gap: .6rem; margin-bottom: .7rem; font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; letter-spacing: .1em; text-transform: uppercase; color: var(--rail); }
 .trail-lost__code::before { content: ''; width: 28px; height: 4px; background: var(--board); }
@@ -2378,10 +2372,7 @@ a.departures__row:hover .departures__status svg, a.departures__row:focus-visible
   .splash { transition: none; }
 }
 
-/* ==========================================================================
-   Station boards world (Dec 2026 redesign). Later in the cascade on purpose:
-   it re-skins shared components without deleting the older rules tests read.
-   ========================================================================== */
+/* Station boards world. */
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-stopped { overflow: hidden; }
@@ -2416,8 +2407,7 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
 .station--ride { height: 1600vh; min-height: 0; }
 .station__stage {
   --ox: 50%; --oy: -200px; --sox: 50%; --soy: 50%; --s: 1; --dive: 0;
-  /* The O, measured from the glyph: outer half-width and half-height, side and top strokes, and the window's
-     half-size (halfway under the stroke). */
+  /* The O, measured from the glyph: outer half-width and half-height, side and top strokes, and the window's half-size. */
   --ohw: 0px; --ohh: 0px; --osx: 0px; --osy: 0px; --whw: 0px; --whh: 0px;
   position: relative; min-height: 100svh; display: flex; flex-direction: column; align-items: center;
   padding: calc(var(--header-h) + clamp(1rem, 3.5vh, 2.5rem)) var(--gutter) 7.5rem;
@@ -2442,8 +2432,7 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
 .station__ring { position: absolute; z-index: 4; left: var(--ox); top: var(--oy); width: calc(var(--ohw) * 2); height: calc(var(--ohh) * 2); translate: -50% -50%; scale: var(--s); border-radius: var(--ohw); border-style: solid; border-color: var(--board-ink); border-width: var(--osy) var(--osx); pointer-events: none; }
 
 .station__signpost { position: relative; z-index: 2; width: min(1120px, 100%); margin-bottom: clamp(2rem, 6vh, 3.75rem); }
-/* The dive: the whole sign (board, title, Urdu, legs) scales out from the O's centre, so its letters spread
-   past the screen edges while the window opens. The scale is a per-frame scroll value, never a transition. */
+/* The dive: the whole sign scales out from the O's centre */
 .station--ride .station__signpost { transform-origin: var(--sox) var(--soy); scale: var(--s); }
 .station__board { background: var(--board); color: var(--board-ink); border: clamp(6px, .8vw, 11px) solid var(--board-ink); padding: clamp(.4rem, 1.2vh, .9rem) clamp(1rem, 3vw, 2.5rem) clamp(.7rem, 1.8vh, 1.2rem); text-align: center; box-shadow: 0 34px 60px -34px rgba(0, 0, 0, .65); }
 /* Nastaliq ink climbs ~0.9em above its line box (the kaf stroke), so the line carries its own headroom. */
@@ -2482,11 +2471,7 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
 .station-line .is-here .station-line__dot { background: var(--board-ink); border-color: var(--board); transform: scale(1.3); }
 .station__footnote { position: absolute; z-index: 5; right: var(--gutter); bottom: 5.6rem; margin: 0; font-size: .74rem; color: var(--ivory-soft); }
 
-/* "Keep scrolling". On the board it is a black plate hung from the board's bottom rim, between the legs;
-   once the window opens it flaps over (like a split-flap card) into a small yellow board just above the
-   station bar. The arrow runs down through its round "O" on a 1.5 s loop and, until the ride starts, the
-   plate swells in time with it: biggest while the arrow rests in the middle. Press it to glide to the next
-   stop. Positions come from the measured board (--cue-x/--cue-y) and the station bar (--cue-low). */
+/* "Keep scrolling". */
 .station--ride .station__signpost { margin-bottom: clamp(3.4rem, 8vh, 4.6rem); }
 .station--ride .station__leg { height: clamp(3.4rem, 8vh, 4.6rem); }
 .ride-cue {
@@ -2503,8 +2488,7 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
   animation: ride-cue-flap .55s cubic-bezier(.2, .8, .2, 1) both;
 }
 .ride-cue:disabled { opacity: 1; cursor: progress; }
-/* A scroll while the world is still loading: the cue turns to the board's yellow and gives a short
-   sideways shake, like a held train easing against its brakes, while it says why. */
+/* A scroll while the world is still loading: the cue turns to the board's yellow and gives a short sideways shake */
 .ride-cue.is-nudged { background: var(--board); color: var(--board-ink); animation: ride-cue-hold .5s cubic-bezier(.36, .07, .19, .97) both; }
 .ride-cue.is-nudged i { background: var(--board-ink); color: var(--board); }
 @keyframes ride-cue-hold {
@@ -2536,9 +2520,7 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
 /* In from the top, a beat in the middle, out at the bottom: the circle clips it at both ends. */
 @keyframes ride-cue-drop { 0% { transform: translateY(-150%); } 45%, 60% { transform: none; } 100% { transform: translateY(150%); } }
 @keyframes ride-cue-nudge { 0%, 100% { scale: 1; } 50% { scale: 1.045; } }
-/* The card swings down from its top hinge and settles past level, like a split-flap. Each state has its
-   own copy of the keyframes, so every change (loaded, inside, back out) restarts the flap and the swap of
-   colours and words happens while the card is edge-on. */
+/* The card swings down from its top hinge and settles past level, like a split-flap. */
 @keyframes ride-cue-flap { 0% { transform: perspective(560px) rotateX(-88deg); } 62% { transform: perspective(560px) rotateX(10deg); } 100% { transform: perspective(560px) rotateX(0deg); } }
 @keyframes ride-cue-flap-b { 0% { transform: perspective(560px) rotateX(-88deg); } 62% { transform: perspective(560px) rotateX(10deg); } 100% { transform: perspective(560px) rotateX(0deg); } }
 @keyframes ride-cue-flap-c { 0% { transform: perspective(560px) rotateX(-88deg); } 62% { transform: perspective(560px) rotateX(10deg); } 100% { transform: perspective(560px) rotateX(0deg); } }
@@ -2553,8 +2535,7 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
 .station__stage[data-phase]:not([data-phase="board"]) .station__footnote { opacity: 0; }
 .station--ride .station__stage[data-phase="ride"] .station-line, .station--ride .station__stage[data-phase="end"] .station-line { background: var(--rail-deep); padding: .9rem 6rem .6rem 6rem; left: 0; right: 0; bottom: 0; }
 .station--ride .station__stage[data-phase="ride"] .station-line::before, .station--ride .station__stage[data-phase="end"] .station-line::before { left: 6rem; right: 6rem; top: calc(.9rem + 8px); }
-/* The journey sound switch hangs under the height readout like a small enamel tag: ink when off,
-   board yellow when on. */
+/* The journey sound switch hangs under the height readout like a small enamel tag: ink when off, board yellow when on. */
 .station__readout-col { display: grid; gap: .55rem; justify-items: start; }
 .ride-sound { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.25rem; padding: .3rem .7rem .3rem .55rem; background: var(--board-ink); color: var(--board); border: 2px solid var(--board-ink); font-family: var(--font-display); font-weight: 800; font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; transition: background-color .2s var(--ease), color .2s var(--ease); }
 .ride-sound:hover { background: #2a2a2a; }
@@ -2594,7 +2575,7 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
   .station__board { padding-inline: .75rem; }
 }
 
-/* ---- Footer: the last platform. Contour waves on a canvas react to the cursor; the giant board name sits on the rail bed. ---- */
+/* Footer: the last platform. */
 .site-footer { background: var(--rail-deep); color: #fff; padding-bottom: 0; isolation: isolate; border-top: 6px solid var(--board); }
 .site-footer__waves { position: absolute; inset: 0; z-index: 0; pointer-events: none; display: block; }
 .site-footer__inner { position: relative; z-index: 1; }
@@ -2646,8 +2627,7 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
 .phase14-utility--chat .reply__day-num { border-radius: 0; background: var(--board); color: var(--board-ink); font-family: var(--font-display); font-weight: 900; }
 .phase14-utility--chat .mini-card { border-radius: 0; border: 2px solid var(--board-ink); }
 
-/* ---- The concierge window: a wide panel docked right (the whole screen on phones), a yellow board for
-   its head, the conversation filling the height, and a composer with voice typing. No fine print. ---- */
+/* The concierge window: a wide panel docked right, a yellow board for its head, the conversation filling the height */
 .concierge-drawer { width: min(860px, 100vw) !important; }
 @media (min-width: 1400px) { .concierge-drawer { width: min(960px, 58vw) !important; } }
 .concierge-drawer .dialog-head { background: var(--board); color: var(--board-ink); border-bottom: 4px solid var(--board-ink); padding-block: .85rem; }
@@ -2749,8 +2729,7 @@ body { caret-color: var(--rail); font-variant-numeric: lining-nums; }
 .ticket-check__board strong { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; font-size: 2.4rem; line-height: .9; }
 .ticket-check p { margin: 0; display: inline-flex; align-items: center; gap: .5rem; color: var(--ivory-soft); }
 
-/* ---- Hero, on the board before the ride: the rail waits until the ride starts, and the intro sits in its
-   own band at the foot of the screen (lead and actions left, search right), clear of the board's legs. ---- */
+/* Hero, on the board before the ride: the rail waits until the ride starts */
 @media (min-width: 900px) and (min-height: 560px) {
   .station--ride .station__title { font-size: clamp(3.6rem, min(10.4vw, 16.5vh), 9.6rem); }
   .station--ride .station__urdu { font-size: clamp(1.2rem, min(2.4vw, 4.2vh), 2.2rem); }
@@ -2771,8 +2750,7 @@ html.is-riding .station__hud { top: 1.25rem; }
 /* Boarding: the page holds still on the board until the 3D world is ready. */
 html.is-boarding, html.is-boarding body { overflow: hidden; }
 
-/* ---- Membership: each plan is printed as a rail ticket, with a stub across the top. Choosing a plan
-   tears the stub off along its perforation before checkout opens. ---- */
+/* Membership: each plan is printed as a rail ticket, with a stub across the top. */
 .plan-grid { gap: clamp(1.1rem, 2.4vw, 1.9rem); }
 .plan-card { --pad: clamp(1.4rem, 2.6vw, 2rem); border-radius: 0; border: 3px solid var(--board-ink); background: #fff; padding: 0 var(--pad) var(--pad); box-shadow: 8px 8px 0 rgba(17, 17, 17, .14); transition: translate .28s var(--ease-out-expo), box-shadow .28s var(--ease-out-expo); }
 .plan-card:hover { translate: 0 -3px; box-shadow: 10px 12px 0 rgba(17, 17, 17, .18); }
@@ -2809,8 +2787,7 @@ html.is-boarding, html.is-boarding body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .plan-card, .plan-card:hover { transition: none; translate: none; } .plan-card__badge { animation: none; } }
 
 
-/* ---- Homepage sections on the station-board system: heavy condensed names, square corners,
-   yellow boards for codes and the active choice, ink rules. ---- */
+/* Homepage sections on the station-board system: heavy condensed names, square corners */
 /* The display face falls back to its thin 400 weight wherever a rule forgot one. */
 .region-row__name, .journey-line a, .plan-strip__name, .quiz-preview span, .dest-card__index, .compare-table__name,
 .quiz-progress-label, .review-summary__score > strong, .u2-album__count, .media-img__label,
@@ -2879,9 +2856,7 @@ html.is-boarding, html.is-boarding body { overflow: hidden; }
 .dest-card__foot { flex-wrap: wrap; row-gap: .6rem; }
 .dest-card__price span, .dest-card__price strong { white-space: nowrap; }
 
-/* ==========================================================================
-   The way in: the landing ride, the vertical stack of boarding tabs, the drawer they grow into
-   ========================================================================== */
+/* The way in: the landing ride, the vertical stack of boarding tabs, the drawer they grow into */
 .landing { --tabs-w: 66px; position: relative; }
 .landing-bar { position: fixed; inset: 0 0 auto; z-index: 800; height: var(--header-h); display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: env(safe-area-inset-top, 0px) calc(var(--gutter) + var(--tabs-w)) 0 var(--gutter); color: #fff; background: linear-gradient(to bottom, rgba(15, 51, 33, .78), rgba(15, 51, 33, 0)); pointer-events: none; transition: translate .45s cubic-bezier(.2, .8, .2, 1); }
 .landing-bar > * { pointer-events: auto; }
@@ -2961,9 +2936,7 @@ html.is-riding .landing-bar:focus-within { translate: 0 0; }
 }
 @media (max-width: 400px) { .board-tab__plus { display: none; } }
 
-/* ==========================================================================
-   The concourse: a signed-in visitor's home
-   ========================================================================== */
+/* The concourse: a signed-in visitor's home */
 .concourse { position: relative; isolation: isolate; overflow: clip; min-height: 100svh; display: flex; align-items: center; padding: calc(var(--header-h) + clamp(1.5rem, 5vh, 3.5rem)) 0 clamp(3rem, 8vh, 5rem); background: var(--rail-deep); color: #fff; }
 .concourse__photo { position: absolute; inset: -6% 0 -6%; z-index: -2; }
 .concourse__photo img { width: 100%; height: 100%; object-fit: cover; object-position: center 60%; }
@@ -3021,16 +2994,11 @@ html.is-riding .landing-bar:focus-within { translate: 0 0; }
 }
 @media print { .split__w > span { transform: none !important; } }
 
-/* Footer wordmark: Nastaliq ink climbs about 0.9em above its line box (the kaf's stroke), and the wordmark
-   clips its overflow for the stretched lettering, so the Urdu line carries its own headroom. */
+/* Footer wordmark: Nastaliq ink climbs about 0.9em above its line box */
 .site-footer__wordmark-urdu { position: relative; z-index: 1; display: block; padding: 1em .4em .15em; line-height: 2; }
 
-/* ==========================================================================
-   Motion: the morphing header, page and section transitions, parallax, the cursor tag, button feedback.
-   Everything here moves only transform/opacity (compositor work) and stands still for reduced motion.
-   ========================================================================== */
-/* Header: a full-width strip at the top of a page; once the page scrolls it gathers into a floating
-   board with a hard offset shadow. The yellow plate behind a link slides (morphs) to the pointed link. */
+/* Motion: the morphing header, page and section transitions, parallax, the cursor tag, button feedback. */
+/* Header: a full-width strip at the top of a page; once the page scrolls it gathers into a floating board with a hard */
 .site-header { --morph: cubic-bezier(.76, 0, .24, 1); }
 .site-header__inner { border: 3px solid transparent; transition: max-width .7s var(--morph), height .7s var(--morph), margin-top .7s var(--morph), padding .7s var(--morph), background-color .35s var(--ease), border-color .35s var(--ease), box-shadow .7s var(--morph); }
 .site-header.is-float, .site-header--solid.is-float { background: transparent; box-shadow: none; border-bottom-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--text-main); }
@@ -3059,8 +3027,7 @@ html.is-riding .landing-bar:focus-within { translate: 0 0; }
 @keyframes vt-recede { to { transform: translateY(-5vh) scale(.94); opacity: .2; } }
 @keyframes vt-rise { from { transform: translateY(102vh); } 35% { transform: translateY(60vh); } to { transform: none; } }
 
-/* Section transitions: a coloured section arrives as a narrower board and widens to full bleed as it
-   crosses into view; its outgoing neighbour sinks back a little. Photographs drift inside their frames. */
+/* Section transitions: a coloured section arrives as a narrower board and widens to full bleed as it crosses into view */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .section--ink, .section--stone, .section--paper, .site-footer { animation: section-arrive linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; transform-origin: 50% 0; }
@@ -3093,10 +3060,7 @@ html.is-riding .landing-bar:focus-within { translate: 0 0; }
   @keyframes arrow-shift { 0% { translate: 0 0; opacity: 1; } 45% { translate: 120% 0; opacity: 0; } 46% { translate: -120% 0; opacity: 0; } 100% { translate: 0 0; opacity: 1; } }
 }
 
-/* ==========================================================================
-   Station-board geometry: square plates and ink rules instead of pills, bubbles and soft cards.
-   Round stays only where the thing is round in life: map stops, line dots, punched ticket holes, stamps.
-   ========================================================================== */
+/* Station-board geometry: square plates and ink rules instead of pills, bubbles and soft cards. */
 .icon-btn, .avatar-initial, .badge-dot, .toggle-chip, .active-chip, .segmented button, .status-pill,
 .compare-tray, .compare-tray__thumb, .hero__video-toggle, .empty-state__icon, .rating-distribution__bar,
 .rating-distribution__bar > span, .review-status-badge, .map-preview__img, .stop__img, .chat__mark, .msg__avatar,
@@ -3140,9 +3104,7 @@ html.is-riding .landing-bar:focus-within { translate: 0 0; }
 .concierge-launcher { border-radius: 0; border: 2px solid var(--board-ink); background: var(--board); color: var(--board-ink); box-shadow: 4px 4px 0 var(--board-ink); }
 .concierge-launcher:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--board-ink); }
 
-/* ==========================================================================
-   The atlas teaser: the border drawn in light, the Indus, the lines between stops, a lamp running north
-   ========================================================================== */
+/* The atlas teaser: the border drawn in light, the Indus, the lines between stops, a lamp running north */
 .atlas { aspect-ratio: 4 / 3; overflow: hidden; background: radial-gradient(120% 90% at 66% 28%, #1f5c3a 0%, #133f29 46%, #0a2216 100%); border: 3px solid var(--board-ink); box-shadow: 10px 10px 0 var(--board-ink); }
 .atlas__svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
 .atlas__grid line { stroke: rgba(255, 255, 255, .07); stroke-width: .5; }

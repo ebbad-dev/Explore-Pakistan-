@@ -1,12 +1,4 @@
-/**
- * Voice typing for the concierge, with the browser's own speech recognition (the Web Speech API).
- *
- * Where the words are made matters, so the app says so: where the browser can transcribe on the device
- * (Chrome's on-device recognition, asked for with processLocally) it does, and says so; otherwise the
- * browser sends the audio to its maker's speech service while you speak. The app itself never receives
- * or stores audio, only the text the person chooses to send. Browsers without the API (Firefox) simply
- * get no microphone button.
- */
+// Voice typing for the concierge, with the browser's own speech recognition.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const Recognition = () => (typeof window === 'undefined' ? null : window.SpeechRecognition || window.webkitSpeechRecognition || null);
@@ -44,10 +36,7 @@ const MESSAGES = {
   'language-not-supported': 'This browser cannot transcribe that language yet.',
 };
 
-/**
- * `onText(text, done)` receives the words heard so far in this session (interim words included) as they
- * arrive, and once more with `done` when listening ends.
- */
+// `onText` receives the words heard so far in this session as they arrive, and once more with `done` when listening ends.
 export function useVoiceTyping({ onText }) {
   const [status, setStatus] = useState('idle'); // idle | listening
   const [error, setError] = useState('');

@@ -1,5 +1,4 @@
-// Font-dependent tests SKIP when the font files are absent. A skip is not a
-// pass: see server/assets/fonts/README.md for the manual visual check.
+// Font-dependent tests SKIP when the font files are absent.
 import { describe, it, expect, afterEach } from 'vitest';
 import { existsSync } from 'node:fs';
 import bidiFactory from 'bidi-js';

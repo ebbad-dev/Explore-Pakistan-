@@ -1,7 +1,4 @@
-// Minimal reusable admin list table: columns describe how to render each
-// cell, rows is already the loaded page's data. Kept deliberately generic
-// (no fetching/sorting of its own) so DestinationsPage/PackagesPage/etc.
-// each own their own query state and just hand this the current page.
+// Minimal reusable admin list table: columns describe how to render each cell, rows is already the loaded page's data.
 export function DataTable({ columns, rows, keyField = '_id', emptyMessage = 'No results.', label = 'Results table' }) {
   if (!rows.length) {
     return <div className="admin-empty">{emptyMessage}</div>;

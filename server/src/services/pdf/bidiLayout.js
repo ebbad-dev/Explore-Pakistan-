@@ -1,15 +1,7 @@
 // Pure line layout for text that needs right-to-left or mixed-direction drawing.
-// No PDF or font code here: the caller supplies the bidi engine, the font
-// choice and the width measurement.
-//
-// Contract with the shaper (fontkit, via PDFKit): a piece that contains any
-// Arabic-script character is passed in *logical* order and the shaper reverses
-// it. Every other piece is drawn exactly as given, so right-to-left pieces
-// without Arabic characters are reversed here.
 
 const ARABIC = /\p{Script=Arabic}/u;
-// Characters that stay with the font of the preceding character, so that they
-// never split a joined word.
+// Characters that stay with the font of the preceding character, so that they never split a joined word.
 const FOLLOWS_PREVIOUS = /^[\p{M}\s\u200C\u200D\u200E\u200F\u061C]$/u;
 const INVISIBLE_MARKS = /[\u200E\u200F\u061C]/g;
 
@@ -65,17 +57,12 @@ function toPieces(run, mirror) {
     const mirrored = Array.from(text, (c) => mirror(c) || c).join('');
     return [{ text: ARABIC.test(mirrored) ? mirrored : graphemes(mirrored).reverse().join(''), font: run.font }];
   }
-  // Left-to-right level with Arabic-script digits: draw one at a time so the
-  // shaper cannot reverse the number.
+  // Left-to-right level with Arabic-script digits: draw one at a time so the shaper cannot reverse the number.
   if (ARABIC.test(text)) return graphemes(text).map((g) => ({ text: g, font: run.font }));
   return [{ text, font: run.font }];
 }
 
-/**
- * Lays out one paragraph (no newlines).
- * Returns { rtl, lines: [{ width, pieces: [{ text, font, width }] }] } with
- * pieces in visual (left to right) order.
- */
+// Lays out one paragraph.
 export function layoutParagraph(text, { bidi, fontFor, measure, width }) {
   const { levels, paragraphs } = bidi.getEmbeddingLevels(text);
   const rtl = Boolean((paragraphs[0]?.level ?? 0) % 2);

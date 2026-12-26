@@ -1,10 +1,4 @@
-// Real authentication against the Phase 5 backend — server-managed
-// sessions via an httpOnly cookie, never a token in localStorage. Every
-// state-changing call here first fetches a fresh CSRF token: the backend
-// binds that token to the current session id (server/src/middleware/csrf.js),
-// and login/logout regenerate the session id, so a token fetched earlier
-// in the same page load can go stale. Fetching immediately before each
-// mutation keeps this correct without the caller having to reason about it.
+// Real authentication against the Phase 5 backend — server-managed sessions via an httpOnly cookie
 
 import { apiFetch, API_BASE_URL } from './client.js';
 import { mutateWithCsrf as mutate } from './csrf.js';
@@ -24,11 +18,7 @@ export function logout({ signal } = {}) {
   return mutate('/auth/logout', { signal });
 }
 
-// GET — no CSRF needed, no session mutation. Used to restore/check the
-// current session (e.g. on app load). Resolves to null on a 401 (no
-// session, expired session, unverified-at-login never applies here since
-// this is just "who am I") instead of throwing, since "not signed in" is
-// an expected, non-error outcome for a guest visitor.
+// GET — no CSRF needed, no session mutation.
 export async function getCurrentUser({ signal } = {}) {
   try {
     return await apiFetch('/auth/me', { signal });

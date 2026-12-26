@@ -31,10 +31,7 @@ function toDetailResult(p) {
     exclusions: p.exclusions || [],
     caveats: p.caveats || [],
     availabilityStatus: p.availabilityStatus,
-    // Always present in the result precisely so the model has an explicit,
-    // grounded fact to point to instead of ever inferring a reservation
-    // was made (brief §9's "must not say a package has been reserved,
-    // purchased, or confirmed").
+    // Always present in the result precisely so the model has an explicit
     bookingMode: p.bookingMode,
   };
 }

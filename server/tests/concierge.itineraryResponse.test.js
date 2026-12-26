@@ -6,9 +6,7 @@ import { Destination } from '../src/modules/destinations/destination.model.js';
 import { Trip } from '../src/modules/trips/trip.model.js';
 import { _resetAiProviderForTests, _setAiProviderForTests } from '../src/services/ai/index.js';
 
-// Phase 10E: structured itinerary generation, additive response shape,
-// orchestration's "prefer the last build_itinerary result", and no
-// persistence of any kind.
+// Structured itinerary generation, additive response shape, orchestration's "prefer the last build_itinerary result"
 
 const app = createApp();
 

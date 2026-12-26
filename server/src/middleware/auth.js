@@ -1,11 +1,7 @@
 import { User } from '../modules/users/user.model.js';
 import { ApiError, asyncHandler } from './errorHandler.js';
 
-// Reads the server-managed session, loads the authenticated user, and
-// rejects anything that isn't a currently-valid session: no session, a
-// user that's since been deleted, or an account suspended after the
-// session was created. Attaches req.user (never passwordHash/tokens —
-// User's toJSON/toObject transform already strips those).
+// Reads the server-managed session, loads the authenticated user
 export const authenticate = asyncHandler(async (req, res, next) => {
   const userId = req.session?.userId;
   if (!userId) throw new ApiError(401, 'Authentication required.');
@@ -14,9 +10,7 @@ export const authenticate = asyncHandler(async (req, res, next) => {
   if (!user) throw new ApiError(401, 'Authentication required.');
   if (user.accountStatus === 'suspended') throw new ApiError(403, 'Your account is suspended. Contact support.');
 
-  // A password change/reset (auth.controller.js) sets passwordChangedAt —
-  // any session issued before that point is stale and must not keep
-  // working, even though its cookie/session row is otherwise still valid.
+  // A password change/reset sets passwordChangedAt — any session issued before that point is stale and must not keep
   if (user.passwordChangedAt && req.session.issuedAt && user.passwordChangedAt.getTime() > req.session.issuedAt) {
     throw new ApiError(401, 'Your session has expired. Please sign in again.');
   }
@@ -25,9 +19,7 @@ export const authenticate = asyncHandler(async (req, res, next) => {
   next();
 });
 
-// Role check — reusable for any future route (bookings, trips, admin
-// dashboard), not just this phase's endpoints. Always run after
-// authenticate(); never trusts anything from the request body.
+// Role check — reusable for any future route, not just this phase's endpoints.
 export function authorize(...allowedRoles) {
   return (req, res, next) => {
     if (!req.user) return next(new ApiError(401, 'Authentication required.'));

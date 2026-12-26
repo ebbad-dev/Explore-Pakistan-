@@ -18,9 +18,7 @@ test.describe('Supplier admin area — authorization', () => {
   });
 
   test('the public supplier endpoint never returns a draft/unpublished record', async ({ request }) => {
-    // Phase 12 added a genuinely public GET /suppliers — it must return
-    // only isPublished: true records with the safe public projection,
-    // never the raw admin dataset (internalNotes, evidenceRefs, etc.).
+    // Phase 12 added a genuinely public GET /suppliers — it must return only isPublished
     const res = await request.get(`${BACKEND}/suppliers`);
     expect(res.ok()).toBeTruthy();
     const body = await res.json();
@@ -38,9 +36,7 @@ test.describe('Supplier admin area — authorization', () => {
 
   test('the admin supplier API rejects a signed-in traveler (403), via the real session cookie', async ({ page }) => {
     await signIn(page, E2E_TRAVELER_EMAIL, E2E_PASSWORD);
-    // page.request shares this browser context's cookie jar, so this is a
-    // real authenticated-as-traveler request, not a UI click — exactly the
-    // "bypass frontend restrictions" scenario the brief asks to cover.
+    // page.request shares this browser context's cookie jar, so this is a real authenticated-as-traveler request
     const res = await page.request.get(`${BACKEND}/admin/suppliers`);
     expect(res.status()).toBe(403);
   });

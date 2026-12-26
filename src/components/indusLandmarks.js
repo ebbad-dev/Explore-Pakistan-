@@ -1,21 +1,10 @@
-/**
- * Landmarks for the Indus line, modelled from their real proportions in metres and shown at 4x so they
- * read from the air at the scene's kilometre scale. Each model's front faces +z.
- *
- * They are built the way the buildings are: stepped plinths and flights of steps, walls whose arches are
- * cut back in two or three steps (a pishtaq's reveals), string courses, cornices, drums under the domes.
- * Every surface says what it is made of (see indusMaterials.js: marble slabs, sandstone courses, brick,
- * whitewash, concrete, timber, copper, glazed tile, rock), and a fine ink line follows every crease.
- * Pieces of one material are merged into one mesh, so a landmark is a handful of draw calls.
- * Simplified studies of the buildings, not survey models.
- */
+// Landmarks for the Indus line, modelled from their real proportions in metres and shown at 4x so they read from the air
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { archDetail, addEdges } from './indusMaterials.js';
 
 const SCALE = 0.004; // metres to scene km, at 4x
-// The ground's height in a landmark's own metres: the scene sets each one 10 m (2.5 m at 4x) into the
-// ground, so everything stands from here up.
+// The ground's height in a landmark's own metres: the scene sets each one 10 m into the ground
 const GROUND = 2.5;
 
 const C = {
@@ -58,9 +47,7 @@ const tintGeo = (geom, hex) => {
 };
 const extrude = (shape, depth, z = 0) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 4 }).translate(0, 0, z);
 
-// A pointed arch, as Mughal and Moorish builders drew it: two arcs struck from centres drawn in by kp
-// times the half width (0 is a round arch, larger is more pointed), springing at height s. The outline
-// runs from the left foot (at `base`) up, over the apex and down to the right foot.
+// A pointed arch, as Mughal and Moorish builders drew it
 function archOutline(w, s, kp = 0.35, base = 0, n = 14) {
   const c = kp * w; const R = w + c;
   const ta = Math.acos(-c / R);
@@ -97,8 +84,7 @@ function ringShape(a, b) {
 }
 const inset = (o, d) => ({ ...o, w: o.w - d, base: o.base ? o.base + d * 0.5 : 0 });
 
-// A flight of n steps climbing `rise` over n treads, `width` wide, leaving a platform edge at z = 0
-// outwards along +z; optional cheek walls either side.
+// A flight of n steps climbing `rise` over n treads, `width` wide, leaving a platform edge at z = 0 outwards along +z
 function flightGeos(width, rise, n, tread, y0, cheek = 0) {
   const s = new THREE.Shape();
   const L = n * tread; const r = rise / n;
@@ -135,8 +121,7 @@ function latticeTexture(bg, bar, hi) {
   return t;
 }
 
-// A copy of a (non-indexed) piece facing the other way, a couple of centimetres behind it, merged in:
-// both sides show without a double-sided material. Set back so its creases never share the front's.
+// A copy of a piece facing the other way, a couple of centimetres behind it, merged in
 function withBackFaces(g) {
   const b = g.clone();
   Object.values(b.attributes).forEach((a) => {
@@ -188,9 +173,7 @@ function kit(keep) {
       lists.get(key).geos.push(ng);
     };
     const B = {
-      // edges: false for flat inlays: no ink outline (at a distance their outlines pile up into a grey wash).
-      // Facets and two-sided pieces are made in the geometry, not by flat-shaded or double-sided
-      // variants of the material: the same look, and one shader per kind of surface to compile.
+      // edges: false for flat inlays: no ink outline.
       add(g, color, opts = {}) {
         const { edges = true, flatShading = false, side, ...o } = opts;
         let ng = g.index ? g.toNonIndexed() : g;
@@ -222,10 +205,7 @@ function kit(keep) {
   };
   const M = (x = 0, y = 0, z = 0, ry = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(s, s, s));
 
-  // A wall `depth` thick whose face (z = 0, looking +z) has arched openings cut back in steps: the
-  // first reveal is `face` deep, then each step [inset, depth, color, opts] is a band set further back;
-  // the last opening is closed by a panel (`back`: [color, opts] or a material). Make the wall as thick
-  // as the whole recess, so it is solid all round it.
+  // A wall `depth` thick whose face has arched openings cut back in steps: the first reveal is `face` deep
   const arcade = (T, { W, H, depth, face = depth, color, opts, openings, steps = [], back }) => {
     T.add(extrude(wallShape(W, H, openings), depth, -depth), color, opts);
     let z = -face; let prev = openings; let total = 0;
@@ -273,8 +253,7 @@ function kit(keep) {
     dome(T, { r: r * 0.86, h: h * 0.42, x, y: y + h * 0.69, z, color: domeColor, opts: domeOpts, finial: domeColor === C.marble ? C.gold : domeColor });
   };
 
-  // An octagonal minaret: a moulded base, a tapering shaft in storeys, a bracketed balcony at each, marble
-  // rings, and a chhatri on top.
+  // An octagonal minaret: a moulded base, a tapering shaft in storeys, a bracketed balcony at each, marble rings
   const minaret = (T, { h, r, x = 0, y = 0, z = 0, color, opts, bands = 3, ring = C.marble }) => {
     T.add(new THREE.CylinderGeometry(r * 1.35, r * 1.45, h * 0.08, 8).translate(x, y + h * 0.04, z), color, opts);
     T.add(new THREE.CylinderGeometry(r * 1.42, r * 1.42, h * 0.012, 8).translate(x, y + h * 0.086, z), ring);
@@ -302,11 +281,7 @@ function kit(keep) {
   return { mat, geo, keepMat, mesh, box, batch, M, arcade, dome, chhatri, minaret, merlons, frame, ground };
 }
 
-// ---- Mazar-e-Quaid, Karachi ----
-// White marble on a 75 m platform reached by flights of steps on all four sides; a 54 m cube whose every
-// face is one tall, curved, pointed arch cut back in three steps to a copper grille over the doors; a
-// cornice and string course; a stepped base, octagonal and round drums, and a tall pointed dome to about
-// 43 m above the platform. Around it, its park: lawns, cross walks, the fountain avenue and palms.
+// Mazar-e-Quaid, Karachi White marble on a 75 m platform reached by flights of steps on all four sides
 function mazar(k) {
   const g = new THREE.Group();
   g.userData.footprint = [44, 44];
@@ -346,8 +321,7 @@ function mazar(k) {
   B.add(boxG(W + 1.6, 1.5, W + 1.6, 0, PT + Hw, 0), C.marble);
   B.add(boxG(W + 0.5, 0.45, W + 0.5, 0, PT + Hw - 2.1, 0), C.marble);
   B.add(boxG(W + 0.9, 0.6, W + 0.9, 0, PT, 0), C.plinthGrey);
-  // The dome: a stepped square base, an octagonal and a round drum, a tangent ogive (vertical at its foot,
-  // pointed at the top), a slender finial.
+  // The dome: a stepped square base, an octagonal and a round drum, a tangent ogive, a slender finial.
   const top = PT + Hw + 1.5;
   B.add(boxG(37, 1.3, 37, 0, top, 0), C.marble).add(boxG(33.5, 1.3, 33.5, 0, top + 1.3, 0), C.marble);
   B.add(new THREE.CylinderGeometry(16.4, 16.4, 1.2, 8).rotateY(Math.PI / 8).translate(0, top + 3.2, 0), C.marble);
@@ -404,11 +378,7 @@ function palms(k, spots, y0) {
   return im;
 }
 
-// ---- Badshahi Mosque, Lahore ----
-// Red sandstone inlaid with white marble on a raised plinth: a gateway up a flight of steps, a courtyard
-// of red sandstone paving round an ablution tank, cloisters of arched cells on all sides, the prayer hall
-// on its terrace with a great central iwan, three marble domes on drums and four corner kiosks, and an
-// octagonal minaret at each corner of the court.
+// Badshahi Mosque, Lahore Red sandstone inlaid with white marble on a raised plinth: a gateway up a flight of steps
 function badshahi(k) {
   const g = new THREE.Group();
   const B = k.batch();
@@ -417,8 +387,7 @@ function badshahi(k) {
   const red = C.redstone; const deep = C.redDeep;
   B.add(boxG(176, PT - GROUND + 1.5, 176, 0, GROUND - 1.5, 0), red);
   B.add(boxG(176.6, 0.5, 176.6, 0, PT - 0.5, 0), C.marble);
-  // The court: red sandstone ruled by white marble into rows of prayer places and squares of broad bands
-  // (drawn by its 'musalla' surface, so the inlay has no outlines to grey it from the air).
+  // The court: red sandstone ruled by white marble into rows of prayer places and squares of broad bands.
   B.add(boxG(161, 0.3, 161, 0, PT, 0), C.redCourt, { kind: 'musalla' });
   // Marble walks, laid flush: round the court's edge and from the gate to the tank and on to the hall.
   const walk = { edges: false };
@@ -445,8 +414,7 @@ function badshahi(k) {
   };
   [[0, -85, Math.PI, 178, 24], [85, 0, Math.PI / 2, 178, 24], [-85, 0, -Math.PI / 2, 178, 24]].forEach(([x, z, r, L, n]) => cloister(B.at(k.M(x, 0, z, r)), L, n));
   [-1, 1].forEach((s) => cloister(B.at(k.M(s * 54, 0, 85, 0)), 62, 9));
-  // The gateway: a tall block with a pishtaq cut back in two steps, a marble frame, turrets and merlons,
-  // reached up a flight of steps.
+  // The gateway: a tall block with a pishtaq cut back in two steps, a marble frame, turrets and merlons
   {
     const T = B.at(k.M(0, F, 88));
     T.add(boxG(46, 28, 10.6, 0, 0, -8.7), red);
@@ -483,17 +451,13 @@ function badshahi(k) {
   }
   // The four great minarets at the court's corners.
   [[-85, -85], [85, -85], [-85, 85], [85, 85]].forEach(([x, z]) => k.minaret(B, { h: 54, r: 3.4, x, y: PT, z, color: red, bands: 3 }));
-  // The board stands off the left flank, nearer the camera than the back-left minaret, so it is never
-  // behind it (boardFwd is km along the view: negative comes towards the camera).
+  // The board stands off the left flank, nearer the camera than the back-left minaret, so it is never behind it.
   g.userData.footprint = [76, 76];
   g.userData.boardFwd = -0.16;
   return B.flush(g);
 }
 
-// ---- Faisal Mosque, Islamabad ----
-// A folded concrete tent clad in white: eight triangular faces rising to a point 40 m up from four
-// corner legs, glazed lattice walls under its raised edges; four pencil minarets 88 m tall at the corners;
-// in front, a court with a pool and low colonnades; all on a white plaza.
+// Faisal Mosque, Islamabad A folded concrete tent clad in white
 function faisal(k) {
   const g = new THREE.Group();
   const B = k.batch();
@@ -501,9 +465,7 @@ function faisal(k) {
   B.add(boxG(172, PL - GROUND + 1.5, 210, 0, GROUND - 1.5, -8), C.faisalPave, { kind: 'plaza' });
   B.add(boxG(172.6, 0.4, 210.6, 0, PL - 0.42, -8), C.faisal); // the marble coping round its edge
   flightGeos(40, 1.6, 6, 0.42, GROUND, 0).forEach((fg) => B.add(fg.translate(0, 0, 97), C.faisalPave));
-  // The white plaza's grid of grey granite bands (16 m squares) is drawn by its 'plaza' surface; laid on
-  // it, a broad granite border, and the court before the hall in a warmer marble inside its own band.
-  // Inlays carry no ink outline.
+  // The white plaza's grid of grey granite bands is drawn by its 'plaza' surface; laid on it, a broad granite border
   const granite = 0x8f8b84;
   const inlay = { kind: 'paving', edges: false };
   [[168, 3, 0, 95], [168, 3, 0, -111], [3, 206, -84.5, -8], [3, 206, 84.5, -8]].forEach(([w, d, x, z]) => B.add(boxG(w, 0.05, d, x, PL, z), granite, inlay));
@@ -572,8 +534,7 @@ function faisal(k) {
   };
   colonnade(B.at(k.M(-64, 0, (cz0 + cz1) / 2, Math.PI / 2)), cz1 - cz0, 9);
   colonnade(B.at(k.M(64, 0, (cz0 + cz1) / 2, -Math.PI / 2)), cz1 - cz0, 9);
-  // The court stays open to the plaza at its front: a low marble kerb and lamp posts, nothing to hide
-  // the floor.
+  // The court stays open to the plaza at its front: a low marble kerb and lamp posts, nothing to hide the floor.
   [-1, 1].forEach((s) => {
     B.add(boxG(44, 0.9, 1.2, s * 40, PL, cz1 + 2), C.faisal);
     for (let i = 0; i < 4; i += 1) {
@@ -584,14 +545,7 @@ function faisal(k) {
   return B.flush(g);
 }
 
-// ---- Mohenjo-daro ----
-// Laid out as the site lies (the model is not turned: +x east, +z south): the citadel mound to the west,
-// its silt slopes cut by gullies, with the excavated Buddhist stupa and the cells of its monastery on the
-// summit, the Great Bath (a dry brick tank, stairs at its north and south ends, a colonnade of piers and a
-// ring of rooms), the Granary's podium of brick blocks split by air channels, and the pillared hall; to the
-// east the lower town, dug down to its streets: First Street and its cross streets with covered brick
-// drains, houses of thin burnt-brick walls standing to uneven heights round their courtyards, and the
-// well shafts the excavators left standing as round brick towers. Spoil heaps frame the dig.
+// Mohenjo-daro Laid out as the site lies: the citadel mound to the west, its silt slopes cut by gullies
 function mohenjo(k) {
   const g = new THREE.Group();
   // The board stands on the plain to the left of the citadel, a little towards you.
@@ -682,9 +636,7 @@ function mohenjo(k) {
     g.add(ground);
   }
 
-  // A ruined wall from (xa, za) to (xb, zb) (axis-aligned): stretches of 2.5-6 m standing to uneven heights
-  // round h above the ground under them, footed below its lowest point, with doorways (fractions along
-  // it) left open.
+  // A ruined wall from to: stretches of 2.5-6 m standing to uneven heights round h above the ground under them
   const ruin = (xa, za, xb, zb, h, { t = 1.1, col = BR, doors = [], rag = 0.45, ink = true, lost = 0 } = {}) => {
     const len = Math.hypot(xb - xa, zb - za);
     if (len < 0.6) return;
@@ -864,11 +816,7 @@ function mohenjo(k) {
   return g;
 }
 
-// ---- Makli necropolis ----
-// Carved stone tombs along the ridge: stepped plinths, square chambers whose faces are arched recesses
-// cut back in steps, carved string courses, bracketed cornices with a parapet of little merlons, drums
-// and domes, corner kiosks on the grandest; one in brick with a glazed blue dome; a roofless enclosure;
-// and carved cenotaphs scattered over the ground between.
+// Makli necropolis Carved stone tombs along the ridge: stepped plinths
 function makli(k) {
   const g = new THREE.Group();
   // The board stands beside the central group, not out past the last tomb.
@@ -887,8 +835,7 @@ function makli(k) {
   ];
   const sk = { kind: 'sandstone' };
 
-  // ---- The ground of the ridge: humps and hollows of the limestone, aprons of rubble where the tombs
-  // have shed their facing, footpaths worn between them. Everything else stands on this. ----
+  // The ground of the ridge: humps and hollows of the limestone, aprons of rubble where the tombs have shed their facing
   const paths = [
     [[-170, 40], [-90, 8], [-40, 12], [0, 26], [44, 14], [96, 4], [170, -20]],
     [[-20, 150], [-8, 70], [0, 26], [12, -30], [8, -80], [30, -150]],
@@ -918,8 +865,7 @@ function makli(k) {
     h -= 0.3 * (1 - smooth(0, 2.4, pathDist(x, z)));
     return Math.max(0.12, h);
   };
-  // Towards its ragged edge the relief settles to a hair above the terrain and the ground dissolves into
-  // it (see the alpha below); past the edge it dives under the terrain.
+  // Towards its ragged edge the relief settles to a hair above the terrain and the ground dissolves into it
   const groundY = (x, z) => {
     const e = edgeOf(x, z); const f = fallOf(x, z);
     const h = 0.1 + (relief(x, z) - 0.1) * (1 - smooth(0.5, 0.8, e));
@@ -1015,8 +961,7 @@ function makli(k) {
   im.userData.noEdges = true;
   g.add(im);
 
-  // ---- What lies on the ground: limestone rubble (heaped round the tombs, strewn between), fallen carved
-  // blocks, kikar and ak scrub, and tufts of dry grass. ----
+  // What lies on the ground: limestone rubble, fallen carved blocks, kikar and ak scrub, and tufts of dry grass.
   const scatter = (geom, material, count, pick, size, tilt = 0.5) => {
     const inst = new THREE.InstancedMesh(k.geo(geom), material, count);
     let m = 0;
@@ -1090,8 +1035,7 @@ function fairyMeadows(k) {
   return B.flush(g);
 }
 
-// ---- Baltit Fort, Karimabad ----
-// Whitewashed storeys stepped up a rock spur, dark timber balconies and window frames, a wooden lookout.
+// Baltit Fort, Karimabad Whitewashed storeys stepped up a rock spur, dark timber balconies and window frames
 function baltit(k) {
   const g = new THREE.Group();
   // The spur: a crag of jointed rock, broken into ledges.
@@ -1141,11 +1085,7 @@ function baltit(k) {
   return B.flush(g); // the village around it comes from the scene's instanced houses, settled on the real slope
 }
 
-// The national flag, drawn to the Pakistan Standard construction (PS 1700): 2:3; a white band at the hoist
-// a quarter of the length; on the dark green, on the diagonal of the green from its lower hoist corner to
-// its upper fly corner, the crescent (outer circle 3/10 of the hoist about the green's centre, inner circle
-// 11/40 about a point 1/10 of the hoist further along) and the star, in a circle 1/10 of the hoist that
-// touches the crescent's outer circle, with one point along the diagonal.
+// The national flag, drawn to the Pakistan Standard construction: 2:3; a white band at the hoist a quarter of the length
 const FLAG_GREEN = '#01411c';
 function pakistanFlagTexture() {
   const H = 1024; const L = 1536; const u = H / 20;
@@ -1176,9 +1116,7 @@ function pakistanFlagTexture() {
   return tex;
 }
 
-// Cloth in the wind: travelling waves that grow from the hoist to the fly, with a slower gust swell and a
-// little droop as it slackens. Lighting follows the folds (normals from the same wave), and the shadow
-// moves with it.
+// Cloth in the wind: travelling waves that grow from the hoist to the fly
 const FLAG_WAVE = /* glsl */`
   uniform float uTime;
   uniform float uFlagL;
@@ -1268,11 +1206,7 @@ function khunjerab(k, ctx) {
   return outer;
 }
 
-// ---- Minar-e-Pakistan (Iqbal Park, Lahore; 1960-68) ----
-// A tapering tower 62 m tall on a base 8 m high, rising out of the unfolding petals of a flower 9 m
-// high, with a gallery, a lantern of arched openings and a small dome at its head (about 70 m in all).
-// The base is four platforms, each smaller than the one below, of uncut stone, hammered stone,
-// chiselled stone and polished white marble, laid out as five-pointed stars.
+// Minar-e-Pakistan A tapering tower 62 m tall on a base 8 m high
 function minarPakistan(k) {
   const g = new THREE.Group();
   const B = k.batch();
@@ -1327,18 +1261,13 @@ const BUILDERS = {
   'minar-e-pakistan': minarPakistan,
 };
 
-// Other monuments standing at a station, each at its own place (its real position, not the main
-// landmark's frame); `turn` in degrees.
+// Other monuments standing at a station, each at its own place; `turn` in degrees.
 const EXTRAS = {
   lahore: [{ id: 'minar-e-pakistan', lat: 31.5925, lng: 74.3092, turn: 0 }],
 };
 export const landmarkExtras = (id) => EXTRAS[id] || [];
 
-/**
- * `ctx.time` is the scene clock ({ value } in seconds) for anything that moves, such as the flag.
- * Once the landmark is placed, copy its inverse world matrix into `group.userData.archFrame.value`:
- * its materials lay their courses and joints out in its own metres through it.
- */
+// `ctx.time` is the scene clock for anything that moves, such as the flag.
 export function buildLandmark(id, keep, ctx = {}) {
   const build = BUILDERS[id];
   if (!build) return null;

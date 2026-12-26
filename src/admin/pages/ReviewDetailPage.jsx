@@ -7,10 +7,7 @@ import { AdminState } from '../components/AdminState.jsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { ReviewStatusBadge } from './ReviewsPage.jsx';
 
-// Mirrors server/src/modules/reviews/review.controller.js's
-// REVIEW_MODERATION_TRANSITIONS exactly — UX only, deciding which action
-// buttons to show. The server independently re-validates every
-// transition and is the real enforcement.
+// Mirrors server/src/modules/reviews/review.controller.js's REVIEW_MODERATION_TRANSITIONS exactly — UX only
 const REVIEW_MODERATION_TRANSITIONS = {
   pending: ['published', 'rejected'],
   published: ['rejected'],
@@ -37,13 +34,7 @@ export function ReviewDetailPage() {
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
-  // GET /admin/reviews/:id returns {id, author:{...}, destination:{...}, ...}
-  // (review.controller.js's toAdminReviewView). The PATCH .../status
-  // response is deliberately *not* reused to update this view — it
-  // returns a different shape, review.toObject() (raw userId/
-  // destinationId, _id instead of id, no author/destination names) —
-  // so every successful mutation re-fetches this detail view instead of
-  // trusting its response body to match.
+  // GET /admin/reviews/:id returns {id, author:{...}, destination:{...},...}. The PATCH.../status response is deliberately
   const load = useCallback(() => {
     setState('loading');
     adminApi.getAdminReview(id)

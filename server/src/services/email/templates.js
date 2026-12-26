@@ -1,6 +1,4 @@
-// Plain, dependency-free HTML templates for the four required transactional
-// emails (brief §5/§10/§14). Kept deliberately simple — no MJML/React-email
-// build step — since content, not visual polish, is what matters here.
+// Plain, dependency-free HTML templates for the four required transactional emails.
 
 const wrap = (title, bodyHtml) => `<!doctype html>
 <html>
@@ -87,13 +85,7 @@ export function supplierEnquiryStatusEmail({ name, supplierName, enquiryId, stat
   };
 }
 
-// Sent only when an admin explicitly triggers it (see
-// supplierEnquiry.controller.js's notifySupplierForEnquiry) — to the
-// supplier's own sourced contact email, never auto-fired on enquiry
-// creation. Deliberately plain and factual: it forwards what the
-// traveller asked for and gives their own contact details back, and
-// states clearly that Explore Pakistan is not booking or committing
-// anything on either party's behalf.
+// Sent only when an admin explicitly triggers it — to the supplier's own sourced contact email
 export function supplierNotificationEmail({ supplierName, enquiryId, startDate, endDate, travelerCount, serviceRequirements, customerContact }) {
   return {
     subject: `A traveller enquiry via Explore Pakistan — ${supplierName}`,

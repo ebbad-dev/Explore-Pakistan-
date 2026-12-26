@@ -1,16 +1,4 @@
-// Phase 10H-D — real-browser coverage for the map's base-map selector,
-// live overlays, perspective controls and destination selection. Assumes
-// the Vite dev server (and the backend API it calls) are already running
-// at http://localhost:5173 (see playwright.config.js).
-//
-// This intentionally only verifies what a real browser proves: that a
-// control's click actually reached Google (via a visible map-type/camera
-// change, or — for overlays — an attached Google layer instance and a
-// screenshot to inspect), never just that a button's own CSS class
-// changed. Screenshots are saved for human/visual review of what Google
-// actually rendered at each step, per the brief's explicit "a toggle
-// changing its visual state alone does not prove Google rendered the
-// corresponding layer."
+// Real-browser coverage for the map's base-map selector, live overlays, perspective controls and destination selection.
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -26,15 +14,12 @@ test.beforeEach(async ({}, testInfo) => {
 async function gotoMap(page) {
   await page.goto('/map');
   await page.locator('.map-panel__canvas').waitFor({ state: 'visible' });
-  // Give the Maps JS API script + first tile batch a moment to settle —
-  // matches how the Phase 10H browser smoke test paced itself.
+  // Give the Maps JS API script + first tile batch a moment to settle
   await page.waitForTimeout(2000);
 }
 
 function toolbar(page) { return page.locator('.map-panel__toolbar'); }
-// Direct toolbar children only — excludes the Layers panel's own base-map
-// radio buttons, which share the same label text ("Terrain") but live
-// nested one level deeper, inside `.map-layers__panel`.
+// Direct toolbar children only — excludes the Layers panel's own base-map radio buttons
 function toolbarButton(page, text) { return page.locator('.map-panel__toolbar > button', { hasText: text }); }
 
 async function openLayers(page) {
@@ -44,22 +29,10 @@ async function openLayers(page) {
   return panel;
 }
 
-// Double-click-to-zoom is a direct Google Maps gesture (one level per
-// click, not blocked by the map's cooperative-gesture scroll handling the
-// way plain/ctrl+wheel scrolling can be) — far more reliable here than
-// wheel deltas for reaching the street-level zoom Traffic/Transit tiles
-// actually need to show anything.
+// Double-click-to-zoom is a direct Google Maps gesture
 async function zoomInOnMap(page, clicks = 3) {
   const box = await page.locator('.map-panel__canvas').boundingBox();
-  // A small, fixed pixel offset from dead-center: a selected destination's
-  // marker sits exactly at the canvas center (panTo), and double-clicking
-  // directly on it fires the marker's own click handler instead of the
-  // map's native double-click-to-zoom. Each double-click re-centers the
-  // map on the click point though, so a *large* offset compounds across
-  // repeated clicks into real drift away from the destination (observed
-  // directly — zoom overshot before fetchable street-level tile data even
-  // existed, or wandered hundreds of km off target). A small, fixed offset
-  // keeps every click within the destination's own neighbourhood.
+  // A small, fixed pixel offset from dead-center: a selected destination's marker sits exactly at the canvas center
   const x = box.x + box.width / 2 + 24;
   const y = box.y + box.height / 2 + 24;
   for (let i = 0; i < clicks; i += 1) {
@@ -125,8 +98,7 @@ test('Layers panel opens/closes correctly (Escape, outside click) and is keyboar
 
 test('overlays: Traffic, Transit and Bicycling each toggle on/off independently and combine', async ({ page }) => {
   await gotoMap(page);
-  // Pick a city (Lahore) and zoom in — Traffic/Transit tiles are only
-  // meaningfully visible at street/road level, not a country-wide view.
+  // Pick a city and zoom in — Traffic/Transit tiles are only meaningfully visible at street/road level
   await page.getByRole('list', { name: 'Destinations' }).getByRole('button', { name: /Lahore/ }).click();
   await page.waitForTimeout(800);
   await zoomInOnMap(page);
@@ -206,8 +178,7 @@ test('3D perspective: toggling, switching base map mid-3D, and Fit all restoring
   await page.waitForTimeout(1000);
   await page.screenshot({ path: shotPath('10-3d-perspective-roadmap.png') });
 
-  // Switch base map while in 3D — verify real behavior rather than assume
-  // every map type keeps tilt/vector rendering.
+  // Switch base map while in 3D — verify real behavior rather than assume every map type keeps tilt/vector rendering.
   const panel = await openLayers(page);
   await panel.getByRole('radio', { name: 'Satellite' }).click();
   await page.waitForTimeout(1500);
@@ -218,8 +189,7 @@ test('3D perspective: toggling, switching base map mid-3D, and Fit all restoring
   await page.getByRole('radio', { name: 'Roadmap' }).click();
   await page.keyboard.press('Escape');
   await page.waitForTimeout(1500);
-  // Back on Roadmap, vector rendering (and the 3D controls) must be
-  // available again if they ever were.
+  // Back on Roadmap, vector rendering must be available again if they ever were.
   await expect(toolbarButton(page, /^(2D|3D)$/)).toBeVisible({ timeout: 15000 });
 
   await toolbar(page).getByRole('button', { name: /Fit all/ }).click();
@@ -246,8 +216,7 @@ test('destination selection, fullscreen, and state across React re-renders and n
   await fullscreenBtn.click();
   await page.waitForTimeout(500);
 
-  // Force an unrelated React re-render (region filter) — the map and its
-  // selection must survive without re-mounting or losing state.
+  // Force an unrelated React re-render — the map and its selection must survive without re-mounting or losing state.
   await page.getByRole('group', { name: 'Filter by region' }).getByRole('button', { name: 'All' }).click();
   await expect(page.locator('.map-preview')).toContainText('Hunza Valley');
 

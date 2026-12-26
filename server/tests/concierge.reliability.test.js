@@ -7,11 +7,7 @@ import { _resetAiProviderForTests, _setAiProviderForTests } from '../src/service
 import { _resetProviderBudgetForTests } from '../src/services/ai/providerBudget.js';
 
 // Phase 10G: real cancellation and the global provider-throughput guard.
-// These exercise concierge.service.js and concierge.controller.js
-// directly (no HTTP layer) — the behavior under test (AbortSignal
-// propagation, budget-refusal mapping) doesn't depend on Express routing,
-// and a real client-disconnect is awkward to simulate reliably through
-// supertest.
+// These exercise concierge.service.js and concierge.controller.js directly
 
 function fakeReq(body) {
   const req = new EventEmitter();
@@ -80,9 +76,7 @@ describe('Concierge reliability — cancellation and provider budget (Phase 10G)
 
       const result = await generateConciergeReply({ message: 'Hi', history: [], signal: controller.signal });
 
-      // The first call always happens (there's no tool-calling turn to
-      // check the signal against yet) — but the loop must not continue
-      // into a second call once it sees the signal is already aborted.
+      // The first call always happens — but the loop must not continue into a second call once it sees the signal is already
       expect(callCount).toBe(1);
       expect(result.providerCalls).toBe(1);
     });
@@ -162,8 +156,7 @@ describe('Concierge reliability — cancellation and provider budget (Phase 10G)
       _setAiProviderForTests(provider);
       vi.stubEnv('GROQ_MAX_CALLS_PER_MINUTE', '1');
 
-      // Only the first of two needed provider calls fits in the budget —
-      // the second must be refused rather than silently allowed through.
+      // Only the first of two needed provider calls fits in the budget
       await expect(generateConciergeReply({ message: 'Hi', history: [] })).rejects.toBeInstanceOf(ConciergeProviderError);
       expect(callCount).toBe(1);
       vi.unstubAllEnvs();

@@ -9,11 +9,7 @@ test.describe.configure({ mode: 'serial' }); // one shared admin session/supplie
 let supplierName;
 let adminPage;
 
-// Playwright gives every test a fresh browser context by default, which
-// would mean a fresh (signed-out) session cookie jar each time. This
-// workflow is inherently one continuous admin session acting on one
-// supplier record, so it deliberately opens a single page once and reuses
-// it across the whole serial describe block below.
+// Playwright gives every test a fresh browser context by default, which would mean a fresh session cookie jar each time.
 test.beforeAll(async ({ browser }) => {
   supplierName = uniqueSupplierName('Adventure Hunza Tours');
   adminPage = await browser.newPage();
@@ -27,9 +23,7 @@ test.afterAll(async () => {
 test.describe('Supplier admin workflow (real browser, real backend, isolated DB)', () => {
   test('admin creates a supplier as a research lead with honest defaults', async () => {
     await adminPage.goto('/admin/suppliers');
-    // The page's own "Loading suppliers…" heading also matches a loose
-    // name filter on "Suppliers" while the list is still fetching —
-    // scope to an exact match on the real page title.
+    // The page's own "Loading suppliers…" heading also matches a loose name filter on "Suppliers" while the list is still
     await expect(adminPage.getByRole('heading', { name: 'Suppliers', exact: true })).toBeVisible();
     await adminPage.getByRole('link', { name: 'New supplier' }).click();
 
@@ -57,8 +51,7 @@ test.describe('Supplier admin workflow (real browser, real backend, isolated DB)
     await adminPage.goto('/admin/suppliers/new');
     await adminPage.getByLabel('Canonical name').fill('');
     await adminPage.getByRole('button', { name: 'Create supplier' }).click();
-    // The browser's own required-field constraint blocks submission —
-    // still on the create form, nothing was sent.
+    // The browser's own required-field constraint blocks submission — still on the create form, nothing was sent.
     await expect(adminPage).toHaveURL(/\/admin\/suppliers\/new$/);
   });
 
@@ -94,8 +87,7 @@ test.describe('Supplier admin workflow (real browser, real backend, isolated DB)
     await adminPage.getByRole('button', { name: 'Attach existing' }).click();
     await adminPage.getByLabel('Evidence id').fill('507f1f77bcf86cd799439011');
     await adminPage.getByRole('button', { name: 'Attach', exact: true }).click();
-    // Surfaces the real backend 404 message honestly, not a generic
-    // catch-all string.
+    // Surfaces the real backend 404 message honestly, not a generic catch-all string.
     await expect(adminPage.getByText('Source evidence not found.')).toBeVisible();
   });
 
@@ -124,12 +116,7 @@ test.describe('Supplier admin workflow (real browser, real backend, isolated DB)
   });
 
   test('a published supplier appears on the public endpoint (safely) but the admin API still requires auth', async ({ request }) => {
-    // Uses the `request` fixture (a fresh, cookie-less context) rather
-    // than adminPage.request, deliberately — this must be a genuinely
-    // unauthenticated check, not one riding the admin's own session.
-    // Phase 12 added a real public read path for exactly this case: once
-    // approved and published, a supplier is meant to become publicly
-    // visible — but only through the safe, internalNotes-free projection.
+    // Uses the `request` fixture rather than adminPage.request, deliberately
     const publicRes = await request.get(`${BACKEND}/suppliers`, { params: { q: supplierName } });
     expect(publicRes.ok()).toBeTruthy();
     const publicBody = await publicRes.json();
@@ -142,9 +129,7 @@ test.describe('Supplier admin workflow (real browser, real backend, isolated DB)
     const unauthed = await request.get(`${BACKEND}/admin/suppliers`);
     expect(unauthed.status()).toBe(401);
 
-    // The public site's own pages still never surface it directly (no
-    // homepage/search integration exists yet — only the dedicated
-    // /partners page and its API, checked above and in partners.spec.js).
+    // The public site's own pages still never surface it directly.
     await adminPage.goto('/');
     await expect(adminPage.getByText(supplierName)).toHaveCount(0);
   });
@@ -154,9 +139,7 @@ test.describe('Supplier admin workflow (real browser, real backend, isolated DB)
     await adminPage.getByLabel('Search suppliers by name').fill(supplierName);
     await adminPage.getByRole('link', { name: 'Open' }).click();
 
-    // Unpublish first so we can re-test the gate, then simulate a second
-    // admin concurrently reverting moderation to "draft" via a direct API
-    // call the open UI tab doesn't know about yet.
+    // Unpublish first so we can re-test the gate, then simulate a second admin concurrently reverting moderation to "draft"
     await adminPage.getByRole('button', { name: 'Unpublish' }).click();
     await expect(adminPage.getByText('Supplier unpublished.')).toBeVisible();
 
@@ -170,8 +153,7 @@ test.describe('Supplier admin workflow (real browser, real backend, isolated DB)
     });
     expect(revert.ok()).toBeTruthy();
 
-    // The UI's own moderationState select still shows "Approved" (stale) —
-    // clicking Publish must still fail honestly, not optimistically succeed.
+    // The UI's own moderationState select still shows "Approved" — clicking Publish must still fail honestly
     await adminPage.getByRole('button', { name: 'Publish' }).click();
     await expect(adminPage.getByText(/cannot be published until moderationState is "approved"/)).toBeVisible();
   });

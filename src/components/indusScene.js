@@ -1,12 +1,4 @@
-/**
- * The homepage "Indus line": a flight over real Pakistan, from the Arabian Sea to the Khunjerab Pass,
- * driven by scroll. Loaded only through a dynamic import after the spatial gate passes.
- *
- * Ground truth: elevation from open terrain tiles (SRTM/GMTED/ETOPO1) and Sentinel-2 cloudless 2016
- * imagery (EOX, CC BY 4.0), prepared into /terrain/indus/. Each station also has a high-resolution patch
- * (about 33 m elevation, 17 m imagery) that blends into the base map at its edges.
- * Scene units are kilometres; heights are exaggerated 2.2x so the relief reads from the air.
- */
+// The homepage "Indus line": a flight over real Pakistan, from the Arabian Sea to the Khunjerab Pass, driven by scroll.
 import * as THREE from 'three';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
@@ -31,11 +23,7 @@ const toXZ = (lat, lng) => [(lng - LNG0) * KM_LNG, -(lat - LAT0) * KM_LAT];
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const deg = Math.PI / 180;
 
-// The camera's view of each station: which way it looks (degrees clockwise from north), then two shots.
-// The approach (dist km back, pitch degrees down) is how you arrive out of the sky; `eye` is the walk-round
-// at the place itself: distance, camera height above the ground (km), aim height, sweep and upward gaze.
-// `turn` swings the landmark off square (degrees) so the low sun rakes one face and leaves the other in
-// shade, as architecture is photographed, instead of lighting it flat from the front or not at all.
+// The camera's view of each station: which way it looks, then two shots.
 const SHOTS = {
   karachi: { heading: 35, turn: 30, dist: 5.6, pitch: 16, eye: { dist: 1.55, h: 0.1, aim: 0.08, orbit: 34, lift: 2 } },
   'makli-thatta': { heading: 15, turn: 0, dist: 3.6, pitch: 17, eye: { dist: 1.25, h: 0.07, aim: 0.05, orbit: 36, lift: 1 } },
@@ -45,12 +33,10 @@ const SHOTS = {
   islamabad: { heading: 355, turn: 0, dist: 4.2, pitch: 13, eye: { dist: 1.5, h: 0.07, aim: 0.14, orbit: 30, lift: 6 } },
   'fairy-meadows': { heading: 172, turn: 0, dist: 3.6, pitch: 12, eye: { dist: 1.05, h: 0.05, aim: 0.03, orbit: 30, lift: 15 } }, // Nanga Parbat
   hunza: { heading: 38, turn: 35, dist: 3.6, pitch: 13, eye: { dist: 1.2, h: 0.07, aim: 0.09, orbit: 30, lift: 4 } }, // Baltit under Ultar Sar
-  // The gate straddles the highway, which runs about 73/253 degrees through the pass: its axis is laid
-  // along the road (turn = heading + 180 - 253), seen three-quarters on.
+  // The gate straddles the highway, which runs about 73/253 degrees through the pass: its axis is laid along the road
   khunjerab: { heading: 30, turn: -43, dist: 4.4, pitch: 13, eye: { dist: 1.5, h: 0.06, aim: 0.12, orbit: 30, lift: 6 } },
 };
-// Attabad Lake, formed by the 2010 landslide: its axis up the Hunza valley (from the 2016 imagery) and a
-// surface level that floods the pre-lake valley floor of the elevation data.
+// Attabad Lake, formed by the 2010 landslide: its axis up the Hunza valley and a surface level that floods the pre-lake
 const ATTABAD = { level: 2425, halfKm: 1.2, axis: [[36.299, 74.834], [36.31, 74.849], [36.322, 74.866], [36.336, 74.869], [36.35, 74.861], [36.366, 74.858], [36.384, 74.869], [36.402, 74.877]] };
 // Where the camera looks past the station at a real summit: [lat, lng, metres] and how far the gaze goes.
 const VISTAS = { 'fairy-meadows': { peak: [35.2375, 74.5891, 8126], weight: 0.3 } };
@@ -58,9 +44,7 @@ const VISTAS = { 'fairy-meadows': { peak: [35.2375, 74.5891, 8126], weight: 0.3 
 const ORCHARDS = new Set(['hunza']);
 const TREELESS = new Set(['khunjerab']);
 const PINES = new Set(['fairy-meadows']); // alpine meadow: its green is grass between pines, not fields
-// How strongly green land reads as a patchwork of fields, and the field block size (km): the canal
-// colonies' squares on the plains, small terraces in Hunza, none on alpine meadow. Sizes divide 10 km
-// (see the terrain shader's grid).
+// How strongly green land reads as a patchwork of fields, and the field block size
 const FIELDS = {
   karachi: [0.5, 0.2], 'makli-thatta': [0.85, 0.2], 'mohenjo-daro': [1, 0.25], lahore: [0.9, 0.2],
   islamabad: [0.6, 0.125], 'fairy-meadows': [0, 0.2], hunza: [0.85, 0.0625], khunjerab: [0, 0.2],
@@ -120,8 +104,7 @@ function gridSampler(grid, b) {
   };
 }
 
-// A tileable 256x256 noise: R = height, G/B = its slope along u/v (0.5-biased, x8), A = a second, unrelated
-// noise for colour. Sampled at several scales and angles, it gives the ground grain below the 30 m data.
+// A tileable 256x256 noise: R = height, G/B = its slope along u/v, A = a second, unrelated noise for colour.
 function noiseTexture() {
   const N = 256;
   const fbm = (seed) => {
@@ -167,9 +150,7 @@ function noiseTexture() {
   return tex;
 }
 
-// Every terrain image is decoded off the main thread (an ImageBitmap, already flipped), so its upload
-// is a plain copy. Data textures (normals, baked light) must arrive exactly as stored: no colour
-// conversion, no premultiplied alpha (the detail maps keep their cavity term in alpha).
+// Every terrain image is decoded off the main thread, so its upload is a plain copy.
 async function loadDataTexture(url, renderer, colorSpace = THREE.NoColorSpace) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`terrain ${res.status}`);
@@ -195,10 +176,7 @@ const LIGHTS_WITH_BAKED_SUN = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= tSun;',
 );
 
-// The ground. The illustrated land cover sets the colour; the real relief at 30 m (stations) and ~670 m
-// (the wide map) sets the light, with baked mountain shadows and sky occlusion. On top: bare rock on
-// cliffs with strata, snow that slides off steep faces, clumped forest canopy, field patchwork on the
-// plains, and fine grain that fades with distance.
+// The ground.
 function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
   const mat = new THREE.MeshLambertMaterial({
     map,
@@ -581,10 +559,7 @@ const SKY_FRAG = /* glsl */`
   }
 `;
 
-// Cloud puffs: camera-facing quads (aPuff = centre xyz + size; aSeed = shape seed + opacity). Each is a
-// billowing blob cut from layered, warped noise that slowly boils, lit like a lumpy sphere: sunlit
-// crowns, blue-grey bellies, and a bright rim when the sun is behind it. Fogged like the ground.
-// A deck stores each puff as PUFF floats: x, y, z, size, shape seed, opacity, floor (ground height under it).
+// Cloud puffs: camera-facing quads.
 const PUFF = 7;
 const CLOUD_VERT = /* glsl */`
   attribute vec4 aPuff;
@@ -677,17 +652,14 @@ function drawBoard(stop) {
 }
 
 export async function mountIndusScene({ container, stops, onProgress, signal }) {
-  // Honest loading progress for the page, 0 to 1: every file the scene fetches (the late imagery
-  // included) counts for 55%, building and compiling the world for the rest. It reaches 1 only when
-  // all of it is done.
+  // Honest loading progress for the page, 0 to 1: every file the scene fetches counts for 55%
   let filesTotal = 0; let filesDone = 0; let built = 0;
   const report = () => onProgress?.(Math.min(1, 0.55 * (filesTotal ? filesDone / filesTotal : 0) + 0.45 * built));
   const track = (p) => {
     filesTotal += 1;
     return Promise.resolve(p).finally(() => { filesDone += 1; report(); });
   };
-  // A page that leaves before the world is built (or remounts the hero) stops the build at the next
-  // step and frees what it made, instead of finishing a world nobody will see on the main thread.
+  // A page that leaves before the world is built stops the build at the next step and frees what it made
   const checkAbort = () => {
     if (!signal?.aborted) return;
     disposables.forEach((d) => d.dispose?.());
@@ -696,8 +668,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     throw new DOMException('The ride was left before it was built.', 'AbortError');
   };
   const step = (f) => { checkAbort(); built = Math.max(built, f); report(); };
-  // Between the long stretches of building, hand the main thread back for a moment, so the boarding
-  // count keeps moving and the page answers input.
+  // Between the long stretches of building, hand the main thread back for a moment
   const breathe = () => new Promise((r) => { setTimeout(r, 0); });
   const stage = async (f) => { step(f); await breathe(); checkAbort(); };
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -744,7 +715,6 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   };
 
   // Metres at a point, preferring the high-resolution patch, blended into the base towards its edge.
-  // Distance inside a patch's edge, in 24 km units: the same blend width for square and wide patches.
   const edgeOf = (p, lat, lng) => {
     const b = p.bounds;
     const ex = Math.min(lng - b.minLng, b.maxLng - lng) * KM_LNG;
@@ -759,8 +729,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     }
     return base;
   };
-  // Where a landmark stands on open ground its site is levelled, as a real one is: flat to its edge at
-  // the footprint's mean height, eased back into the land around. Hillside sites keep their slope.
+  // Where a landmark stands on open ground its site is levelled, as a real one is
   const pads = stops.filter((s) => SITE_PADS[s.id]).map((s) => {
     const [cx, cz] = toXZ(s.coords.lat, s.coords.lng);
     const [rIn, rOut] = SITE_PADS[s.id];
@@ -787,8 +756,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   // ---- Scene, sky, light ----
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, 1, 0.12, 6000);
-  // Low sun from the south-east (about 30 degrees up): long shadows that model every ridge. It must match
-  // SUN in scripts/terrain/bake_terrain_light.py, which baked the mountain shadows for this direction.
+  // Low sun from the south-east: long shadows that model every ridge.
   const sunDir = new THREE.Vector3(0.6, 0.5, 0.62).normalize();
   const atmos = {
     uSun: { value: sunDir },
@@ -818,8 +786,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   scene.fog = new THREE.Fog(atmos.uHorizon.value.clone(), 20, 400);
 
   const time = { value: 0 };
-  // Baked light and relief stream in after the first frame (the opening shot is too high to need them):
-  // until then the ground is fully lit and keeps the mesh's own normals.
+  // Baked light and relief stream in after the first frame
   const white = keep(flatTexture(255, 255, 255, 255));
   const flatUp = keep(flatTexture(128, 255, 128, 128));
   const noSat = keep(flatTexture(0, 0, 0, 0));
@@ -902,14 +869,9 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   baseGeo.computeVertexNormals();
   const baseMat = terrainMat(null, null, { light: { value: white }, detail: { value: flatUp }, sat: { value: noSat }, satOn: { value: 0 }, origin: new THREE.Vector2(), fields: 1, fieldSize: 0.2, roads: { value: noSat }, roadsBox: { value: new THREE.Vector4(0, 0, 1, 1) }, roadsNear: { value: noSat }, roadsNearBox: { value: new THREE.Vector4(-1e5, -1e5, 1, 1) } });
   // The country is drawn in tiles that share one set of vertices, so the ones off screen are skipped.
-  // A tile lying wholly beyond the haze is pure fog colour, a flat silhouette at most, so there it is
-  // drawn from every fourth sample: the same shape at a sixteenth of the triangles.
   const TILE = 80; const COARSE = 4;
   const baseTiles = [];
-  // Every piece of ground also keeps its triangles in the opposite order. The rows run north to south,
-  // so drawn as stored they go back to front when you look north, and every hidden slope is shaded and
-  // then painted over; each frame takes whichever order runs near to far (see hazeCull), and the depth
-  // test throws the hidden slopes away before they are shaded.
+  // Every piece of ground also keeps its triangles in the opposite order.
   const reversed = (geo) => {
     const g = keep(new THREE.BufferGeometry());
     Object.entries(geo.attributes).forEach(([name, attr]) => g.setAttribute(name, attr));
@@ -922,10 +884,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     return g;
   };
   const groundOrders = []; // [mesh, north-first, south-first]
-  // Each 2 x 3 km cell of the country against the station patches: clear of them (0), crossing an edge
-  // (1) or wholly under one (2). Cells under a patch are left out; cells crossing an edge go into one
-  // mesh of their own (below) that trims itself exactly at the edge, so the two surfaces meet with no gap
-  // and the coarse ground never pokes up through the patch.
+  // Each 2 x 3 km cell of the country against the station patches: clear of them, crossing an edge or wholly under one.
   const cellKind = new Uint8Array((GW - 1) * (GH - 1));
   for (let j = 0; j < GH - 1; j += 1) {
     const top = latOf(j); const bottom = latOf(j + 1);
@@ -1056,8 +1015,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     groundOrders.push([mesh, geo, reversed(geo)]);
   });
 
-  // ---- Attabad Lake: a level turquoise surface the gorge walls trim to shape, with its boats and a
-  // meltwater cascade (see indusWater.js). Things that move on their own are ticked every frame. ----
+  // Attabad Lake: a level turquoise surface the gorge walls trim to shape, with its boats and a meltwater cascade.
   const tickers = [];
   {
     const hp = patches.find((p) => p.id === 'hunza');
@@ -1067,8 +1025,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const llAt = (x, z) => [-z / KM_LAT + LAT0, x / KM_LNG + LNG0];
     const puv = (lat, lng) => [(lng - hb.minLng) / (hb.maxLng - hb.minLng), (lat - hb.minLat) / (hb.maxLat - hb.minLat)];
     const depthAt = (x, z) => { const [lat, lng] = llAt(x, z); return ATTABAD.level - metresAt(lat, lng); };
-    // The patch mesh's own height at a point: its grid's two triangles per cell, split the way
-    // PlaneGeometry splits them (the smooth heightAt can sit metres under a gully's flat faces).
+    // The patch mesh's own height at a point: its grid's two triangles per cell, split the way PlaneGeometry splits them.
     const meshY = (x, z) => {
       const [lat, lng] = llAt(x, z); const N = hp.grid;
       const gx = ((lng - hb.minLng) / (hb.maxLng - hb.minLng)) * (N - 1); const gy = ((hb.maxLat - lat) / (hb.maxLat - hb.minLat)) * (N - 1);
@@ -1087,8 +1044,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       const l = Math.hypot(a.x - b.x, a.z - b.z) || 1;
       return [-(a.z - b.z) / l, (a.x - b.x) / l];
     });
-    // A grid across the gorge, each vertex knowing the depth of water over the bed there (the elevation
-    // data predates the 2010 landslide, so it still holds the drowned valley floor).
+    // A grid across the gorge, each vertex knowing the depth of water over the bed there.
     const P = []; const D = []; const UV = []; const idx = [];
     pts.forEach((pt, i) => {
       const [sx, sz] = sides[i];
@@ -1141,8 +1097,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const loopLen = loop.getLength();
     const boatU = { value: Array.from({ length: BOAT_COUNT }, () => new THREE.Vector4(1e5, 1e5, 1, 0)) };
 
-    // A meltwater cascade down a gully of the east wall, which faces the camera as it comes up the lake:
-    // traced down the line of steepest descent from high on the wall until it meets the water.
+    // A meltwater cascade down a gully of the east wall, which faces the camera as it comes up the lake
     const fallPath = [];
     {
       let [x, z] = toXZ(36.336, 74.884);
@@ -1262,8 +1217,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const fwd = new THREE.Vector3(Math.sin(shot.heading * deg), 0, -Math.cos(shot.heading * deg));
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const ground = new THREE.Vector3(x, heightAt(x, z), z);
-    // The board stands to the left of the landmark, a little beyond its centre (the caption owns the right);
-    // a landmark's userData.boardFwd moves it along the view, negative towards the camera.
+    // The board stands to the left of the landmark, a little beyond its centre
     const bx = x - right.x * 0.36 + fwd.x * 0.22; const bz = z - right.z * 0.36 + fwd.z * 0.22;
     const group = new THREE.Group();
     const face = new THREE.Mesh(faceGeo, keep(new THREE.MeshBasicMaterial({ map: keep(drawBoard(s)), toneMapped: false })));
@@ -1289,12 +1243,10 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     };
     const landmark = buildLandmark(s.id, keep, { time: shared.time });
     let clearR = 0.42; // how far round the landmark the town and trees keep clear (km)
-    // How far (km) a point lies outside the landmark's whole site (courts, gardens and graveyard included),
-    // measured against its own rectangle, so the corners of a plaza are kept as clear as its sides.
+    // How far a point lies outside the landmark's whole site, measured against its own rectangle
     let siteDist = (px, pz) => Math.hypot(px - x, pz - z) - 0.3;
     if (landmark) {
-      // Still unplaced: its own frame, at scene scale. A landmark with a ground skin names its site, which
-      // stops well short of the skin's dissolving edge.
+      // Still unplaced: its own frame, at scene scale.
       const site = landmark.userData.site;
       const own = site ? new THREE.Box3(new THREE.Vector3(site[0] * 0.004, 0, site[2] * 0.004), new THREE.Vector3(site[1] * 0.004, 0.1, site[3] * 0.004)) : new THREE.Box3().setFromObject(landmark);
       const hx = (own.max.x - own.min.x) / 2; const hz = (own.max.z - own.min.z) / 2;
@@ -1342,9 +1294,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
         scene.add(plinth);
       }
     }
-    // Other monuments at the station, each on its own ground, on its real bearing from the main one. The
-    // models stand at 4x, so at its true distance a neighbour would stand inside the main landmark's
-    // enlarged site: it moves out along that bearing only as far as it must to stand clear.
+    // Other monuments at the station, each on its own ground, on its real bearing from the main one.
     landmarkExtras(s.id).forEach((ex) => {
       const eg = buildLandmark(ex.id, keep, { time: shared.time });
       if (!eg) return;
@@ -1426,9 +1376,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     trunkGeo(),
     crown(new THREE.IcosahedronGeometry(0.2, 1).scale(1, 3.4, 1).translate(0, 1.0, 0)),
   ]));
-  // Flat-roofed houses with a parapet, a stair room and the black water tanks every Pakistani roof
-  // carries; their windows, doors, sunshades and stains are drawn by the facade shader from each
-  // building's real size (aFacade: 1 house walls, 2 tower walls, 0 everything else).
+  // Flat-roofed houses with a parapet, a stair room and the black water tanks every Pakistani roof carries; their windows
   const DARK = 0x2b2b2a;
   const facade = (g, f) => { g.setAttribute('aFacade', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(f), 1)); return g; };
   const part = (w, h, d, x, y, z, color, f = 0) => facade(paint(prep(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z)), color), f);
@@ -1495,8 +1443,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     }
     const town = TOWNS[st.stop.id];
     if (town) {
-      // Buildings line the streets: each turns to face the nearest road, stands clear of it, and most
-      // stand close to one; away from the roads they follow the city's own grid.
+      // Buildings line the streets: each turns to face the nearest road, stands clear of it, and most stand close to one
       const grid = ROADS[st.stop.id]?.grid;
       const gridRot = grid ? Math.atan2(Math.cos(grid.bearing * deg), Math.sin(grid.bearing * deg)) : 0.2;
       for (let k = 0; k < town.n * 10 && pools.house.length + pools.tower.length < town.n; k += 1) {
@@ -1577,8 +1524,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   };
   const stopIdx = stationCtrl.map(nearestIndex);
   const lineGeo = keep(new LineGeometry());
-  // The drawn line sinks into the ground as it reaches each site, so it never runs through a building
-  // (the camera still follows routePts).
+  // The drawn line sinks into the ground as it reaches each site, so it never runs through a building.
   lineGeo.setPositions(routePts.flatMap((p) => {
     let dip = 0;
     stations.forEach((st) => { if (st.landmark) dip = Math.max(dip, 1 - smooth(0, 0.3, st.siteDist(p.x, p.z))); });
@@ -1604,9 +1550,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   scene.add(marker);
 
   const up = new THREE.Vector3(0, 1, 0);
-  // ---- Clouds: lit, slowly boiling puffs. A deck of cloud lies across each hop between the two stations'
-  // altitudes, so you climb up through it on leaving a place and drop back through it on arriving; close
-  // wisps stream past while you are inside it. ----
+  // Clouds: lit, slowly boiling puffs.
   const cloudUniforms = {
     uNoise: shared.noise, uTime: time, uSunView: { value: new THREE.Vector3() },
     uFogColor: { value: scene.fog.color }, uFogNear: { value: 20 }, uFogFar: { value: 400 },
@@ -1784,8 +1728,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     for (let i = i0; i <= stopIdx[k + 1]; i += 4) top = Math.max(top, routePts[i].y);
     return top;
   });
-  // Low hops fly a path traced along the valley floor (not the road), high enough to clear the slopes
-  // under the camera, always looking at the farthest stretch of valley it can actually see.
+  // Low hops fly a path traced along the valley floor, high enough to clear the slopes under the camera
   const gauss = (arr, get, set, passes, radius) => {
     for (let p2 = 0; p2 < passes; p2 += 1) {
       const src = arr.map(get);
@@ -1879,22 +1822,19 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const i1 = stopIdx[k + 1];
     const A = stations[k]; const Bs = stations[k + 1];
     const gA = A.ground.y; const gB = Bs.ground.y;
-    // The cloud base sits clear above both approach shots, so each place is seen from under it; the
-    // cruise clears both the deck and every ridge on the way.
+    // The cloud base sits clear above both approach shots, so each place is seen from under it
     const lift = Math.max(aerialPose(k).pos.y - gA, aerialPose(k + 1).pos.y - gB) + 1.0;
     const deckAt = (u) => gA + (gB - gA) * Math.min(1, Math.max(0, u)) + lift;
     const cruiseY = Math.max(legTop[k] + 1.8, Math.max(gA, gB) + lift + 1.5);
     const puffs = [];
     const put = (x, z, y, size, opacity) => {
-      // Keep each puff's base clear of the ground under it and around it; the shader melts whatever is
-      // left of its base away above that ground (its floor), so none is ever cut by a slope or the sea.
+      // Keep each puff's base clear of the ground under it and around it
       const r = size * 0.45;
       const top = Math.max(heightAt(x, z), heightAt(x + r, z), heightAt(x - r, z), heightAt(x, z + r), heightAt(x, z - r));
       if (top > y - size * 0.3) return;
       puffs.push(x, y, z, size, rnd(), opacity, top);
     };
-    // Around each place, where you climb and drop through it: close-packed puffs. A hop flown low
-    // leaves under clear sky and only meets the cloud where it climbs out at the far end.
+    // Around each place, where you climb and drop through it: close-packed puffs.
     const ends = stations[k].stop.flyLow ? [[Bs, 1]] : [[A, 0], [Bs, 1]];
     ends.forEach(([st, u]) => {
       for (let n = 0; n < 90; n += 1) {
@@ -1916,11 +1856,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     return { puffs, deckAt, cruiseY, i0, i1 };
   });
 
-  // ---- The hop between two places, as one continuous camera move ----
-  // Lift-off: rising straight up from where you stood, pulling back so the place stays in frame and
-  // shrinks below (height grows in equal ratios, like a steady zoom out), up through the cloud deck.
-  // The crossing: along the line above the cloud. The descent: the same in reverse onto the next place,
-  // ending exactly on its approach shot. Precomputed per hop and smoothed, so every frame is on the curve.
+  // The hop between two places, as one continuous camera move Lift-off: rising straight up from where you stood
   const LIFT = 0.42; const DROP = 0.58;
   const logLerp = (a, b, t) => { const la = Math.log(Math.max(1e-3, a)); const lb = Math.log(Math.max(1e-3, b)); return Math.exp(la + (lb - la) * t); };
   const flat2 = (v) => new THREE.Vector3(v.x, 0, v.z);
@@ -1957,8 +1893,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     P.forEach((p, i) => { let m = -Infinity; for (let j = Math.max(0, i - 6); j <= Math.min(N, i + 6); j += 1) m = Math.max(m, raw[j]); p.y = m; });
     gauss(P, (v) => v.y, (v, y) => { v.y = y; }, 3, 9);
     P.forEach((p, i) => { const pin = 1 - smooth(0, 0.03, i / N) * (1 - smooth(0.97, 1, i / N)); p.y += (raw[i] - p.y) * pin; });
-    // The gaze: from the last look at the place, down onto it as you rise, out along the line, down onto
-    // the next place, and into its approach shot.
+    // The gaze: from the last look at the place, down onto it as you rise, out along the line, down onto the next place
     const D = P.map((p, n) => {
       const q = n / N;
       const toward = (t) => t.clone().sub(p).normalize();
@@ -1983,10 +1918,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     return { pos, look: pos.clone().addScaledVector(dir, 12), fi: tp.F[i] + (tp.F[j] - tp.F[i]) * t };
   };
 
-  // The dive. First a satellite view of the Karachi coast framed in the board's O (the camera's centre
-  // sits in the O while it is small: see setAperture); then down in equal ratios of height, a steady
-  // zoom, through the coastal cloud and onto the first approach, arriving at rest. A fifth of the zoom
-  // (in those ratios) happens while the window opens, so the world inside it is already falling away.
+  // The dive.
   const introEnd = aerialPose(0);
   const introAz = new THREE.Vector3(introEnd.pos.x - introEnd.look.x, 0, introEnd.pos.z - introEnd.look.z).normalize();
   const INTRO_H = 250; const INTRO_R = 115;
@@ -1999,10 +1931,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const m0 = (zJ * k / J) * (1 - J);
     return (2 * t ** 3 - 3 * t ** 2 + 1) * zJ + (t ** 3 - 2 * t ** 2 + t) * m0 + (-2 * t ** 3 + 3 * t ** 2);
   };
-  // ---- Each board, kept in frame ----
-  // A board stands left of its landmark (the caption owns the right of the screen). Checked against the
-  // real cameras of the whole stay, not the landmark's box: wherever a corner would leave the left of
-  // the screen or run into the caption's side, it steps towards the landmark until the board fits.
+  // Each board, kept in frame A board stands left of its landmark.
   {
     const fitCam = camera.clone();
     fitCam.aspect = (container.clientWidth && container.clientHeight) ? container.clientWidth / container.clientHeight : 16 / 10;
@@ -2034,11 +1963,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     });
   }
 
-  // ---- The coastal cloud layer ----
-  // Fair-weather cumulus over Karachi and the coast to Makli: base about 1,180 m, about 500 m thick, so
-  // the descent passes down through it and the crossing to Makli cruises just over the tops. Where the
-  // descent crosses the layer the cloud is thick (you go through it); over the two stations there are
-  // sunny gaps. Its field also places the first hop's puffs and decides the white-out.
+  // The coastal cloud layer Fair-weather cumulus over Karachi and the coast to Makli: base about 1,180 m
   const C_BASE = decks[0].deckAt(0) - 0.2;
   const C_THICK = Math.max(0.9, decks[0].cruiseY - 0.6 - C_BASE);
   const C_MID = C_BASE + C_THICK * 0.5;
@@ -2069,16 +1994,14 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   cloudLayer.position.y = C_BASE;
   scene.add(cloudLayer);
   const topAt = (x, z, t = 0) => C_BASE + C_THICK * cover.top(x, z, t);
-  // How deep inside an actual cloud a point is, 0 to 1 (for the white-out): the field where it is (as
-  // it has drifted by now), and whether it is between that cloud's flat base and its domed top.
+  // How deep inside an actual cloud a point is, 0 to 1: the field where it is
   const insideCloud = (p) => {
     const c = cover.sample(p.x, p.z, time.value);
     if (c < 0.05) return 0;
     const out = Math.max(C_BASE - p.y, p.y - topAt(p.x, p.z, time.value), 0);
     return smooth(0.06, 0.45, c) * (1 - smooth(0, 0.35, out));
   };
-  // The first hop's puffs, re-placed on the field: only inside its clouds, sized and lifted by how
-  // thick the cloud is, so near the layer they continue it rather than float beside it.
+  // The first hop's puffs, re-placed on the field: only inside its clouds, sized and lifted by how thick the cloud is
   {
     const puffs = [];
     const putC = (x, z, big) => {
@@ -2214,19 +2137,15 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     camera.lookAt(look);
     camera.updateMatrixWorld();
     sky.position.copy(camera.position);
-    // Wisps stream with the camera's own motion along its view: towards you as you push forward or
-    // drop into cloud, away as you rise out of it.
+    // Wisps stream with the camera's own motion along its view: towards you as you push forward or drop into cloud
     camFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
     if (lastCam) wispStream += tmpV.subVectors(camera.position, lastCam).dot(camFwd) * 1.4;
     lastCam = (lastCam || new THREE.Vector3()).copy(camera.position);
     updateClouds(cloud, wispStream);
-    // The decks in view: the hop's own, gathering in the sky as you are about to leave a place and
-    // thinning away as you settle at the next.
+    // The decks in view: the hop's own, gathering in the sky as you are about to leave a place and thinning away as you
     const decksInView = [];
     if (s.phase === 'travel') decksInView.push({ deck: decks[s.index], opacity: 1 });
-    // On the way in, the first deck's coastal cloud is what you drop through; it thins away above you
-    // as you settle at the first station, then gathers again before you leave.
-    // From high up the layer itself is the cloud; its puffs gather in only as you come down to it.
+    // On the way in, the first deck's coastal cloud is what you drop through
     if (s.phase === 'intro') decksInView.push({ deck: decks[0], opacity: 1 - smooth(1.2, 6, camera.position.y - (C_BASE + C_THICK)) });
     if (s.phase === 'dwell') {
       if (s.index > 0) decksInView.push({ deck: decks[s.index - 1], opacity: 1 - smooth(0, 0.4, s.f) });
@@ -2234,8 +2153,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     }
     fillDeck(decksInView);
     cloudUniforms.uSunView.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
-    // The coastal layer is there from orbit, over Karachi and on the hop to Makli, and breaks up as
-    // you settle at Makli. Its shadows go with it.
+    // The coastal layer is there from orbit, over Karachi and on the hop to Makli, and breaks up as you settle at Makli.
     let layerOn = 0;
     if (s.phase === 'intro' || (s.phase === 'dwell' && s.index === 0) || (s.phase === 'travel' && s.index === 0)) layerOn = 1;
     else if (s.phase === 'dwell' && s.index === 1) layerOn = 1 - smooth(0, 0.6, s.f);
@@ -2259,8 +2177,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     sunLight.target.position.copy(focus);
     sunLight.position.copy(focus).addScaledVector(sunDir, 40);
     sunLight.target.updateMatrixWorld();
-    // The shadow map covers only as much ground as the shot needs, so close up its texels are small
-    // enough to draw every reveal, step and cornice.
+    // The shadow map covers only as much ground as the shot needs
     const span = Math.round(THREE.MathUtils.clamp(camera.position.distanceTo(focus) * 1.35, 2.2, 5.5) * 10) / 10;
     if (span !== shadowSpan) {
       shadowSpan = span;
@@ -2320,21 +2237,13 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     camera.updateProjectionMatrix();
     render();
   };
-  // Compile every shader before the first frame, one group at a time and (where the browser offers
-  // KHR_parallel_shader_compile) off the main thread, so the page keeps scrolling while it happens, the
-  // progress stays honest, and nothing first seen later in the ride (a landmark, a cloud deck) hitches
-  // the frame it appears. A group that fails here simply compiles at its first draw.
-  // Every lit surface (buildings, landmarks, trees, boards) takes the cloud shadows the ground does.
+  // Compile every shader before the first frame, one group at a time and off the main thread
   scene.traverse((o) => {
     const ms = Array.isArray(o.material) ? o.material : [o.material];
     ms.forEach((m) => { if (m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) addCloudShadows(m, shared.clouds, atmos.uSun); });
   });
   place(0);
-  // ---- What the haze hides is not drawn. Fog thickens with depth along the view axis, which is never
-  // more than the straight-line distance, so anything wholly farther than the fog's far edge would come
-  // out as nothing but fog colour. Small things out there are skipped (switched to no layer, so the
-  // shadow pass skips them too); ground tiles out there switch to their coarse mesh. The ground itself
-  // (patches, the lake) always stays, since the tiles leave holes under it. ----
+  // What the haze hides is not drawn.
   const hazeItems = [];
   {
     const exempt = new Set();
@@ -2381,10 +2290,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     compiled += 1;
     if (!signal?.aborted) step(0.2 + 0.7 * (compiled / groups.length));
   })));
-  // Warm-up, before the ride opens: each part of the world is drawn once, whole and unculled, so every
-  // texture is already on the GPU and every shadow shader compiled (and anything hidden at the start
-  // too) before the first scroll; nothing first seen later stalls the frame it appears in. One part per
-  // turn, so the boarding count keeps moving. The lights stay on, or their count would change the shaders.
+  // Warm-up, before the ride opens: each part of the world is drawn once, whole and unculled
   {
     const saved = [];
     scene.traverse((o) => { saved.push([o, o.visible, o.frustumCulled]); });
@@ -2404,10 +2310,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   resize();
   render();
 
-  // ---- Resolution follows the frame rate: a slower GPU draws fewer pixels rather than drop frames.
-  // The ground's shading is the frame's main cost, and it grows with the pixel count. Measured once
-  // before the ride opens (two frames, waited for to the end), then adjusted while the camera moves;
-  // now and then the pixels are offered back, and kept if the frames stay on time. ----
+  // Resolution follows the frame rate: a slower GPU draws fewer pixels rather than drop frames.
   const basePR = renderer.getPixelRatio();
   const MIN_SCALE = Math.min(1, 0.62 / basePR);
   let prScale = 1;
@@ -2429,9 +2332,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       if (ms > 14) setScale(Math.sqrt(12 / ms));
     } catch { /* a lost context simply keeps full resolution */ }
   }
-  // A new scale is a new drawing buffer, which stalls a frame, so it is applied when the camera comes to
-  // rest (nothing on screen is moving to show the stall); only a ride that is already badly behind is
-  // corrected on the move.
+  // A new scale is a new drawing buffer, which stalls a frame, so it is applied when the camera comes to rest
   let ema = 0; let measured = 0; let lastMoving = -1; let calm = 0; let offerEvery = 240; let offered = false;
   let pending = 0; let restSince = 0;
   const adapt = (now) => {
@@ -2457,9 +2358,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     if (pending && now - restSince > 180) { setScale(pending); pending = 0; measured = 0; }
   };
 
-  // The world is alive while it is on screen: clouds boil and drift, the sea runs, the flag flies. Full
-  // frame rate while the camera moves; about 30 fps when it rests; nothing at all off screen or in a
-  // hidden tab.
+  // The world is alive while it is on screen: clouds boil and drift, the sea runs, the flag flies.
   let frame = 0;
   let settle = 0;
   let onScreen = true;

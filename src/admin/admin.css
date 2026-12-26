@@ -1,9 +1,4 @@
-/* Admin area layout — deliberately its own small stylesheet rather than
-   growing src/style.css, since the admin shell never renders the public
-   <Layout> (header/footer/nav) at all. Reuses the site's existing color
-   variables (--teal-700 etc., defined in src/style.css) and Bootstrap's
-   .btn/.form-control/.table classes for visual consistency, rather than
-   redefining either. */
+/* Admin area layout — deliberately its own small stylesheet rather than growing src/style.css */
 
 .admin-shell {
   display: flex;
@@ -128,9 +123,7 @@
 .admin-badge-published { background: rgba(150, 67, 31, .12); color: var(--teal-800, #71300f); }
 .admin-badge-draft { background: rgba(23, 38, 43, .08); color: var(--text-muted, #6c5c4c); }
 
-/* General-purpose tones for the Supplier module's several independent
-   status fields — 'neutral' deliberately looks unremarkable, since it
-   covers every "not yet checked" value and must never look reassuring. */
+/* General-purpose tones for the Supplier module's several independent status fields */
 .admin-badge-neutral { background: rgba(23, 38, 43, .08); color: var(--text-muted, #6c5c4c); }
 .admin-badge-success { background: rgba(150, 67, 31, .12); color: var(--teal-800, #71300f); }
 .admin-badge-warning { background: rgba(196, 148, 24, .14); color: #8a6412; }
@@ -193,7 +186,7 @@
 
 
 /* Phase 14 U6 admin */
-/* U6: task-oriented administrator workspace */
+/* Task-oriented administrator workspace */
 .admin-shell { background: var(--cream-50, #f8f5ee); }
 .admin-shell .admin-main, .admin-shell .admin-content, .admin-shell .admin-page { min-width: 0; }
 .admin-shell .admin-content { width: 100%; max-width: 88rem; }
@@ -270,11 +263,7 @@
 }
 /* End Phase 14 U6 admin */
 
-/* ==========================================================================
-   The control room: the admin area on the station-board system. Rail-green signal box on the left,
-   a yellow name board for the brand, square plates, condensed capitals, and an ink departures board
-   for the work that needs attention.
-   ========================================================================== */
+/* The control room: the admin area on the station-board system. */
 .admin-shell { background: var(--stone-100, #eef1ec); }
 .admin-shell .admin-sidebar { width: 252px; flex-basis: 252px; background: var(--rail-deep, #0f3321); padding: 1rem .85rem 1.1rem; border-right: 3px solid var(--board-ink, #111); }
 .admin-shell .admin-sidebar-brand { gap: 0; margin: 0 0 1.4rem; padding: .7rem .85rem .75rem; background: var(--board, #f2c200); color: var(--board-ink, #111); border: 3px solid var(--board-ink, #111); box-shadow: 4px 4px 0 rgba(0, 0, 0, .45); }

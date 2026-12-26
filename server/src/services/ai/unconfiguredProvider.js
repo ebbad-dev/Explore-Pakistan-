@@ -1,9 +1,6 @@
 import { ConciergeProviderError } from './aiProvider.js';
 
-// Selected whenever GROQ_API_KEY is absent. Lets every other API in this
-// application keep working normally while the concierge endpoint fails
-// loudly and honestly — never faking an assistant reply — mirrors
-// src/services/images/unconfiguredProvider.js exactly.
+// Selected whenever GROQ_API_KEY is absent.
 export function createUnconfiguredProvider() {
   return {
     name: 'unconfigured',

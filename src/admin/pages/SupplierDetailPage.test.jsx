@@ -126,8 +126,7 @@ describe('Admin supplier detail — verification and publishing safeguards', () 
 
     await waitFor(() => expect(attachSupplierEvidence).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByText('PATO listing')).toBeTruthy());
-    // Government registration status badge still reads "Not checked" — attaching
-    // a PATO-style source never auto-promotes it.
+    // Government registration status badge still reads "Not checked" — attaching a PATO-style source never auto-promotes it.
     expect(statusCard().getAllByText('Not checked').length).toBeGreaterThan(0);
     expect(statusCard().queryByText('Government record confirmed current')).toBeNull();
   });

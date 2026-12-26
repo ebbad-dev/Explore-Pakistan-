@@ -3,18 +3,7 @@ import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
-// Deliberately NO 'confirmed' status, and no confirmation sub-schema at
-// all — unlike server/src/modules/booking-requests/bookingRequest.model.js
-// (which legitimately reaches a real 'confirmed' state once an admin
-// records genuine operator-confirmation evidence against a sourced
-// package price), a Supplier has no price, no availability calendar and
-// no booking integration in this system (see supplier.model.js — it has
-// no price field at all). An enquiry to a supplier is a traveller asking
-// Explore Pakistan to pass along interest; this project has no way to
-// turn that into a real reservation, and the brief is explicit that an
-// enquiry must never be presented as one. 'supplier_contacted' records
-// only that an admin manually reached out — never that the supplier
-// agreed to anything.
+// Deliberately NO 'confirmed' status, and no confirmation sub-schema at all
 export const SUPPLIER_ENQUIRY_STATUS_IDS = ['pending', 'acknowledged', 'supplier_contacted', 'closed', 'cancelled'];
 export const CONTACT_METHOD_IDS = ['email', 'phone', 'whatsapp'];
 
@@ -26,9 +15,7 @@ export const SUPPLIER_ENQUIRY_STATUS_TRANSITIONS = {
   cancelled: [],
 };
 
-// A customer may withdraw their own enquiry at any point before it's
-// closed — there's no "confirmed" state here to carve out an exception
-// for, unlike BookingRequest's CUSTOMER_CANCELLABLE_STATUSES.
+// A customer may withdraw their own enquiry at any point before it's closed
 export const CUSTOMER_CANCELLABLE_STATUSES = ['pending', 'acknowledged', 'supplier_contacted'];
 
 export function generateEnquiryNumber() {
@@ -37,12 +24,7 @@ export function generateEnquiryNumber() {
   return `EQ-${date}-${suffix}`;
 }
 
-// Resolved and written by the server from the real Supplier document —
-// never trusted from the client (same pattern as BookingRequest's
-// packageSnapshot). Deliberately mirrors supplier.controller.js's
-// toPublicSupplier projection: no internalNotes, no moderationState, no
-// raw evidenceRefs — an enquiry snapshot is no less sensitive than the
-// public listing it was made from.
+// Resolved and written by the server from the real Supplier document — never trusted from the client.
 const supplierSnapshotSchema = new Schema(
   {
     canonicalName: { type: String, required: true },
@@ -58,11 +40,7 @@ const supplierSnapshotSchema = new Schema(
   { _id: false },
 );
 
-// Optional provenance: which trip (if any) this enquiry was sent from, and
-// which of that trip's stops prompted it. Never required, and never used
-// to infer anything about the trip itself from the enquiry side — this is
-// metadata for the admin/customer views, not a hard relationship. A tripId
-// here always belongs to the same userId (enforced in the controller).
+// Optional provenance: which trip this enquiry was sent from, and which of that trip's stops prompted it.
 const sourceContextSchema = new Schema(
   {
     tripId: { type: Schema.Types.ObjectId, ref: 'Trip', default: null },
@@ -93,9 +71,7 @@ const adminNoteSchema = new Schema(
   { _id: false },
 );
 
-// Records only that an admin manually sent an email to the supplier's own
-// sourced contact address — never that the supplier replied, agreed, or
-// confirmed anything. See supplierEnquiry.controller.js's notifySupplier.
+// Records only that an admin manually sent an email to the supplier's own sourced contact address
 const supplierNotificationSchema = new Schema(
   {
     sentTo: { type: String, required: true },
@@ -105,9 +81,7 @@ const supplierNotificationSchema = new Schema(
   { _id: false },
 );
 
-// Private, admin-only. Present while a supplier notification is in flight,
-// or afterwards if its outcome was never confirmed; either way it blocks
-// another send. Removed once provider acceptance has been recorded.
+// Private, admin-only.
 const supplierNotificationClaimSchema = new Schema(
   {
     claimedAt: { type: Date, required: true },

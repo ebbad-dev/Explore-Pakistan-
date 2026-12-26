@@ -1,11 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { reserveProviderCallSlot, _resetProviderBudgetForTests } from '../src/services/ai/providerBudget.js';
 
-// Phase 10G: the global, in-process throughput guard for the shared Groq
-// free-tier quota (org-wide, not per-user — see providerBudget.js's own
-// header comment for why). These tests exercise the module directly, not
-// through the HTTP layer, since the behavior under test is a pure
-// in-memory counter.
+// The global, in-process throughput guard for the shared Groq free-tier quota.
 
 describe('reserveProviderCallSlot (Phase 10G provider budget)', () => {
   beforeEach(() => {
@@ -19,9 +15,7 @@ describe('reserveProviderCallSlot (Phase 10G provider budget)', () => {
   it('allows calls up to the configured per-minute ceiling, then refuses with category "rate_limited"', () => {
     vi.stubEnv('GROQ_MAX_CALLS_PER_MINUTE', '3');
     vi.stubEnv('GROQ_MAX_CALLS_PER_DAY', '1000');
-    // The module reads these env vars fresh on every call, not once at
-    // module load, so stubbing them before each reserve() call takes
-    // effect immediately.
+    // The module reads these env vars fresh on every call, not once at module load
     for (let i = 0; i < 3; i += 1) {
       expect(reserveProviderCallSlot()).toEqual({ allowed: true });
     }
@@ -37,8 +31,7 @@ describe('reserveProviderCallSlot (Phase 10G provider budget)', () => {
   });
 
   it('never throws — a refusal is a plain, safe return value', () => {
-    // '0' would be falsy and fall back to the default via `|| 20` — a
-    // negative override is the clean way to force an immediate refusal.
+    // '0' would be falsy and fall back to the default via `|| 20`
     vi.stubEnv('GROQ_MAX_CALLS_PER_MINUTE', '-1');
     expect(() => reserveProviderCallSlot()).not.toThrow();
     expect(reserveProviderCallSlot().allowed).toBe(false);
@@ -59,9 +52,7 @@ describe('reserveProviderCallSlot (Phase 10G provider budget)', () => {
     for (let i = 0; i < 25; i += 1) {
       if (reserveProviderCallSlot().allowed) allowedCount += 1;
     }
-    // The default per-minute ceiling must itself be < 30 (Groq's real
-    // limit) — if it were not, this guard would never actually prevent
-    // the scenario it exists for.
+    // The default per-minute ceiling must itself be < 30 — if it were not
     expect(allowedCount).toBeLessThan(30);
   });
 });

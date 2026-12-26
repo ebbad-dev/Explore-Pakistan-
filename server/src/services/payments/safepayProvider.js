@@ -1,9 +1,7 @@
 import crypto from 'node:crypto';
 import { PaymentProvider } from './paymentProvider.js';
 
-// v3 contract checked against actual Safepay sandbox on 2026-12-25:
-// create 201, reporter 200, merchant passport 200 and /embedded/ hosted
-// checkout rendered PKR 100.00. Legacy /order/v1/init returns 404.
+// v3 contract checked against actual Safepay sandbox on 2026-12-25: create 201, reporter 200
 export function createSafepayProvider({ apiKey, secretKey, webhookSecret, sandbox = true }) {
   if (!apiKey || !secretKey) throw new Error('Safepay credentials are not configured.');
   const environment = sandbox ? 'sandbox' : 'production';

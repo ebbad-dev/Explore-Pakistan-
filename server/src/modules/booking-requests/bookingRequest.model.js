@@ -9,12 +9,7 @@ export const BOOKING_STATUS_IDS = [
 export const CONTACT_METHOD_IDS = ['email', 'phone', 'whatsapp'];
 export const CONFIRMATION_METHOD_IDS = ['operator-phone', 'operator-email', 'operator-portal', 'other-verifiable'];
 
-// Server-side-only transition matrix (brief §8) — the frontend/admin UI never
-// assigns an arbitrary status; every change is checked against this before
-// being written. `confirmed` can only go to `cancelled` (the brief's
-// "authorized administrative cancellation workflow" — still just a normal
-// admin status change, but gated by requiring a reason, enforced in the
-// controller, not the schema). `declined`/`cancelled` are terminal.
+// Server-side-only transition matrix — the frontend/admin UI never assigns an arbitrary status
 export const BOOKING_STATUS_TRANSITIONS = {
   pending: ['under_review', 'cancelled', 'declined'],
   under_review: ['operator_contacted', 'awaiting_customer', 'declined', 'cancelled'],
@@ -25,30 +20,17 @@ export const BOOKING_STATUS_TRANSITIONS = {
   cancelled: [],
 };
 
-// A customer may cancel their own request directly in any of these
-// statuses. `confirmed` is deliberately excluded here even though the
-// transition matrix above allows confirmed -> cancelled — the brief is
-// explicit that once a genuine operator confirmation is recorded,
-// cancellation must go through the authorized administrative workflow,
-// never a customer's own self-service action.
+// A customer may cancel their own request directly in any of these statuses.
 export const CUSTOMER_CANCELLABLE_STATUSES = ['pending', 'under_review', 'operator_contacted', 'awaiting_customer'];
 
-// A short, human-readable reference shown to the customer and used for
-// admin search — not a secret, so collision resistance (not
-// unguessability) is what matters; the schema's unique index is the real
-// guarantee, this is just "make a collision astronomically unlikely on the
-// first try".
+// A short, human-readable reference shown to the customer and used for admin search — not a secret
 export function generateRequestNumber() {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
   return `EP-${date}-${suffix}`;
 }
 
-// Everything the customer-facing and admin UIs need to display about the
-// package *as it was when the inquiry was submitted* — resolved and written
-// by the server from the real Package document (never trusted from the
-// client, brief §5). Stays correct even if the live package is later
-// edited, unpublished, or deleted.
+// Everything the customer-facing and admin UIs need to display about the package *as it was when the inquiry was
 const packageSnapshotSchema = new Schema(
   {
     slug: { type: String, required: true },
@@ -66,8 +48,7 @@ const packageSnapshotSchema = new Schema(
   { _id: false },
 );
 
-// Customer-visible — never contains anything from adminNotes. `message` is
-// the public explanation shown in "My Travel Inquiries" (brief §10/§15).
+// Customer-visible — never contains anything from adminNotes.
 const statusHistoryEntrySchema = new Schema(
   {
     fromStatus: { type: String, enum: BOOKING_STATUS_IDS, default: null },
@@ -80,8 +61,7 @@ const statusHistoryEntrySchema = new Schema(
   { _id: false },
 );
 
-// Private — never selected into any customer-facing response (brief §10:
-// "Never expose private administrative notes in customer-facing APIs").
+// Private — never selected into any customer-facing response.
 const adminNoteSchema = new Schema(
   {
     adminUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -91,8 +71,7 @@ const adminNoteSchema = new Schema(
   { _id: false },
 );
 
-// Set only when an administrator explicitly records genuine operator
-// confirmation (brief §9) — never implied by merely viewing or contacting.
+// Set only when an administrator explicitly records genuine operator confirmation
 const confirmationSchema = new Schema(
   {
     method: { type: String, enum: CONFIRMATION_METHOD_IDS, required: true },
@@ -108,9 +87,7 @@ const bookingRequestSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     requestNumber: { type: String, required: true, unique: true },
-    // Present only for requests created via the Idempotency-Key header —
-    // null for anything else, which is why the uniqueness index below is
-    // partial rather than a plain unique index on every document.
+    // Present only for requests created via the Idempotency-Key header — null for anything else
     idempotencyKey: { type: String, default: null },
 
     packageId: { type: Schema.Types.ObjectId, ref: 'Package', required: true },
@@ -144,8 +121,7 @@ bookingRequestSchema.index({ status: 1, createdAt: -1 });
 bookingRequestSchema.index({ packageId: 1 });
 bookingRequestSchema.index({ customerEmail: 'text', customerName: 'text', requestNumber: 'text' });
 
-// Mongoose 9: pre hooks no longer take a next() callback — throwing
-// synchronously is how a hook now rejects validation.
+// Mongoose 9: pre hooks no longer take a next callback — throwing synchronously is how a hook now rejects validation.
 bookingRequestSchema.pre('validate', function enforceDateOrder() {
   if (this.startDate && this.endDate && this.startDate > this.endDate) {
     throw new Error('startDate cannot be after endDate');

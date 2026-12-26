@@ -50,8 +50,7 @@ const ADMIN_FIELDS = [
   'images', 'featured', 'isPublished',
 ];
 
-// Never `$set: req.body` — built field-by-field from an explicit allowlist,
-// same pattern as every other admin/user-facing write path in this codebase.
+// Never `$set: req.body` — built field-by-field from an explicit allowlist
 function pickDestinationFields(body) {
   const picked = {};
   for (const key of ADMIN_FIELDS) if (body[key] !== undefined) picked[key] = body[key];
@@ -121,14 +120,7 @@ export const updateDestination = asyncHandler(async (req, res) => {
   ok(res, destination.toObject(), 'Destination updated.');
 });
 
-// A destination may be referenced by a trip's stop snapshot, a user's
-// favourite, or (Phase 9B) a review — deleting it out from under any of
-// these would orphan real user data (a dangling destinationId, or a trip
-// stop whose destination can no longer be resolved for new edits). Per the
-// brief: prefer unpublishing where a record is referenced; only allow a
-// hard delete when nothing actually depends on it. Reviews are never
-// cascade-deleted to make room for a destination delete — the destination
-// is protected instead, same as every other reference type here.
+// A destination may be referenced by a trip's stop snapshot, a user's favourite, or a review
 export const deleteDestination = asyncHandler(async (req, res) => {
   const destination = await Destination.findById(req.params.id);
   if (!destination) throw new ApiError(404, 'Destination not found.');

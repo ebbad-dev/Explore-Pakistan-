@@ -3,14 +3,7 @@ import { Destination } from '../destinations/destination.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 
-// Returns full destination records (same shape GET /destinations/:slug
-// returns, so the frontend's existing normalizeDestination() needs no
-// special case for favourites), newest-favourited first. A destination
-// that's since been unpublished still appears here if it was favourited
-// while published — its public listing is filtered, not this one, since a
-// user's own saved list is theirs to keep seeing. The rare case of the
-// Destination itself having been removed entirely (never happens via any
-// current admin tooling) is filtered out defensively rather than crashing.
+// Returns full destination records
 export const listFavorites = asyncHandler(async (req, res) => {
   const favorites = await Favorite.find({ userId: req.user._id }).sort({ createdAt: -1 }).lean();
   const destinationIds = favorites.map((f) => f.destinationId);
@@ -36,8 +29,7 @@ export const addFavorite = asyncHandler(async (req, res) => {
   try {
     favorite = await Favorite.create({ userId: req.user._id, destinationId: destination._id, destinationSlug: destination.slug });
   } catch (err) {
-    // Already favourited (including a race between two concurrent
-    // requests) — idempotent, not an error; return the existing record.
+    // Already favourited — idempotent, not an error; return the existing record.
     if (err?.code === 11000) {
       favorite = await Favorite.findOne({ userId: req.user._id, destinationId: destination._id }).lean();
     } else {
@@ -50,9 +42,7 @@ export const addFavorite = asyncHandler(async (req, res) => {
 
 export const removeFavorite = asyncHandler(async (req, res) => {
   const { destinationSlug } = req.params;
-  // Deletes by the denormalized slug directly — no destination lookup
-  // needed, so unfavoriting still works even for a destination that's
-  // since been removed entirely. Repeated removal is a no-op, not an error.
+  // Deletes by the denormalized slug directly — no destination lookup needed
   await Favorite.deleteOne({ userId: req.user._id, destinationSlug });
   ok(res, {}, 'Removed from favourites.');
 });

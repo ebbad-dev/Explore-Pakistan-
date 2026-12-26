@@ -7,9 +7,7 @@ import {
 } from './domain.js';
 import { DESTINATIONS } from '../data/destinations.js';
 
-// Characterization tests for the extracted domain logic. These pin down
-// current behavior so the Phase 1 extraction (and any later refactor) is
-// verifiable rather than assumed safe.
+// Characterization tests for the extracted domain logic.
 
 describe('getDestination / getPackage / getPlan / packagesFor', () => {
   it('resolves a real destination by id', () => {

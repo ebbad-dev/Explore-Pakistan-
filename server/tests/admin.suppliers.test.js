@@ -115,9 +115,7 @@ describe('Admin supplier management (Phase 11A)', () => {
       await loginAsAdmin(agent);
       const csrf = await getCsrf(agent);
 
-      // Attaching evidence from a recognized_association source (like PATO)
-      // must never, by itself, change governmentRegistrationStatus — only
-      // an admin explicitly setting that field does.
+      // Attaching evidence from a recognized_association source must never, by itself, change governmentRegistrationStatus
       await agent.post(`/api/v1/admin/suppliers/${supplier._id}/evidence`).set('x-csrf-token', csrf).send({
         newEvidence: {
           sourceType: 'recognized_association',

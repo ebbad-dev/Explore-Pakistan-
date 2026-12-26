@@ -5,13 +5,7 @@ vi.mock('./services/api/hydrateAppData.js', () => ({
   hydrateAppData: () => Promise.resolve({ destinationCount: 0, packageCount: 0 }),
 }));
 
-// A minimal fake google.maps surface — enough to drive MapPanel's real
-// logic (rendering-type detection, tilt/heading camera calls,
-// fitBounds-then-restore, marker click → selection, cleanup) without a
-// real network call or real Google script. Setting window.google.maps.Map
-// before the component mounts makes the real loadGoogleMaps() resolve
-// immediately (`if (window.google?.maps?.Map) return
-// Promise.resolve(...)`), so no script tag is ever actually appended.
+// A minimal fake google.maps surface — enough to drive MapPanel's real logic without a real network call or real Google
 function installFakeGoogleMaps({ renderingType = 'VECTOR' } = {}) {
   const createdMaps = [];
   const createdMarkers = [];
@@ -34,10 +28,7 @@ function installFakeGoogleMaps({ renderingType = 'VECTOR' } = {}) {
     constructor(el, opts) {
       this.el = el;
       this.opts = opts;
-      // Mirrors Google's real behavior: VECTOR is only ever actually
-      // granted if the browser/device supports it — simulated here via
-      // the `renderingType` this helper was configured with, never
-      // assumed just because it was requested.
+      // Mirrors Google's real behavior: VECTOR is only ever actually granted if the browser/device supports it
       this._renderingType = opts.renderingType === 'VECTOR' ? renderingType : 'RASTER';
       this._listeners = {};
       this.tilt = 0;
@@ -65,10 +56,7 @@ function installFakeGoogleMaps({ renderingType = 'VECTOR' } = {}) {
     setOptions(opts) { Object.assign(this.opts, opts); }
   }
 
-  // Minimal fakes for the three independent overlay layers (Phase
-  // 10H-D) — each just records every setMap() call it receives, so tests
-  // can assert attach/detach order and instance identity (no duplicates)
-  // without a real Google layer.
+  // Minimal fakes for the three independent overlay layers — each just records every setMap call it receives
   const createdLayers = [];
   function makeFakeLayerClass(kind) {
     return class {
@@ -89,8 +77,7 @@ function installFakeGoogleMaps({ renderingType = 'VECTOR' } = {}) {
       BicyclingLayer: makeFakeLayerClass('bicycling'),
       event: {
         clearInstanceListeners,
-        // Fires synchronously — deterministic for tests; the real API
-        // fires once the camera settles, which this stands in for.
+        // Fires synchronously — deterministic for tests; the real API fires once the camera settles, which this stands in for.
         addListenerOnce: (target, event, cb) => { if (event === 'idle') cb(); },
       },
     },
@@ -164,10 +151,7 @@ describe('MapPanel — vector/3D rendering (Phase 10H-C)', () => {
     expect(createdMaps[0].tilt).toBe(45);
 
     fireEvent.click(screen.getByText('Fit all'));
-    // fitBounds itself resets to 0, but the fake `idle` listener fires
-    // synchronously and restorePerspective re-applies the 3D tilt — the
-    // net effect after clicking "Fit all" must be tilt restored, not left
-    // at the post-fitBounds zero.
+    // fitBounds itself resets to 0, but the fake `idle` listener fires synchronously and restorePerspective re-applies the 3D
     expect(createdMaps[0].fitBoundsCalls).toBeGreaterThan(0);
     expect(createdMaps[0].tilt).toBe(45);
   });
@@ -228,8 +212,7 @@ describe('MapPanel — layer selector and overlays (Phase 10H-D)', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: /Satellite/ }));
     expect(createdMaps[0].mapTypeId).toBe('satellite');
-    // The quick Terrain toggle reads the same shared state, so choosing
-    // Satellite in the panel must not leave Terrain looking selected.
+    // The quick Terrain toggle reads the same shared state
     expect(quickTerrainBtn()).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(screen.getByRole('radio', { name: /Terrain/ }));

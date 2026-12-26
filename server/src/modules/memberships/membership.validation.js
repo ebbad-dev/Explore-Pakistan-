@@ -4,8 +4,7 @@ import { PAID_MEMBERSHIP_PLAN_IDS } from './membership.model.js';
 const objectIdPattern = /^[0-9a-fA-F]{24}$/;
 export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
 
-// Only Explorer Plus and Trailblazer can ever be checked out — Explorer
-// is free and never reaches this schema at all.
+// Only Explorer Plus and Trailblazer can ever be checked out — Explorer is free and never reaches this schema at all.
 export const checkoutSchema = z
   .object({
     planId: z.enum(PAID_MEMBERSHIP_PLAN_IDS),

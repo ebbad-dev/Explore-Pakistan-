@@ -1,27 +1,10 @@
-// Road distance / travel time / fuel cost estimation (Phase 11E).
-//
-// No real road-network routing data or paid routing API is used here —
-// per docs/PHASE_10H_AUDIT.md §16/§18, introducing the Google Directions
-// API (or any paid routing service) needs its own dedicated, cost-approved
-// phase. Everything below is an honest *estimate* derived from each
-// destination's real, sourced coordinates (haversineKm — great-circle
-// distance), never presented as a measured road route.
+// Road distance / travel time / fuel cost estimation.
 import { haversineKm } from './domain.js';
 
-// A road route is longer than the straight-line distance between two
-// points — more so in mountainous terrain, where roads follow valleys and
-// switchbacks rather than a direct line. 1.4 is a commonly-used general
-// circuity estimate for mountainous/winding terrain (not a measured,
-// Pakistan-specific figure, and not sourced from any of this project's
-// research passes) — always surfaced as an adjustable estimate, never a
-// verified distance.
+// A road route is longer than the straight-line distance between two points — more so in mountainous terrain
 export const DEFAULT_TERRAIN_FACTOR = 1.4;
 
-// Per-mode defaults are typical, commonly-cited figures for *adjustment*,
-// not measured or sourced data — every one of them is user-editable in
-// the UI, and the UI labels them as such. `flight` has no road-distance
-// equivalent at all; estimateTransportLegs/estimateTripTransport below
-// handle that mode by reporting it unsupported, never by guessing.
+// Per-mode defaults are typical, commonly-cited figures for *adjustment*, not measured or sourced data
 export const TRANSPORT_MODES = [
   { id: 'car', label: 'Car / sedan', defaultAvgSpeedKmh: 40, defaultConsumptionLPer100Km: 9, supportsRoadEstimate: true },
   { id: 'jeep', label: 'Jeep / 4x4', defaultAvgSpeedKmh: 30, defaultConsumptionLPer100Km: 13, supportsRoadEstimate: true },
@@ -47,11 +30,7 @@ export function estimateFuelCost(roadDistanceKm, consumptionLPer100Km, fuelPrice
   return (roadDistanceKm / 100) * consumptionLPer100Km * fuelPricePerLitre;
 }
 
-// `points` is an ordered list of stops, each either `{ id, label, lat, lng }`
-// or `null`/missing coordinates for a stop this project has no sourced
-// location for. A leg between two valid points gets a real estimate; a leg
-// touching a missing point is flagged `unavailable: true` and excluded from
-// totals — never silently treated as a zero-distance or skipped leg.
+// `points` is an ordered list of stops, each either `{ id, label, lat
 export function estimateRouteLegs(points, { terrainFactor = DEFAULT_TERRAIN_FACTOR } = {}) {
   const legs = [];
   for (let i = 0; i < points.length - 1; i += 1) {
@@ -69,10 +48,7 @@ export function estimateRouteLegs(points, { terrainFactor = DEFAULT_TERRAIN_FACT
   return legs;
 }
 
-// The one function the UI actually calls — takes an ordered point list for
-// one itinerary plus the traveller's own mode/price/consumption choices,
-// and returns a full breakdown. Never throws on missing data or an
-// unsupported mode; always returns a usable (possibly partial) result.
+// The one function the UI actually calls — takes an ordered point list for one itinerary plus the traveller's own
 export function estimateTripTransport(points, options = {}) {
   const modeConfig = getTransportMode(options.mode);
   if (!modeConfig.supportsRoadEstimate) {

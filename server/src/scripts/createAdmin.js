@@ -1,10 +1,4 @@
-// Local-only admin bootstrap CLI. There is no public endpoint that can
-// create an admin account — this script is the only way, and it must be
-// run on a machine with direct access to MONGODB_URI (a local dev box or
-// an operator's machine with production DB access), never exposed over
-// HTTP.
-//
-// Run: node src/scripts/createAdmin.js   (from server/, with MONGODB_URI set)
+// Local-only admin bootstrap CLI.
 
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -19,8 +13,7 @@ function ask(question) {
   return new Promise((resolve) => rl.question(question, (answer) => { rl.close(); resolve(answer); }));
 }
 
-// Reads a line from stdin without echoing it, so the password never
-// appears in the terminal's scrollback or a screen recording.
+// Reads a line from stdin without echoing it, so the password never appears in the terminal's scrollback or a screen
 function askHidden(question) {
   return new Promise((resolve) => {
     const stdin = process.stdin;
@@ -56,8 +49,7 @@ function askHidden(question) {
   });
 }
 
-// Exported for unit testing (see tests/createAdmin.test.js) — the same
-// checks the interactive CLI flow applies before touching the database.
+// Exported for unit testing — the same checks the interactive CLI flow applies before touching the database.
 export function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
@@ -66,9 +58,7 @@ export function isValidPassword(password) {
   return password.length >= 8 && /[a-zA-Z]/.test(password) && /[0-9]/.test(password);
 }
 
-// The actual account-creation logic, factored out of main() so it can be
-// exercised against a real (test) database without going through the
-// interactive stdin prompts. Mirrors main()'s duplicate-email handling.
+// The actual account-creation logic, factored out of main so it can be exercised against a real database without going
 export async function createAdminUser({ name, email, password }) {
   const normalizedEmail = email.trim().toLowerCase();
   const existing = await User.findOne({ email: normalizedEmail });
@@ -126,8 +116,7 @@ async function main() {
     const admin = await createAdminUser({ name, email, password });
     console.log(`[createAdmin] Admin account created: ${admin.email} (id ${admin._id}).`);
   } catch (err) {
-    // Covers both the explicit pre-check in createAdminUser() and a
-    // duplicate-key race from a concurrent run against the same database.
+    // Covers both the explicit pre-check in createAdminUser and a duplicate-key race from a concurrent run against the same
     if (err.code === 11000 || /already exists/.test(err.message)) {
       console.error(`[createAdmin] An account with email "${email}" already exists. Aborting.`);
       process.exitCode = 1;

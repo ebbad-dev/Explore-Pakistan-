@@ -1,8 +1,4 @@
-// Optional Urdu/Arabic and extended-Latin support. It is OFF unless
-// PDF_UNICODE_TEXT=enabled, the four font files are present and the two
-// libraries are installed. Anything missing keeps the previous behaviour: the
-// summary is refused (422), never printed with wrong glyphs.
-// See server/assets/fonts/README.md.
+// Optional Urdu/Arabic and extended-Latin support.
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { ApiError } from '../../middleware/errorHandler.js';
@@ -19,8 +15,7 @@ export const FONT_FILES = {
 
 const ARABIC = /\p{Script=Arabic}/u;
 const ALLOWED_INVISIBLE = /^[\n\u200C\u200D\u200E\u200F\u061C]$/u;
-// Control characters, and the embedding/override/isolate characters that can
-// visually reorder text to mislead a reader.
+// Control characters, and the embedding/override/isolate characters that can visually reorder text to mislead a reader.
 const FORBIDDEN = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/u;
 
 const unsupported = () => new ApiError(422, UNSUPPORTED_TEXT_MESSAGE);
@@ -55,10 +50,7 @@ async function load() {
     register(doc) {
       for (const [key, { data }] of Object.entries(fonts)) doc.registerFont(key, data);
     },
-    /**
-     * Draws `text` at doc.y inside [left, left + width], starting new pages as
-     * needed. Right-to-left paragraphs are right-aligned.
-     */
+    // Draws `text` at doc.y inside [left, left + width], starting new pages as needed.
     draw(doc, text, { left, width, bottom, size, color, weight }) {
       const metrics = [fonts[`latin-${weight}`].font, fonts[`arabic-${weight}`].font];
       const ascent = Math.max(...metrics.map((f) => f.ascent / f.unitsPerEm)) * size;

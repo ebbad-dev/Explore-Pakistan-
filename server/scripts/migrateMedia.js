@@ -1,15 +1,4 @@
-// Moves local catalogue images to Cloudinary. Dry run unless --apply is given.
-// See docs/MEDIA_MIGRATION.md. Run from server/:
-//
-//   node scripts/migrateMedia.js                                  (dry run)
-//   node scripts/migrateMedia.js --apply --target-db=<name>
-//   node scripts/migrateMedia.js --rollback=<backup.json>         (proposal only)
-//   node scripts/migrateMedia.js --rollback=<backup.json> --apply --target-db=<name>
-//
-// It never deletes files or Cloudinary assets and never touches external URLs.
-// Catalogue image references are destinations.images[].url and
-// stories.coverImage.url. It uses the driver's collections directly, so no
-// Mongoose index or collection creation happens.
+// Moves local catalogue images to Cloudinary.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -93,8 +82,7 @@ export async function buildPlan(db, { publicDir = DEFAULT_PUBLIC_DIR } = {}) {
   return { changes, skipped, assets };
 }
 
-// Compare-and-set: matches only while every recorded field still has the value
-// in `from`, then writes `to`.
+// Compare-and-set: matches only while every recorded field still has the value in `from`, then writes `to`.
 async function swap(db, change, from, to) {
   const filter = { _id: new mongoose.Types.ObjectId(change.documentId) };
   const $set = { updatedAt: new Date() };
@@ -127,8 +115,7 @@ export async function applyPlan(db, plan, { targetDb, upload, backupDir = DEFAUL
   assertTarget(db, targetDb);
   if (!plan.changes.length) return { outcomes: [], backupFile: null };
 
-  // All uploads finish before the database is touched. Re-running is safe:
-  // the same bytes always get the same public id.
+  // All uploads finish before the database is touched.
   const uploaded = new Map();
   for (const [hash, asset] of plan.assets) {
     const buffer = await readFile(asset.file);

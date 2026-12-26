@@ -11,11 +11,7 @@ function sortSpecFor(sort) {
   return { createdAt: -1 };
 }
 
-// Only the fields a customer-authored, moderation-private record is
-// actually safe to return to its own author: never the moderator's
-// identity, only the rejection reason text (brief §4C's settled product
-// decision), and never to anyone but the author (callers always scope the
-// lookup by userId first).
+// Only the fields a customer-authored, moderation-private record is actually safe to return to its own author
 function toAccountView(review) {
   return {
     id: review._id,
@@ -30,9 +26,7 @@ function toAccountView(review) {
   };
 }
 
-// Public — no authentication. Returns only `published` reviews for a
-// currently published destination; pending/rejected reviews, and reviews on
-// an unpublished destination, are never reachable through this endpoint.
+// Public — no authentication.
 export const listDestinationReviews = asyncHandler(async (req, res) => {
   const { page, limit, sort } = req.query;
   const destination = await Destination.findOne({ slug: req.params.slug, isPublished: true }).lean();
@@ -40,9 +34,7 @@ export const listDestinationReviews = asyncHandler(async (req, res) => {
 
   const filter = { destinationId: destination._id, status: 'published' };
 
-  // The aggregate summary must reflect every published review for this
-  // destination, not just the current page (brief §7) — computed from the
-  // same filter, independent of page/limit.
+  // The aggregate summary must reflect every published review for this destination, not just the current page
   const distributionAgg = await Review.aggregate([
     { $match: filter },
     { $group: { _id: '$rating', count: { $sum: 1 } } },
@@ -64,9 +56,7 @@ export const listDestinationReviews = asyncHandler(async (req, res) => {
     .populate({ path: 'userId', select: 'name' })
     .lean();
 
-  // Only explicitly selected public fields ever leave this handler — never
-  // the author's email, never a populated User document, never moderation
-  // metadata. No `isOwner`: see review.routes.js for why.
+  // Only explicitly selected public fields ever leave this handler — never the author's email
   const items = reviews.map((r) => ({
     id: r._id,
     authorName: r.userId?.name || 'A traveler',
@@ -84,9 +74,7 @@ export const listDestinationReviews = asyncHandler(async (req, res) => {
   });
 });
 
-// Authenticated. The backend resolves the destination itself — nothing
-// about destination identity, ownership, status, or moderation is ever
-// accepted from the client.
+// Authenticated.
 export const submitReview = asyncHandler(async (req, res) => {
   const { destinationSlug, rating, title, body } = req.body;
 
@@ -103,9 +91,7 @@ export const submitReview = asyncHandler(async (req, res) => {
       body,
     });
   } catch (err) {
-    // The real duplicate-prevention mechanism is the unique index on
-    // {userId, destinationId} — this catch is the final, concurrency-safe
-    // handling of it, not the only check.
+    // The real duplicate-prevention mechanism is the unique index on {userId, destinationId} — this catch is the final
     if (err?.code === 11000) {
       throw new ApiError(409, 'You have already reviewed this destination.');
     }
@@ -115,8 +101,7 @@ export const submitReview = asyncHandler(async (req, res) => {
   ok(res, toAccountView(review), 'Review submitted and is awaiting moderation.', 201);
 });
 
-// Authenticated, private to the caller — includes all three statuses and
-// the rejection reason (never any other author's).
+// Authenticated, private to the caller — includes all three statuses and the rejection reason.
 export const listMyReviews = asyncHandler(async (req, res) => {
   const { page, limit } = req.query;
   const filter = { userId: req.user._id };
@@ -146,13 +131,10 @@ export const listMyReviews = asyncHandler(async (req, res) => {
   ok(res, { items, pagination: { page, limit, totalItems, totalPages: Math.max(1, Math.ceil(totalItems / limit)) } });
 });
 
-// Authenticated, owned-only. Editing always returns the review to `pending`
-// and clears any prior moderation metadata — a published or rejected review
-// must be re-approved after its content changes (brief §4D, mandatory).
+// Authenticated, owned-only.
 export const updateReview = asyncHandler(async (req, res) => {
   const review = await Review.findOne({ _id: req.params.id, userId: req.user._id });
-  // Identical 404 for "doesn't exist" and "belongs to someone else" — same
-  // cross-user-isolation pattern as every other owned-resource route here.
+  // Identical 404 for "doesn't exist" and "belongs to someone else"
   if (!review) throw new ApiError(404, 'Review not found.');
 
   if (req.body.rating !== undefined) review.rating = req.body.rating;
@@ -166,9 +148,7 @@ export const updateReview = asyncHandler(async (req, res) => {
   ok(res, toAccountView(review), 'Review updated and is awaiting moderation.');
 });
 
-// Authenticated, owned-only. A hard delete is acceptable here — nothing
-// references an individual Review (unlike Destination, which Review
-// itself protects — see destination.controller.js).
+// Authenticated, owned-only.
 export const deleteReview = asyncHandler(async (req, res) => {
   const result = await Review.deleteOne({ _id: req.params.id, userId: req.user._id });
   if (result.deletedCount === 0) throw new ApiError(404, 'Review not found.');
@@ -177,10 +157,7 @@ export const deleteReview = asyncHandler(async (req, res) => {
 
 // --- Admin (Phase 9D) — authenticate + authorize('admin'), applied by the router ---
 
-// Only explicitly selected author/destination fields ever leave these
-// handlers — never a populated User/Destination document, never a
-// password hash or other private profile field. Shared by the list and
-// detail views so both expose exactly the same shape.
+// Only explicitly selected author/destination fields ever leave these handlers
 function toAdminReviewView(r) {
   return {
     id: r._id,
@@ -198,10 +175,7 @@ function toAdminReviewView(r) {
   };
 }
 
-// A review can only move pending->published, pending->rejected,
-// published->rejected, or rejected->published — the explicit matrix the
-// brief asks for. Moving to a review's own current status is handled
-// separately (409), not encoded as a "no-op allowed" transition here.
+// A review can only move pending->published, pending->rejected, published->rejected, or rejected->published
 const REVIEW_MODERATION_TRANSITIONS = {
   pending: ['published', 'rejected'],
   published: ['rejected'],
@@ -215,9 +189,7 @@ export const listAdminReviews = asyncHandler(async (req, res) => {
 
   if (destinationSlug) {
     const destination = await Destination.findOne({ slug: destinationSlug }).select('_id').lean();
-    // An unknown slug is just a filter that matches nothing — an explicit
-    // empty result, not a 404; this is a list filter, not a resource
-    // lookup, so there is nothing to 404 on.
+    // An unknown slug is just a filter that matches nothing — an explicit empty result, not a 404; this is a list filter
     if (!destination) {
       ok(res, { items: [], pagination: { page, limit, total: 0, totalPages: 1 } });
       return;
@@ -251,12 +223,7 @@ export const getAdminReview = asyncHandler(async (req, res) => {
   ok(res, toAdminReviewView(review));
 });
 
-// The only way a review ever reaches `published` or `rejected` through
-// this API — moderator identity and timestamp always come from the
-// authenticated session and server clock, never the request body (brief
-// §5, mandatory). Repeating the review's current status is a 409, not a
-// silent no-op, so a client can't mistake it for a fresh moderation
-// action.
+// The only way a review ever reaches `published` or `rejected` through this API
 export const updateReviewModerationStatus = asyncHandler(async (req, res) => {
   const review = await Review.findById(req.params.id);
   if (!review) throw new ApiError(404, 'Review not found.');
@@ -273,8 +240,7 @@ export const updateReviewModerationStatus = asyncHandler(async (req, res) => {
   }
 
   review.status = toStatus;
-  // Publishing always clears any previous rejection reason (brief §5) —
-  // there is nothing left for a published review to be "rejected for".
+  // Publishing always clears any previous rejection reason
   review.moderation = {
     moderatedByAdminId: req.user._id,
     moderatedAt: new Date(),
@@ -290,31 +256,14 @@ export const updateReviewModerationStatus = asyncHandler(async (req, res) => {
     metadata: { fromStatus, toStatus, destinationId: review.destinationId, rating: review.rating },
   });
 
-  // Reached only after the status change has actually been saved and
-  // audited — never for a validation error, a missing review, an invalid
-  // transition, or a repeat of the current status (all of those return
-  // before this point). createNotification() is the existing fail-safe,
-  // write-and-move-on service (notification.service.js, same one Phase 8
-  // booking events already use): a failure here is caught and logged
-  // inside that service, and never turns this already-successful
-  // moderation response into a failure, never rolls back the review, and
-  // never removes the audit event just recorded above.
-  //
-  // The destination name is resolved here, server-side, from the review's
-  // own destinationId — never trusted from the request — and is allowed
-  // to be absent (a destination can be deleted independently of its
-  // reviews is not possible per destination.controller.js's reference
-  // guard, but this still degrades gracefully rather than assuming).
+  // Reached only after the status change has actually been saved and audited — never for a validation error
   const destination = await Destination.findById(review.destinationId).select('name').lean();
   const destinationName = destination?.name || 'this destination';
   await createNotification({
     userId: review.userId,
     type: toStatus === 'published' ? 'review.published' : 'review.rejected',
     title: toStatus === 'published' ? 'Your review was published' : 'Your review was not approved',
-    // Never the rejection reason itself — that stays on the Review
-    // document's moderation subdocument, reachable only through the
-    // authenticated GET /reviews/my response (review.controller.js's
-    // listMyReviews), never duplicated into notification data.
+    // Never the rejection reason itself — that stays on the Review document's moderation subdocument
     message: toStatus === 'published'
       ? `Your review for ${destinationName} is now publicly visible.`
       : `Your review for ${destinationName} was not approved. Open My Reviews to see the reason.`,
@@ -325,13 +274,7 @@ export const updateReviewModerationStatus = asyncHandler(async (req, res) => {
   ok(res, review.toObject(), `Review ${toStatus}.`);
 });
 
-// Permanent, admin-only deletion — for content that should not remain in
-// the system at all, distinct from `rejected` (which keeps the record,
-// visible only to its author, with a stated reason). Deletes only the
-// specified review; the destination, the author's account, and every
-// other review are untouched. Because the public aggregate (Phase 9C) is
-// computed dynamically from live Review documents, removing this one
-// document immediately removes its contribution — no counter to update.
+// Permanent, admin-only deletion — for content that should not remain in the system at all, distinct from `rejected`.
 export const deleteAdminReview = asyncHandler(async (req, res) => {
   const review = await Review.findById(req.params.id);
   if (!review) throw new ApiError(404, 'Review not found.');

@@ -16,11 +16,7 @@ const coverImageInputSchema = z.object({
   alt: z.string().trim().max(200).optional(),
 }).strict();
 
-// Shared by create/update — admin-only, so fields are more permissive about
-// being explicitly set than the public-facing trip/favourite schemas, but
-// still `.strict()` so an unrecognized field (e.g. an attempt to set
-// `isPublished` outside its own dedicated meaning, or any field this schema
-// doesn't know about) is rejected outright rather than silently dropped.
+// Shared by create/update — admin-only, so fields are more permissive about being explicitly set than the public-facing
 const storyFields = {
   title: z.string().trim().min(1, 'Title cannot be empty.').max(160).optional(),
   slug: z.string().trim().min(1).max(160).regex(/^[a-z0-9-]+$/, 'Slug may only contain lowercase letters, numbers and hyphens.').optional(),
@@ -52,8 +48,7 @@ export const listStoriesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).optional().default(20),
 });
 
-// Admin list view also needs to filter by publication status, which the
-// public query schema above deliberately has no concept of.
+// Admin list view also needs to filter by publication status
 export const listAdminStoriesQuerySchema = listStoriesQuerySchema.extend({
   isPublished: z.enum(['true', 'false']).optional(),
 });

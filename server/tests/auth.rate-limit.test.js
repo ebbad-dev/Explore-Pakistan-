@@ -3,11 +3,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import request from 'supertest';
 
-// The real auth routes skip rate limiting under NODE_ENV=test (see
-// auth.routes.js's skipInTests) so the rest of the functional auth suite
-// isn't throttled by sharing one Express app/limiter store across many test
-// cases. This file builds the same limiter configuration in isolation, with
-// that skip removed, to prove the throttling itself actually works.
+// The real auth routes skip rate limiting under NODE_ENV=test so the rest of the functional auth suite isn't throttled by
 describe('rate limiting', () => {
   it('blocks a request once the configured limit is exceeded within the window', async () => {
     const app = express();

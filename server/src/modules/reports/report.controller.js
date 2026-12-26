@@ -1,7 +1,4 @@
 // Read-only admin CSV report of booking inquiries and supplier enquiries.
-// Data minimisation: only the fields listed in each source's `select` are
-// ever loaded, so names, emails, phones, free text, notes and internal ids
-// cannot reach the file. Nothing here writes to the database.
 
 import { BookingRequest } from '../booking-requests/bookingRequest.model.js';
 import { SupplierEnquiry } from '../supplier-enquiries/supplierEnquiry.model.js';
@@ -24,8 +21,7 @@ const STATUS_LABELS = {
 
 const COMMON_FIELDS = '-_id status createdAt startDate endDate flexibleDates travelerCount';
 
-// "Subject" is deliberately never a person or business name: the package
-// title for inquiries, the business category for supplier enquiries.
+// "Subject" is deliberately never a person or business name: the package title for inquiries
 const SOURCES = [
   {
     type: 'booking', label: 'Booking inquiry', Model: BookingRequest, reference: 'requestNumber',

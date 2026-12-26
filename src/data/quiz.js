@@ -1,5 +1,4 @@
 // Destination-recommendation quiz questions.
-// Extracted from src/main.jsx (Phase 1) — content unchanged.
 import { Compass, Landmark, Mountain, Trees, Utensils } from 'lucide-react';
 import { SEASONS, CITIES, COMPANIONS } from './taxonomy.js';
 

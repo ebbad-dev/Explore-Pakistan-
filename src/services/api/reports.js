@@ -1,5 +1,4 @@
-// Admin CSV report client. apiFetch only handles the JSON envelope, so this
-// file download has its own fetch; errors still surface as ApiError.
+// Admin CSV report client. apiFetch only handles the JSON envelope, so this file download has its own fetch
 
 import { API_BASE_URL, ApiError } from './client.js';
 

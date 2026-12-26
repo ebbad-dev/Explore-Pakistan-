@@ -52,8 +52,7 @@ export const getAdminStory = asyncHandler(async (req, res) => {
   ok(res, doc);
 });
 
-// Explicit allowlist, never `$set: req.body` — matches the pattern every
-// other admin/user-facing write path in this codebase already uses.
+// Explicit allowlist, never `$set: req.body` — matches the pattern every other admin/user-facing write path in this
 function pickStoryFields(body) {
   const fields = ['title', 'slug', 'category', 'destinationSlugs', 'dek', 'sections', 'pullQuote', 'coverImage', 'authorName', 'featured', 'isPublished'];
   const picked = {};
@@ -83,9 +82,7 @@ export const updateStory = asyncHandler(async (req, res) => {
   const fields = pickStoryFields(req.body);
   const wasPublished = story.isPublished;
   Object.assign(story, fields);
-  // publishedAt is set the first time a story becomes published, and left
-  // alone on every subsequent edit — it marks when it first went live, not
-  // "last saved".
+  // publishedAt is set the first time a story becomes published, and left alone on every subsequent edit
   if (!wasPublished && story.isPublished && !story.publishedAt) story.publishedAt = new Date();
 
   try {

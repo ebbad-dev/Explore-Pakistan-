@@ -1,11 +1,4 @@
-// Idempotent migration: the frontend's existing 9 editorial STORIES records
-// (src/data/stories.js) into the new Story collection. Modeled directly on
-// seed.js's existing pattern — imports the frontend's real source file (no
-// hand-copied snapshot to drift from), upserts by slug, reports
-// inserted/updated/unchanged counts, verifies every migrated record against
-// its source field-for-field.
-//
-// Run: node src/scripts/migrateStories.js   (from server/, with MONGODB_URI set)
+// Idempotent migration: the frontend's existing 9 editorial STORIES records into the new Story collection.
 
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -14,13 +7,7 @@ import { env } from '../config/env.js';
 import { Story } from '../modules/stories/story.model.js';
 import { Destination } from '../modules/destinations/destination.model.js';
 
-// Ported from main.jsx's STORY_IMAGE_HINTS/storyImage() (see docs/
-// PHASE_7_AUDIT.md) — the existing logic for picking a sensible cover photo
-// for a story that has never had one of its own. The frontend version
-// matches against an image's title/alt/caption from the static frontend
-// data; the server's Destination.images subdocument only stores `alt`, so
-// matching here is against `alt` alone — a deliberate, documented
-// simplification, not a different selection philosophy.
+// Ported from main.jsx's STORY_IMAGE_HINTS/storyImage
 const STORY_IMAGE_HINTS = {
   'lahore-walled-city-after-dark': ['wazir', 'delhi gate', 'walled', 'night', 'food street'],
   'reading-the-stones-of-makli': ['tomb', 'makli', 'carv'],
@@ -61,10 +48,7 @@ function toStoryDoc(story, coverImage) {
   };
 }
 
-// Compares only the fields actually sourced from the frontend record (not
-// `_id`/timestamps/`publishedAt`, same reasoning as seed.js's own
-// idempotency check) so a re-run reports "unchanged" rather than "updated"
-// for a record nothing actually changed about.
+// Compares only the fields actually sourced from the frontend record so a re-run reports "unchanged" rather than
 function isUnchanged(existing, incoming) {
   const fields = ['title', 'category', 'dek', 'pullQuote', 'authorName'];
   if (fields.some((f) => existing[f] !== incoming[f])) return false;

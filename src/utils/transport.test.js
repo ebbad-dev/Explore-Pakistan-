@@ -103,8 +103,7 @@ describe('estimateTripTransport', () => {
     const noCoords = { id: 'unknown', label: 'Unknown stop' };
     const result = estimateTripTransport([islamabad, noCoords, hunza], { mode: 'car', fuelPricePerLitre: 300 });
     expect(result.hasUnavailableLegs).toBe(true);
-    // Both legs touch the coordinate-less stop, so neither can be
-    // estimated — totals stay at zero/null rather than a guessed number.
+    // Both legs touch the coordinate-less stop, so neither can be estimated
     expect(result.legs.filter((l) => !l.unavailable)).toHaveLength(0);
     expect(result.totalRoadDistanceKm).toBe(0);
   });

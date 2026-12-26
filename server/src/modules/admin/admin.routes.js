@@ -66,10 +66,7 @@ import { downloadAdminBookingSummary } from '../booking-requests/bookingSummary.
 import { downloadAdminSupplierSummary } from '../supplier-enquiries/supplierSummary.controller.js';
 import { noStore as pdfNoStore } from '../../services/pdf/pdfResponse.js';
 
-// Everything under /api/v1/admin requires a real session AND the admin
-// role — authenticate() alone is not enough, matching the brief's explicit
-// requirement that frontend route protection is UX only, never the real
-// security boundary.
+// Everything under /api/v1/admin requires a real session AND the admin role — authenticate alone is not enough
 export const adminRouter = Router();
 
 // Ahead of authentication so that 401/403 are uncacheable too.
@@ -140,12 +137,7 @@ adminRouter.delete('/reviews/:id', doubleCsrfProtection, validate(reviewIdParamS
 
 adminRouter.get('/audit-logs', validate(listAuditLogsQuerySchema, 'query'), listAuditLogs);
 
-// Phase 11A marketplace data foundation — these admin routes return every
-// supplier regardless of isPublished, full internalNotes included, so they
-// stay admin-only. Phase 12 added a separate, genuinely public read path
-// (GET /api/v1/suppliers, outside this router) that only ever returns
-// isPublished: true records with a safe, internalNotes-free projection —
-// see supplier.controller.js's toPublicSupplier.
+// Phase 11A marketplace data foundation — these admin routes return every supplier regardless of isPublished
 adminRouter.get('/suppliers', validate(listAdminSuppliersQuerySchema, 'query'), listAdminSuppliers);
 adminRouter.get('/suppliers/:id', validate(supplierIdParamSchema, 'params'), getAdminSupplier);
 adminRouter.post('/suppliers', doubleCsrfProtection, validate(createSupplierSchema, 'body'), createSupplier);
@@ -187,9 +179,7 @@ adminRouter.post(
   validate(addSupplierEnquiryNoteSchema, 'body'),
   addSupplierEnquiryNote,
 );
-// Deliberate, explicit, one-at-a-time action — see
-// supplierEnquiry.controller.js's notifySupplierForEnquiry comment for why
-// this is never triggered automatically.
+// Deliberate, explicit, one-at-a-time action — see supplierEnquiry.controller.js's notifySupplierForEnquiry comment for
 adminRouter.post(
   '/supplier-enquiries/:id/notify-supplier',
   doubleCsrfProtection,
@@ -200,10 +190,7 @@ adminRouter.post(
 adminRouter.get('/memberships', validate(listAdminMembershipsQuerySchema, 'query'), listAdminMemberships);
 adminRouter.get('/payments', validate(listAdminPaymentsQuerySchema, 'query'), listAdminPayments);
 adminRouter.get('/payments/:id', validate(paymentIdParamSchema, 'params'), getAdminPayment);
-// Records that a refund was issued elsewhere (the provider's own
-// dashboard/support channel) — see membership.controller.js's
-// recordPaymentRefund comment for why this never calls a provider refund
-// API itself.
+// Records that a refund was issued elsewhere — see membership.controller.js's recordPaymentRefund comment for why this
 adminRouter.post(
   '/payments/:id/refund',
   doubleCsrfProtection,

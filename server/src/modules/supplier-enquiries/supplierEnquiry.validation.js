@@ -4,11 +4,7 @@ import { CONTACT_METHOD_IDS, SUPPLIER_ENQUIRY_STATUS_IDS } from './supplierEnqui
 const isIsoDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 const objectIdPattern = /^[0-9a-fA-F]{24}$/;
 
-// .strict() throughout — supplierId is the only supplier reference
-// accepted; the server resolves and snapshots the real document itself.
-// No price, availability or confirmation field exists to even attempt to
-// pass here (see supplierEnquiry.model.js's comment on why there's no
-// 'confirmed' status at all).
+// .strict throughout — supplierId is the only supplier reference accepted
 export const createSupplierEnquirySchema = z
   .object({
     supplierId: z.string().regex(objectIdPattern, 'Invalid supplier id'),
@@ -19,8 +15,7 @@ export const createSupplierEnquirySchema = z
     customerPhone: z.string().trim().max(30).optional().default(''),
     preferredContactMethod: z.enum(CONTACT_METHOD_IDS),
     serviceRequirements: z.string().trim().min(1, 'Describe what you need from this supplier.').max(1000),
-    // Optional provenance only — never required, never trusted to assert
-    // the trip belongs to the requester (the controller re-checks that).
+    // Optional provenance only — never required, never trusted to assert the trip belongs to the requester.
     tripId: z.string().regex(objectIdPattern, 'Invalid trip id').optional(),
     destinationSlug: z.string().trim().max(160).optional().default(''),
   })
@@ -59,9 +54,7 @@ export const listAdminSupplierEnquiriesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
 });
 
-// A status change always requires a customer-visible message, mirroring
-// BookingRequest's updateBookingRequestStatusSchema. There is no
-// confirmation payload to validate here at all — see the model's comment.
+// A status change always requires a customer-visible message, mirroring BookingRequest's updateBookingRequestStatusSchema.
 export const updateSupplierEnquiryStatusSchema = z.object({
   status: z.enum(SUPPLIER_ENQUIRY_STATUS_IDS),
   message: z.string().trim().min(1, 'A customer-visible message is required.').max(500),

@@ -4,8 +4,7 @@ import { createMockProvider } from './mockProvider.js';
 import { createResendProvider } from './resendProvider.js';
 import * as templates from './templates.js';
 
-// Mock delivery is development/test only. Partial configuration and missing
-// production credentials fail honestly, without contacting any provider.
+// Mock delivery is development/test only.
 export function emailConfiguration(values = process.env) {
   const key = Boolean(values.EMAIL_PROVIDER_API_KEY?.trim());
   const from = Boolean(values.EMAIL_FROM?.trim());

@@ -1,17 +1,9 @@
 import crypto from 'node:crypto';
 import { PaymentProvider } from './paymentProvider.js';
 
-// Development/test-only provider. Never used when NODE_ENV === 'production'
-// (see index.js's getPaymentProvider) — its whole purpose is to let the
-// membership checkout/webhook/activation logic be tested end-to-end
-// without any real gateway credentials, exactly as mockProvider.js does
-// for the email service. It never pretends a real card or wallet was
-// charged: "completed" here only ever means "the test harness asked for
-// this outcome," which is why it's refused outside test/dev.
+// Development/test-only provider.
 export function createMockProvider() {
-  // Keyed by orderRef so a test can simulate a webhook for a session it
-  // just created, and so verifyPayment can look up what that session's
-  // scripted outcome is.
+  // Keyed by orderRef so a test can simulate a webhook for a session it just created
   const sessions = new Map();
 
   return new (class MockProvider extends PaymentProvider {
@@ -55,8 +47,7 @@ export function createMockProvider() {
       };
     }
 
-    // Test-only hook: lets a test drive a specific session to a known
-    // state without going through parseWebhookEvent's req shape.
+    // Test-only hook: lets a test drive a specific session to a known state without going through parseWebhookEvent's req
     _setOutcomeForTests(orderRef, outcome) {
       const session = sessions.get(orderRef);
       if (session) session.status = outcome;

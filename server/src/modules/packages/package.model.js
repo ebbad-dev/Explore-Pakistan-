@@ -39,8 +39,7 @@ const packageSchema = new Schema(
     membershipEligibility: { type: [{ type: String, enum: MEMBERSHIP_PLAN_IDS }], default: [] },
     availabilityStatus: { type: String, enum: AVAILABILITY_STATUS_IDS, default: 'not-verified' },
 
-    // Never "instant-book" or "confirmed" — see transformation brief §14:
-    // no fake supplier availability, no fake payment processing.
+    // Never "instant-book" or "confirmed" — see transformation brief §14: no fake supplier availability
     bookingMode: { type: String, enum: ['inquiry-only'], default: 'inquiry-only' },
 
     isPublished: { type: Boolean, default: true },
@@ -52,8 +51,7 @@ packageSchema.index({ destinationSlugs: 1 });
 packageSchema.index({ isPublished: 1 });
 packageSchema.index({ priceAmount: 1 });
 
-// Mongoose 9: pre hooks no longer take a next() callback — throwing
-// synchronously is how a hook now rejects validation.
+// Mongoose 9: pre hooks no longer take a next callback — throwing synchronously is how a hook now rejects validation.
 packageSchema.pre('validate', function enforceDurationOrder() {
   if (this.duration && this.duration.minDays > this.duration.maxDays) {
     throw new Error('duration.minDays cannot exceed maxDays');

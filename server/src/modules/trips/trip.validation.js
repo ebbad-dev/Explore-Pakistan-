@@ -1,14 +1,8 @@
 import { z } from 'zod';
 
-// Mirrors the frontend's existing trip shape (src/utils/domain.js's
-// newTrip()/newDay(), see docs/PHASE_6_AUDIT.md §1/§6) field-for-field —
-// this is a migration, not a redesign, so the validation follows what the
-// UI already produces rather than inventing a new contract.
+// Mirrors the frontend's existing trip shape
 
-// Exported (only) so the concierge module's itinerary schema can be
-// tested for compatibility against the planner's own real input shape
-// (see tests/concierge.itinerarySchema.test.js) — not used anywhere
-// outside this file otherwise.
+// Exported so the concierge module's itinerary schema can be tested for compatibility against the planner's own real
 export const stopInputSchema = z.object({
   id: z.string().min(1).max(100),
   destinationSlug: z.string().min(1).max(200),
@@ -38,11 +32,7 @@ const packageLineInputSchema = z.object({
 
 const isBlankOrIsoDate = (v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-// Shared by create and update — every field is optional here; create()
-// supplies the model's own defaults (title, groupSize, etc.) for anything
-// omitted, update() only changes what's actually sent (see
-// trip.controller.js — never `$set: req.body`, an explicit allowlist
-// either way).
+// Shared by create and update — every field is optional here
 const tripFields = {
   title: z.string().trim().min(1, 'Trip title cannot be empty.').max(80).optional(),
   startCity: z.string().trim().max(100).optional(),
@@ -71,9 +61,7 @@ export const tripIdParamSchema = z.object({
   id: z.string().regex(objectIdPattern, 'Invalid trip id'),
 });
 
-// Guest-data import (milestone G) — a local trip is close to the create
-// shape but always carries the client-generated id it needs to dedupe on,
-// and has no server concept of createdAt yet.
+// Guest-data import — a local trip is close to the create shape but always carries the client-generated id it needs to
 const localTripInputSchema = z.object({
   ...tripFields,
   id: z.string().min(1).max(100),

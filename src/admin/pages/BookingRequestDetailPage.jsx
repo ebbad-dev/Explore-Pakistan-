@@ -8,10 +8,7 @@ import { PdfDownloadButton } from '../../components/PdfDownloadButton.jsx';
 import { Field, TextInput, SelectInput, CheckboxInput } from '../components/FormFields.jsx';
 import { BOOKING_STATUS_IDS, BOOKING_STATUS_LABELS, BookingStatusBadge } from './BookingRequestsPage.jsx';
 
-// Mirrors server/src/modules/booking-requests/bookingRequest.model.js's
-// BOOKING_STATUS_TRANSITIONS — this is UX only (which options the <select>
-// offers); the server re-validates every transition independently and is
-// the real enforcement.
+// Mirrors server/src/modules/booking-requests/bookingRequest.model.js's BOOKING_STATUS_TRANSITIONS — this is UX only
 const BOOKING_STATUS_TRANSITIONS = {
   pending: ['under_review', 'cancelled', 'declined'],
   under_review: ['operator_contacted', 'awaiting_customer', 'declined', 'cancelled'],

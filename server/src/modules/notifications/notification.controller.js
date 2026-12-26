@@ -2,10 +2,7 @@ import { Notification } from './notification.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 
-// Every query/mutation below is scoped to {userId: req.user._id} at the
-// database level — the same pattern Trip/Favorite/BookingRequest already
-// use — so there is no path by which one user could ever read or mark
-// read another user's notification.
+// Every query/mutation below is scoped to {userId: req.user._id} at the database level
 
 export const listNotifications = asyncHandler(async (req, res) => {
   const { unreadOnly, page, limit } = req.query;

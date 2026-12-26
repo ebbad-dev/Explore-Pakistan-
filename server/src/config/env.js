@@ -1,9 +1,6 @@
 import 'dotenv/config';
 
-// SESSION_SECRET is required unconditionally — Phase 5 wires session
-// middleware into every request, and express-session with a missing/empty
-// secret would sign cookies with an insecure default. Fail at startup
-// instead of silently falling back to a hardcoded value.
+// SESSION_SECRET is required unconditionally — Phase 5 wires session middleware into every request
 const required = ['SESSION_SECRET'];
 const missing = required.filter((k) => !process.env[k]);
 if (missing.length) {

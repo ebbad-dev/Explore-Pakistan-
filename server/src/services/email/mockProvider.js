@@ -1,7 +1,4 @@
-// Development/test provider. Never contacts a real network. Records every
-// message it was asked to send so tests can assert on content, and logs a
-// clearly-labelled line so a developer running locally without Resend
-// credentials can see verification/reset links in their terminal.
+// Development/test provider.
 
 export function createMockProvider() {
   const sent = [];

@@ -95,8 +95,7 @@ describe('Memberships API (customer)', () => {
       expect(payment.provider).toBe('mock');
       expect(payment.amount).toBe(1499);
 
-      // No membership exists yet — starting checkout is never itself an
-      // activation.
+      // No membership exists yet — starting checkout is never itself an activation.
       expect(await Membership.countDocuments()).toBe(0);
     });
 
@@ -127,8 +126,7 @@ describe('Memberships API (customer)', () => {
       // Before the webhook: still pending, still Explorer.
       expect((await agent.get('/api/v1/memberships/me')).body.data.plan.id).toBe('explorer');
 
-      // The provider's own server-to-server webhook call — no session,
-      // no CSRF token, exactly as a real gateway's callback would arrive.
+      // The provider's own server-to-server webhook call — no session, no CSRF token
       const webhookRes = await request(app).post('/api/v1/memberships/webhook/mock').send({ orderRef: payment.orderRef, outcome: 'success' });
       expect(webhookRes.status).toBe(200);
 
@@ -157,8 +155,7 @@ describe('Memberships API (customer)', () => {
       await request(app).post('/api/v1/memberships/webhook/mock').send({ orderRef: payment.orderRef, outcome: 'success' });
       const memberships = await Membership.find({});
       expect(memberships).toHaveLength(1);
-      // Re-delivering the same completed event must not push the expiry
-      // further out a second time.
+      // Re-delivering the same completed event must not push the expiry further out a second time.
       expect(memberships[0].expiresAt.getTime()).toBeCloseTo(firstExpiry, -2);
     });
 
@@ -182,9 +179,7 @@ describe('Memberships API (customer)', () => {
     });
 
     it('a webhook the provider validates, but for an order this system has no Payment for, is acknowledged without side effects', async () => {
-      // Simulates a provider test-event for an order that exists on the
-      // provider's side (so parseWebhookEvent succeeds) but was never
-      // recorded here — e.g. a stray dashboard test ping.
+      // Simulates a provider test-event for an order that exists on the provider's side but was never recorded here
       const provider = getPaymentProvider();
       await provider.createCheckoutSession({ orderRef: 'orphan-order', amount: 1499, currency: 'PKR' });
       const res = await request(app).post('/api/v1/memberships/webhook/mock').send({ orderRef: 'orphan-order', outcome: 'success' });
@@ -202,9 +197,7 @@ describe('Memberships API (customer)', () => {
       const checkoutRes = await agent.post('/api/v1/memberships/checkout').set('x-csrf-token', csrf).send({ planId: 'plus' });
       const payment = await Payment.findById(checkoutRes.body.data.paymentId);
 
-      // Drive the mock provider's internal session to "completed" the
-      // way a real provider's own dashboard action would, without going
-      // through the webhook route at all.
+      // Drive the mock provider's internal session to "completed" the way a real provider's own dashboard action would
       getPaymentProvider()._setOutcomeForTests(payment.orderRef, 'completed');
 
       const verifyRes = await agent.post(`/api/v1/memberships/payments/${payment._id}/verify`).set('x-csrf-token', csrf).send({});

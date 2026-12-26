@@ -1,5 +1,4 @@
-// Explore Pakistan — Travel Guide & Trip Planner
-// Core Imports & App Constants
+// Explore Pakistan — Travel Guide & Trip Planner Core Imports & App Constants
 import {
   Children, cloneElement, Component, createContext, Fragment, lazy, Suspense, useCallback,
   useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
@@ -33,11 +32,7 @@ import MEDIA from './data/destination-media.json';
 
 // Google Maps key
 const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
-// Optional Map ID (Phase 10H-C) — vector/3D rendering is tied to a Map ID's
-// Cloud-configured style; without one, requesting VECTOR rendering still
-// works but Google may serve a plain, un-styled vector map or fall back to
-// raster. Never required: every map call site already works correctly
-// without this set, via the existing raster MAP_STYLES below.
+// Optional Map ID — vector/3D rendering is tied to a Map ID's Cloud-configured style; without one
 const MAPS_MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || undefined;
 // Contact email
 const CONTACT_EMAIL = import.meta.env.VITE_CONTACT_EMAIL || 'ebbadurrehman538@gmail.com';
@@ -156,8 +151,7 @@ function Reveal({ children, delay = 0, className, as = 'div', y = 16 }) {
   );
 }
 
-// Masked word reveal: each word rises out of its own line box as the heading comes into view. The words
-// stay ordinary text (one text run with spaces), so they read and select as a sentence.
+// Masked word reveal: each word rises out of its own line box as the heading comes into view.
 function SplitWords({ text, className }) {
   const ref = useRef(null);
   const [inView, setInView] = useState(false);
@@ -348,8 +342,7 @@ function useDocumentTitle(title) {
   }, [title]);
 }
 
-// Route metadata. Canonical URLs are built only from this allowlist or from known catalogue ids,
-// never from the raw URL, so queries, hashes and private identifiers cannot leak into them.
+// Route metadata.
 const CANONICAL_ORIGIN = 'https://explore-pakistans.netlify.app';
 const DEFAULT_DESCRIPTION = "Discover Pakistan's valleys, coastlines, cities and heritage. Compare places, read source-linked tour rates, and build an itinerary you can print.";
 const NOINDEX_DESCRIPTION = 'This Explore Pakistan page is not listed in search results.';
@@ -416,8 +409,7 @@ export function RouteMeta({ pathname, ready = true }) {
   return null;
 }
 
-/** Every public route gets the short entrance on navigation. Home has its own
- * cinematic hero intro instead, and the admin area is a separate layout. */
+// Every public route gets the short entrance on navigation.
 export function isDiscoveryEntrance(pathname) {
   return pathname !== '/' && !pathname.startsWith('/admin');
 }
@@ -516,9 +508,7 @@ export function ScrollToTop() {
 const DEFAULT_PROFILE = { signedIn: false, name: '', email: '', joinedAt: null };
 const DEFAULT_PREFERENCES = { homeCity: 'islamabad', interests: [], pace: 'moderate' };
 export const AppContext = createContext(null);
-// Exported so the admin area (src/admin/*), which lives outside this
-// module, can read the same signed-in profile/role/notify state as the
-// public site instead of duplicating any of it.
+// Exported so the admin area, which lives outside this module
 export const useApp = () => useContext(AppContext);
 
 // App state provider
@@ -526,44 +516,24 @@ function AppProvider({ children }) {
   const [localFavoritesRaw, setFavorites] = usePersistentState('favorites', [], isStringArray);
   const [collections, setCollections] = usePersistentState('collections', [], validCollections);
   const [localTrips, setLocalTrips] = usePersistentState('trips', [], validTrips);
-  // Server-backed trips/favourites (Phase 6) — populated from the database
-  // once a real session exists; a signed-in user's `trips`/`favoritesRaw`
-  // below are these, never the localStorage copies above, which stay put
-  // untouched as a guest's (or not-yet-migrated) local data.
+  // Server-backed trips/favourites — populated from the database once a real session exists
   const [serverTrips, setServerTrips] = useState([]);
   const [serverFavoriteSlugs, setServerFavoriteSlugs] = useState([]);
   const [tripsStatus, setTripsStatus] = useState('idle'); // 'idle' | 'loading' | 'ready' | 'error'
-  // Whether this device has already been offered the one-time guest-data
-  // import prompt (accepted or skipped) — persisted so a returning signed-in
-  // user is never asked again, even for local data that accumulated later.
+  // Whether this device has already been offered the one-time guest-data import prompt
   const [guestImportHandled, setGuestImportHandled] = usePersistentState('guestImportHandled', false, (v) => typeof v === 'boolean');
-  // Set only when a *real* import attempt (not a skip) leaves something
-  // behind unimported — lets the account page offer a manual retry
-  // without ever popping the dialog again automatically, so someone who
-  // chose "Not now" is never nagged, and someone whose import partly
-  // failed isn't nagged either, only given a way to try again when ready.
+  // Set only when a *real* import attempt leaves something behind unimported
   const [guestImportHasFailedItems, setGuestImportHasFailedItems] = usePersistentState('guestImportHasFailedItems', false, (v) => typeof v === 'boolean');
   const [importPrompt, setImportPrompt] = useState(null); // null | { stage: 'offer' } | { stage: 'done', summary }
   const [importBusy, setImportBusy] = useState(false);
   const [comparisonRaw, setComparison] = usePersistentState('comparison', [], (v) => isStringArray(v) && v.length <= 3);
   const [visitedRaw, setVisited] = usePersistentState('visited', [], isStringArray);
   const [recentRaw, setRecent] = usePersistentState('recent', [], isStringArray);
-  // Membership (Phase 13) is real, account-bound, server-verified
-  // entitlement data — never anything stored on this device. A guest (no
-  // authUser) is always on the free Explorer plan; there is nothing to
-  // fetch and nothing to pay for without an account first ("Membership is
-  // attached to a profile," unchanged from the earlier simulated version's
-  // own copy). `membershipData` is null while loading or for a guest;
-  // once fetched for a signed-in user it's `{ plan, membership }` exactly
-  // as GET /api/v1/memberships/me returns it.
+  // Membership is real, account-bound, server-verified entitlement data — never anything stored on this device.
   const [membershipData, setMembershipData] = useState(null);
   const [preferences, setPreferences] = usePersistentState('preferences', DEFAULT_PREFERENCES, isObject);
 
-  // Real authentication state (Phase 5). authUser is the server's own
-  // record of who's signed in — never anything read from localStorage —
-  // restored on load via the session cookie (httpOnly, never touched by
-  // this code directly). authStatus lets callers avoid treating "still
-  // checking" as "definitely signed out".
+  // Real authentication state. authUser is the server's own record of who's signed in
   const [authUser, setAuthUser] = useState(null);
   const [authStatus, setAuthStatus] = useState('loading'); // 'loading' | 'ready'
 
@@ -576,8 +546,7 @@ function AppProvider({ children }) {
       window.clearTimeout(timeout);
       setAuthStatus('ready');
     };
-    // Keep the established guest fallback on a rejected or timed-out session
-    // probe; unknown/late session responses never grant signed-in UI access.
+    // Keep the established guest fallback on a rejected or timed-out session probe
     const timeout = window.setTimeout(() => { finish(); controller.abort(); }, 10000);
     authApi.getCurrentUser({ signal: controller.signal })
       .then((user) => { if (active) setAuthUser(user); })
@@ -605,10 +574,7 @@ function AppProvider({ children }) {
     return () => controller.abort();
   }, [authUser]);
 
-  // Derived, read-only view the rest of the app renders from — keeps the
-  // existing `profile.signedIn / profile.name / profile.email` shape most
-  // of the UI already expects, but every field now traces back to the
-  // server session instead of anything stored in this browser.
+  // Derived, read-only view the rest of the app renders from
   const profile = useMemo(() => (
     authUser
       ? { signedIn: true, ownerKey: authUser.id || authUser._id || authUser.email, name: authUser.name, email: authUser.email, joinedAt: authUser.createdAt, emailVerified: authUser.emailVerified, role: authUser.role }
@@ -625,9 +591,7 @@ function AppProvider({ children }) {
     try {
       await authApi.logout();
     } finally {
-      // Always clear locally, even if the request itself failed (e.g.
-      // offline) — the user asked to sign out and the UI should reflect
-      // that; worst case the stale cookie expires on its own.
+      // Always clear locally, even if the request itself failed — the user asked to sign out and the UI should reflect that
       setAuthUser(null);
     }
   }, []);
@@ -640,14 +604,7 @@ function AppProvider({ children }) {
   const [packing, setPacking] = usePersistentState('packing', null, (v) => v === null || (isObject(v) && Array.isArray(v.items)));
   const [storyBookmarks, setStoryBookmarks] = usePersistentState('stories', [], isStringArray);
   const [toasts, setToasts] = useState([]);
-  // Phase 10F: the active concierge conversation is request-scoped UI
-  // state only, same as the backend (Phase 10D) — never persisted to
-  // localStorage/sessionStorage, so a reload always starts fresh. `prefs`
-  // is gone: there is no local keyword-parsed preference object anymore,
-  // only the real conversation turns sent as bounded history.
-  // `pendingSend` lets another part of the app (e.g. the quiz results
-  // page) hand the chat a message to send on arrival, without either side
-  // needing to know about the other's internals.
+  // The active concierge conversation is request-scoped UI state only, same as the backend
   const [conversation, setConversation] = useState({ messages: [], pendingSend: null });
   const [tripPicker, setTripPicker] = useState(null);
   const [collectionPicker, setCollectionPicker] = useState(null);
@@ -655,18 +612,14 @@ function AppProvider({ children }) {
 
   // Drop IDs that no longer exist in the catalogue (treat storage as untrusted).
   const known = (ids) => ids.filter((id) => getDestination(id));
-  // A signed-in user's trips/favourites always come from the server — real
-  // persistence, available on any device — never from this browser's
-  // localStorage; a guest's come only from localStorage, same as always.
+  // A signed-in user's trips/favourites always come from the server — real persistence, available on any device
   const trips = profile.signedIn ? serverTrips : localTrips;
   const favoritesRaw = profile.signedIn ? serverFavoriteSlugs : localFavoritesRaw;
   const favorites = useMemo(() => known(favoritesRaw), [favoritesRaw]);
   const comparison = useMemo(() => known(comparisonRaw), [comparisonRaw]);
   const visited = useMemo(() => known(visitedRaw), [visitedRaw]);
   const recent = useMemo(() => known(recentRaw), [recentRaw]);
-  // The real, server-verified plan — a guest, or a signed-in user whose
-  // membership fetch hasn't resolved yet, is Explorer until proven
-  // otherwise, never optimistically a paid tier.
+  // The real, server-verified plan — a guest, or a signed-in user whose membership fetch hasn't resolved yet
   const plan = getPlan(membershipData?.plan?.id || 'explorer');
 
   const notify = useCallback((text, opts = {}) => {
@@ -676,9 +629,7 @@ function AppProvider({ children }) {
   }, []);
   const dismissToast = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
-  // Load the signed-in user's real trips/favourites the moment a session is
-  // confirmed, and drop them again on sign-out (see docs/PHASE_6_AUDIT.md
-  // for why the server is the source of truth here, never localStorage).
+  // Load the signed-in user's real trips/favourites the moment a session is confirmed, and drop them again on sign-out.
   useEffect(() => {
     if (!authUser) {
       setServerTrips([]);
@@ -704,12 +655,7 @@ function AppProvider({ children }) {
     return () => controller.abort();
   }, [authUser, notify]);
 
-  // Guest data migration (Phase 6, critical): once a signed-in user's own
-  // server data has loaded, offer — once per device, not automatically —
-  // to import whatever trips/favourites exist in this browser's
-  // localStorage from before they signed in (or from a previous guest
-  // session). Never triggers for a guest, and never nags again once the
-  // user has made a choice.
+  // Guest data migration: once a signed-in user's own server data has loaded, offer — once per device, not automatically
   useEffect(() => {
     if (profile.signedIn && tripsStatus === 'ready' && !guestImportHandled && (localTrips.length > 0 || localFavoritesRaw.length > 0)) {
       setImportPrompt({ stage: 'offer' });
@@ -740,19 +686,14 @@ function AppProvider({ children }) {
         setServerFavoriteSlugs((prev) => [...new Set([...prev, ...addedSlugs])]);
       }
 
-      // Only drop the local copies the server actually now has a record
-      // of — a trip that failed to import (e.g. its destination no longer
-      // exists) keeps its original local copy untouched, same for a
-      // favourite the server rejected.
+      // Only drop the local copies the server actually now has a record of
       const handledTripIds = new Set([...tripsResult.imported, ...tripsResult.skipped].map((r) => r.sourceLocalId));
       setLocalTrips((prev) => prev.filter((t) => !handledTripIds.has(t.id)));
       setFavorites((prev) => prev.filter((slug) => !addedSlugs.includes(slug)));
 
       const favoritesFailed = favoriteResults.length - addedSlugs.length;
       setGuestImportHandled(true);
-      // Only the account page's manual retry button reacts to this — never
-      // an automatic re-prompt, so a partial failure is never nagged about,
-      // only made retriable whenever the user chooses to.
+      // Only the account page's manual retry button reacts to this — never an automatic re-prompt
       setGuestImportHasFailedItems(tripsResult.failed.length > 0 || favoritesFailed > 0);
       setImportPrompt({
         stage: 'done',
@@ -772,9 +713,7 @@ function AppProvider({ children }) {
     }
   }, [localTrips, localFavoritesRaw, setLocalTrips, setFavorites, setGuestImportHandled, setGuestImportHasFailedItems, notify]);
 
-  // Toggles read the current state, update it, then notify (no side effects inside updaters).
-  // Signed-in: optimistic update against the server list, rolled back if
-  // the request fails. Guest: unchanged localStorage toggle.
+  // Toggles read the current state, update it, then notify.
   const toggleFavorite = useCallback((id) => {
     const d = getDestination(id);
     if (profile.signedIn) {
@@ -817,14 +756,7 @@ function AppProvider({ children }) {
 
   const recordView = useCallback((id) => setRecent((prev) => [id, ...prev.filter((x) => x !== id)].slice(0, 8)), [setRecent]);
 
-  // Trip actions. createTrip/deleteTrip/duplicateTrip are async (they
-  // always return a Promise, even on the guest path) so every caller can
-  // await the real, persisted result before treating a save as successful
-  // — important once a signed-in trip only truly exists after the server
-  // confirms it. updateTrip/addStops stay fire-and-forget-looking: they
-  // operate on an already-known trip id, update local state optimistically,
-  // and (when signed in) sync to the server on a short debounce so rapid
-  // edits (e.g. typing a note) don't trigger a PATCH per keystroke.
+  // Trip actions. createTrip/deleteTrip/duplicateTrip are async so every caller can await the real
   const canCreateTrip = trips.length < plan.limits.trips;
   const pendingTripPatchesRef = useRef({});
   const tripPatchTimersRef = useRef({});
@@ -993,10 +925,7 @@ function ToastRegion({ toasts, onDismiss }) {
   );
 }
 
-// Guest-data import prompt (Phase 6, milestone G). Shown once, only to a
-// signed-in user who has pre-existing localStorage trips/favourites —
-// never automatic, and never shown again once they've chosen import or
-// skip (see AppProvider's guestImportHandled).
+// Guest-data import prompt.
 function GuestImportDialog() {
   const { importPrompt, importBusy, runGuestImport, skipGuestImport, guestTripsCount, guestFavoritesCount } = useApp();
   if (!importPrompt) return null;
@@ -1190,7 +1119,7 @@ function phase14WaitNoteMutations(who) {
   return pending?.size ? Promise.all([...pending.values()]) : null;
 }
 function phase14NotesReset() { phase14Notes.who = ''; phase14Notes.promise = null; phase14Notes.startedAt = 0; if (phase14Notes.count) phase14NotesSet(0); }
-// One shared notifications request per visit: the header badge and the account panel reuse the same in-flight or just-finished call.
+// One shared notifications request per visit: the header badge and the account panel reuse the same in-flight or
 function phase14NotesLoad(who, maxAge) {
   const s = phase14Notes;
   if (who && s.who && s.who !== who) phase14NotesReset();
@@ -1224,7 +1153,6 @@ function SiteHeader({ onSearch, catalogReady }) {
   const menuButtonRef = useRef(null);
   const menuRouteFocus = useRef(null);
   // ScrollToTop deliberately skips route focus while a dialog exits.
-  // A menu navigation completes that handoff after its dialog detaches.
   useEffect(() => {
     const pending = menuRouteFocus.current;
     if (!pending || menuOpen || pathname === pending.from) return;
@@ -1274,7 +1202,6 @@ function SiteHeader({ onSearch, catalogReady }) {
 
   const unread = phase14UseUnread(Boolean(profile.signedIn), profile.ownerKey, pathname);
   // The header morphs: a full-width strip at the top of a page, a floating board once the page scrolls.
-  // A yellow plate sits behind the current section's link and slides to whichever link is pointed at.
   const [pointed, setPointed] = useState(null);
   const current = NAV_LINKS.find((l) => { const base = l.to.split('?')[0]; return pathname === base || pathname.startsWith(`${base}/`); })?.to || null;
   const plateAt = pointed || current;
@@ -1626,9 +1553,7 @@ function useSmoothScroll(pathname) {
   useEffect(() => { window.__lenis?.scrollTo(0, { immediate: true, force: true }); }, [pathname]);
 }
 
-// Page transitions: an internal link opens its page through a view transition (the old page recedes, the
-// new one rises over a yellow platform edge). Browsers without view transitions, reduced motion, links
-// inside dialogs and filter changes on the same page navigate exactly as before.
+// Page transitions: an internal link opens its page through a view transition.
 function useViewTransitionLinks() {
   const navigate = useNavigate();
   useEffect(() => {
@@ -1651,8 +1576,7 @@ function useViewTransitionLinks() {
   }, [navigate]);
 }
 
-// A small yellow board that follows a fine pointer over anything marked data-cursor, naming what a
-// click will do there ("Open guide", "Read"). Decorative: the real link text is unchanged.
+// A small yellow board that follows a fine pointer over anything marked data-cursor, naming what a click will do there.
 function CursorTag() {
   const ref = useRef(null);
   useEffect(() => {
@@ -1785,9 +1709,7 @@ function PackageCard({ pkg, compact }) {
   const [open, setOpen] = useState(false);
   const member = memberPrice(pkg, plan.id);
   const dests = pkg.destinationIds.map(getDestination).filter(Boolean);
-  // Lets "Sign in to continue" (from the inquiry form below, for a signed-out
-  // visitor) return here and reopen this exact package's modal afterward —
-  // see AuthForms' existing ?next= redirect, reused unchanged.
+  // Lets "Sign in to continue" return here and reopen this exact package's modal afterward
   useEffect(() => {
     if (params.get('inquire') === pkg.id) setOpen(true);
   }, [params, pkg.id]);
@@ -1858,11 +1780,7 @@ function PackageDetails({ pkg }) {
   );
 }
 
-// Booking inquiry (Phase 8) — never a reservation or payment: this only
-// sends Explore Pakistan a request to review and, if the operator
-// confirms, follow up on. See docs/PHASE_8_AUDIT.md for why a dedicated
-// package-detail route doesn't exist — this mounts inside the existing
-// PackageDetails side-modal instead of replacing any of its layout.
+// Booking inquiry — never a reservation or payment: this only sends Explore Pakistan a request to review and
 function BookingInquiryForm({ pkg }) {
   const { profile, notify } = useApp();
   const [form, setForm] = useState({
@@ -1985,11 +1903,7 @@ function BookingInquiryForm({ pkg }) {
   );
 }
 
-// Supplier-enquiry form (Phase 12) — mirrors BookingInquiryForm's shape and
-// safeguards exactly, for a Supplier (public /partners listing, or a
-// relevant stop in the trip planner) instead of a Package. There is no
-// price or availability to show here — suppliers in this system have
-// neither — and the submitted-state copy never calls this a booking.
+// Supplier-enquiry form — mirrors BookingInquiryForm's shape and safeguards exactly, for a Supplier instead of a Package.
 function SupplierEnquiryForm({ supplier, sourceTripId, sourceDestinationSlug, onSent }) {
   const { profile, notify } = useApp();
   const [form, setForm] = useState({
@@ -2136,7 +2050,7 @@ function HeroMedia({ videoOk, setVideoOk, ride = false, controlHost = null }) {
     setPlaying(false);
     setVideoOk(eligible);
   }, [eligible, setVideoOk]);
-  // U2: pause while offscreen or tab hidden. Resume only a pause WE made and only if the user never paused.
+  // Pause while offscreen or tab hidden. Resume only a pause WE made and only if the user never paused.
   useEffect(() => {
     const root = mediaRef.current;
     const v = videoRef.current;
@@ -2207,14 +2121,10 @@ const INDUS_SEGMENTS = buildTimeline(INDUS_LINE);
 const RIDE_QUERY = '(min-width: 900px) and (min-height: 560px)';
 const formatHeight = (m) => Math.round(m).toLocaleString('en-PK');
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
-// The dive through the O: the whole station board scales out from the O's centre, so every
-// letter flies outward past the screen edges while the O, the window, swallows the view.
-// Log-scale grows as t^1.15 (a gentle start that keeps accelerating), and the board has
-// cleared the screen at DIVE_OPEN of the intro; the camera keeps descending after that.
+// The dive through the O: the whole station board scales out from the O's centre
 const diveOpen = (dive) => Math.pow(clamp01(dive / DIVE_OPEN), 1.15);
 const diveScale = (dive, sMax) => Math.exp(Math.log(sMax) * diveOpen(dive));
-// While the O is small the 3D camera centres on it, so the coast is framed in the window; it hands
-// back to the screen's centre as the window grows past the middle of the screen.
+// While the O is small the 3D camera centres on it, so the coast is framed in the window
 const diveAperture = (dive) => { const x = clamp01((diveOpen(dive) - 0.3) / 0.6); return 1 - x * x * (3 - 2 * x); };
 
 function canRenderWebGL() {
@@ -2281,8 +2191,7 @@ function Hero({ catalogReady, onBoard }) {
   const measureCtx = useRef(null);
   const diveRef = useRef(0);
   const sceneApiRef = useRef(null);
-  // The "keep scrolling" cue: loading progress until the scene is ready, then whether the window has
-  // opened (the cue drops to the platform edge and changes its words). Set per frame, read on render.
+  // The "keep scrolling" cue: loading progress until the scene is ready, then whether the window has opened.
   const [boarding, setBoardingState] = useState(0);
   // Boarding progress is also broadcast, for the entrance splash that waits for the ride to be ready.
   const setBoarding = useCallback((pct) => {
@@ -2306,7 +2215,6 @@ function Hero({ catalogReady, onBoard }) {
   ];
 
   // The window through the "O": measured from the glyph itself so it survives font swaps and resizes.
-  // The board is measured unscaled; its scale origin is the O's centre in the board's own box.
   useEffect(() => {
     const stage = stageRef.current;
     const o = oRef.current;
@@ -2320,9 +2228,7 @@ function Hero({ catalogReady, onBoard }) {
       const board = sign.querySelector('.station__board')?.getBoundingClientRect() || g;
       sign.style.scale = '';
       if (!b.width) return;
-      // The O itself, from the font's own metrics: its ink box (not the text box, which carries the
-      // font's ascent and descent) and the weight of a stem, so the window is drawn as the letter, at its
-      // cap height and stroke, centred where the glyph really sits.
+      // The O itself, from the font's own metrics: its ink box and the weight of a stem, so the window is drawn as the letter
       const cs = getComputedStyle(o);
       const ctx = (measureCtx.current ||= document.createElement('canvas').getContext('2d'));
       ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
@@ -2349,8 +2255,6 @@ function Hero({ catalogReady, onBoard }) {
       stage.style.setProperty('--sox', `${ox - (g.left - s.left)}px`);
       stage.style.setProperty('--soy', `${oy - (g.top - s.top)}px`);
       // The cue hangs on the board's bottom edge, and once inside sits just above the station line.
-      // The tab's top overlaps the board's bottom border, so it reads as hung from it. "Low" is the ride's
-      // station bar (the line's content plus the bar's 1.5rem of padding) and a gap above it.
       const boardEl = sign.querySelector('.station__board');
       const rim = boardEl ? parseFloat(getComputedStyle(boardEl).borderBottomWidth) || 0 : 0;
       const lineEl = stage.querySelector('.station-line');
@@ -2363,8 +2267,7 @@ function Hero({ catalogReady, onBoard }) {
       stage.style.setProperty('--cue-x', `${board.left - s.left + board.width / 2}px`);
       stage.style.setProperty('--cue-y', `${board.bottom - s.top - rim}px`);
       stage.style.setProperty('--cue-low', `${low}px`);
-      // Far enough that the ring's inner edge (the O's counter, a stadium) clears the farthest corner of
-      // the stage: the smallest such scale, found by halving.
+      // Far enough that the ring's inner edge clears the farthest corner of the stage: the smallest such scale
       const dx = Math.max(ox, s.width - ox); const dy = Math.max(oy, s.height - oy);
       const ihw = Math.max(2, hw - sx); const ihh = Math.max(ihw, hh - sy);
       const covers = (k) => {
@@ -2386,9 +2289,7 @@ function Hero({ catalogReady, onBoard }) {
     return () => window.removeEventListener('resize', measure);
   }, [ride]);
 
-  // Until the 3D world is ready, the page holds still on the board (the cue counts up the boarding), so a
-  // quick scroll never lands on a half-built ride. A device too slow to finish in 30 s gets the board
-  // and the photograph instead of waiting for ever.
+  // Until the 3D world is ready, the page holds still on the board, so a quick scroll never lands on a half-built ride.
   const boardingLock = ride && boarding < 100;
   useEffect(() => {
     if (!boardingLock) return undefined;
@@ -2453,14 +2354,12 @@ function Hero({ catalogReady, onBoard }) {
       }
       if (s.nearest !== activeRef.current) { activeRef.current = s.nearest; setActive(s.nearest); }
       rideSound.update({ phase: p < 0.004 ? 'board' : s.phase, index: s.index, f: s.f, heightM: s.heightM, p, leg: INDUS_LINE[Math.min(INDUS_LINE.length - 1, s.index + 1)].leg });
-      // The cue goes "inside" once the window is about half open (the board is mostly past the screen
-      // edges), and fades away as the line reaches its end.
+      // The cue goes "inside" once the window is about half open, and fades away as the line reaches its end.
       const cue = cueRef.current;
       if (cue) {
         const inside = p > 0.004 && (s.phase !== 'intro' || s.f > DIVE_OPEN * 0.45);
         if (inside !== cueInsideRef.current) { cueInsideRef.current = inside; cue.classList.toggle('is-inside', inside); }
-        // While the board scales out through the O, the cue steps aside (the letters sweep past where it
-        // hangs), and comes back at the platform edge once inside.
+        // While the board scales out through the O, the cue steps aside, and comes back at the platform edge once inside.
         const aside = !inside && p > 0.004 && s.phase === 'intro' ? clamp01(1 - s.f / (DIVE_OPEN * 0.045)) : 1;
         const a = Math.min(aside, clamp01((0.982 - p) / 0.03));
         cue.style.opacity = a < 1 ? a.toFixed(3) : '';
@@ -2481,9 +2380,7 @@ function Hero({ catalogReady, onBoard }) {
       });
       apply(trigger.progress);
       try {
-        // Loading progress for the cue: monotonic, and held under 100 until the scene is mounted and has
-        // everything (the satellite imagery through the O included). A file that never answers cannot
-        // hold the cue hostage: a few seconds after the mount it is ready regardless.
+        // Loading progress for the cue: monotonic, and held under 100 until the scene is mounted and has everything.
         let frac = 0; let shown = 0; let mountedYet = false;
         const report = () => {
           const pct = mountedYet && frac >= 1 ? 100 : Math.min(99, Math.floor(frac * 100));
@@ -2537,8 +2434,7 @@ function Hero({ catalogReady, onBoard }) {
     if (window.__lenis) window.__lenis.scrollTo(y, { duration: 1.6 });
     else window.scrollTo({ top: y, behavior: 'smooth' });
   };
-  // The cue's press: glide on to the next stop on the line (past the last one, on to the page below),
-  // easing in and out over a fixed 2.4 s so every hop feels like one smooth run.
+  // The cue's press: glide on to the next stop on the line
   const nextStop = () => {
     const root = rootRef.current;
     if (!root) return;
@@ -2647,9 +2543,7 @@ function Hero({ catalogReady, onBoard }) {
   );
 }
 
-// The atlas teaser: Pakistan's border drawn in light, the Indus, and the lines between destinations, with a
-// lamp running north along the spine. It projects lat/lng into a 400×300 board (equirectangular, scaled for
-// 30° N) so circles stay round and the HTML stops sit exactly over their coordinates.
+// The atlas teaser: Pakistan's border drawn in light, the Indus, and the lines between destinations
 const ATLAS_W = 400;
 const ATLAS_H = 300;
 const ATLAS_K = Math.cos((30.3 * Math.PI) / 180);
@@ -2918,18 +2812,14 @@ function FeaturedAlbum({ items, renderCard }) {
 export { FeaturedAlbum, FeaturedAlbumBoundary };
 // U2:END
 
-// Signed in, home is the concourse: the line is ridden once on the way in (and again from /ride whenever
-// they like), so returning visitors land on the boards and the menu instead of the scroll ride. An open
-// deployment (no sign-in gate) keeps the ride as its front page.
+// Signed in, home is the concourse: the line is ridden once on the way in
 function HomePage({ catalogReady, chromeReady, pending }) {
   useDocumentTitle('');
   const rest = catalogReady ? <HomeCatalog /> : <section id="featured" className="section container-wide" aria-label="Catalogue status">{pending(2)}</section>;
   return <>{authGateOn() ? <Concourse catalogReady={catalogReady} /> : <Hero catalogReady={chromeReady} />}{rest}</>;
 }
 
-// The concourse: a signed-in visitor's front page. A station board and a split-flap departures board of
-// real destinations, each with its published tour rate and whether it is in season this month, plus the
-// way back onto the Indus line. Everything on it is a link somewhere useful.
+// The concourse: a signed-in visitor's front page.
 const CONCOURSE_DEPARTURES = ['hunza', 'skardu', 'lahore', 'makli-thatta', 'fairy-meadows', 'mohenjo-daro', 'neelum'];
 const seasonOfMonth = (m) => (m <= 1 || m === 11 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'autumn');
 function Concourse({ catalogReady }) {
@@ -3471,10 +3361,7 @@ function Narration({ id, title, text }) {
   );
 }
 
-// Destination reviews (Phase 9E) — customer-facing review experience, built
-// on the Phase 9C/9D backend. A handful of small components rather than a
-// separate src/components tree, matching this project's existing
-// convention of keeping every page/section in this one file.
+// Destination reviews — customer-facing review experience, built on the Phase 9C/9D backend.
 
 const REVIEW_STATUS_LABELS = { pending: 'Awaiting approval', published: 'Published', rejected: 'Not approved' };
 
@@ -3488,11 +3375,7 @@ function StarRatingDisplay({ rating, size = 16 }) {
   );
 }
 
-// A plain button group, not native radio inputs, so the existing visual
-// star styling is easy to apply — but it keeps full radio semantics
-// (role="radiogroup"/role="radio"/aria-checked) and ordinary <button>
-// keyboard behaviour (Tab between stars, Enter/Space to pick one), with an
-// explicit "Rate N out of 5" label on every star per the brief.
+// A plain button group, not native radio inputs, so the existing visual star styling is easy to apply
 function StarRatingInput({ value, onChange }) {
   const [hoverValue, setHoverValue] = useState(0);
   const display = hoverValue || value;
@@ -3519,9 +3402,7 @@ function StarRatingInput({ value, onChange }) {
   );
 }
 
-// The distribution bar widths are purely decorative (aria-hidden) — the
-// actual count next to each bar is what a screen reader announces, so the
-// information is never conveyed by width/colour alone.
+// The distribution bar widths are purely decorative — the actual count next to each bar is what a screen reader
 function RatingDistribution({ distribution, count }) {
   return (
     <ul className="rating-distribution" aria-label="Rating distribution">
@@ -3578,10 +3459,7 @@ function ReviewCard({ review }) {
   );
 }
 
-// The authenticated author's own review — rendered on both the destination
-// page (Phase 9E §9/§10) and the Account page's My Reviews panel (§11),
-// sharing this one implementation rather than duplicating the status
-// display or the delete-confirmation flow in two places.
+// The authenticated author's own review — rendered on both the destination page and the Account page's My Reviews panel
 function OwnReviewCard({ review, onEdit, onDeleted, destinationLink }) {
   const { notify } = useApp();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -3625,9 +3503,7 @@ function OwnReviewCard({ review, onEdit, onDeleted, destinationLink }) {
   );
 }
 
-// Shared create/edit form. Editing always sends a review back to
-// `pending` server-side (brief §9) — this never pretends otherwise; the
-// caller re-fetches and re-renders the updated status once onSaved fires.
+// Shared create/edit form.
 function ReviewForm({ destinationSlug, existingReview, onCancelEdit, onSaved }) {
   const { notify } = useApp();
   const [rating, setRating] = useState(existingReview?.rating || 0);
@@ -3713,9 +3589,7 @@ function ReviewsSection({ destinationSlug, destinationName }) {
   const ownStatus = ownKey !== null && ownLookup.key === ownKey ? ownLookup.status : 'idle';
   const ownReview = ownStatus === 'ready' ? ownLookup.review : null;
 
-  // Resets and refetches whenever the destination or the chosen sort
-  // changes — never lets a page-1 response from a *previous* destination
-  // or sort overwrite the current one (the `active` flag below).
+  // Resets and refetches whenever the destination or the chosen sort changes
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -3772,8 +3646,7 @@ function ReviewsSection({ destinationSlug, destinationName }) {
     setMoreStatus('loading');
     reviewsApi.fetchDestinationReviews(destinationSlug, { page: nextPage, limit: REVIEWS_PAGE_SIZE, sort })
       .then((data) => {
-        // De-duplicates in case a slow "load more" lands after a refresh
-        // already reset the list back to page 1.
+        // De-duplicates in case a slow "load more" lands after a refresh already reset the list back to page 1.
         setItems((prev) => {
           const seen = new Set(prev.map((r) => r.id));
           return [...prev, ...data.items.filter((r) => !seen.has(r.id))];
@@ -3785,9 +3658,7 @@ function ReviewsSection({ destinationSlug, destinationName }) {
       .catch(() => setMoreStatus('error'));
   };
 
-  // A create/edit/delete can change whether this review is published, so
-  // both the own-review state and the public list/summary are refreshed —
-  // never patched in place as though still published (brief §9/§10).
+  // A create/edit/delete can change whether this review is published
   const handleOwnReviewChanged = () => {
     setEditingOwn(false);
     reloadOwnReview();
@@ -3858,15 +3729,7 @@ function ReviewsSection({ destinationSlug, destinationName }) {
   );
 }
 
-// Account-page notifications panel (Phase 9H). The Notification API has
-// existed since Phase 8 (booking-status emails/in-app records), but
-// nothing in the frontend ever listed, read, or marked one read before
-// this — this is the smallest coherent integration of the *existing*
-// model/service/API/read-unread operations, not a new notification
-// system. Generic by design: it renders whatever `title`/`message` the
-// server already produced for *any* type (booking.* or review.*) without
-// a type-specific switch, so a future notification type needs no frontend
-// change here either.
+// Account-page notifications panel.
 function NotificationsPanel() {
   const { notify, profile } = useApp();
   const who = profile.ownerKey;
@@ -3943,15 +3806,7 @@ function NotificationsPanel() {
               <div>
                 <strong>{n.title}</strong>
                 <p className="mb-1">{n.message}</p>
-                {/* A real route+hash (/account#my-reviews via the existing
-                    router, not an invented link/url/href field on the
-                    Notification model) — correct whether this panel is
-                    ever reached from the Account page itself or, later,
-                    from anywhere else. AccountPage scrolls to the anchor
-                    once there (see its own #my-reviews effect), since a
-                    router Link navigation doesn't trigger the browser's
-                    native scroll-to-anchor behaviour the way a bare
-                    <a href="#..."> would. */}
+                {/* A real route+hash — correct whether this panel is ever reached from the Account page itself or, later */}
                 {n.resourceType === 'Review' && <Link to="/account#my-reviews" className="btn-link-plain">View in My Reviews</Link>}
                 {n.resourceType === 'BookingRequest' && typeof n.resourceId === 'string' && n.resourceId && <Link to={`/account/inquiries/${encodeURIComponent(n.resourceId)}`} className="btn-link-plain">View inquiry summary</Link>}
                 <div className="small muted">{formatDate(n.createdAt)}</div>
@@ -3965,9 +3820,7 @@ function NotificationsPanel() {
   );
 }
 
-// "My Reviews" on the Account page (brief §11) — reuses OwnReviewCard and
-// ReviewForm exactly as the destination page does, so edit/delete/pending-
-// on-edit behaviour is defined once.
+// "My Reviews" on the Account page — reuses OwnReviewCard and ReviewForm exactly as the destination page does
 function MyReviewsPanel() {
   const [status, setStatus] = useState('loading'); // loading | ready | error
   const [items, setItems] = useState([]);
@@ -4053,8 +3906,7 @@ function DestinationActionMore({ visited, children }) {
   }, [open]);
   const onAction = (event) => {
     if (!event.target.closest?.('button')) return;
-    // Return focus before the existing action runs so a newly opened dialog
-    // can take focus and later restore it to this still-visible control.
+    // Return focus before the existing action runs so a newly opened dialog can take focus and later restore it to this
     toggle.current?.focus({ preventScroll: true });
     setOpen(false);
   };
@@ -4345,17 +4197,11 @@ function MapFallback({ destinations, state }) {
   );
 }
 
-// Sensible, non-extreme defaults for the optional 3D perspective — Google
-// clamps tilt to whatever its current zoom level actually supports (see
-// the vector-map docs' per-zoom tilt table), so this never forces an
-// unrealistic angle at a wide, country-level zoom; it just requests the
-// most this zoom allows.
+// Sensible, non-extreme defaults for the optional 3D perspective
 const DEFAULT_3D_TILT = 45;
 const DEFAULT_3D_HEADING = 0;
 
-// Phase 10H-D — the four base map types Google's Maps JavaScript API
-// supports via mapTypeId/setMapTypeId, no paid tiles or extra product:
-// https://developers.google.com/maps/documentation/javascript/maptypes
+// The four base map types Google's Maps JavaScript API supports via mapTypeId/setMapTypeId
 const BASE_MAP_TYPES = [
   { id: 'roadmap', label: 'Roadmap', swatch: 'roadmap' },
   { id: 'satellite', label: 'Satellite', swatch: 'satellite' },
@@ -4363,19 +4209,14 @@ const BASE_MAP_TYPES = [
   { id: 'terrain', label: 'Terrain', swatch: 'terrain' },
 ];
 
-// Independent live overlays — each a standard Google layer type; see
-// https://developers.google.com/maps/documentation/javascript/trafficlayer
-// Google documents real, uneven regional coverage for all three; nothing
-// here claims or implies coverage beyond whatever Google actually renders.
+// Independent live overlays — each a standard Google layer type
 const OVERLAY_TYPES = [
   { id: 'traffic', label: 'Traffic', icon: Car },
   { id: 'transit', label: 'Transit', icon: TrainFront },
   { id: 'bicycling', label: 'Bicycling', icon: Bike },
 ];
 
-// Compact base-map + overlay selector. Deliberately styled in Explore
-// Pakistan's own palette (not Google's own Layers UI look) — swatches are
-// CSS gradients standing in for each map type, not real map imagery.
+// Compact base-map + overlay selector.
 function MapLayersControl({ mapType, onMapType, overlays, onToggleOverlay }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
@@ -4536,8 +4377,7 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     };
   }, [cancelPerspective]);
 
-  // Strict Mode safe: the map is reused while its canvas element is unchanged, and the
-  // rendering listener is re-attached on every run. A different canvas gets a new map.
+  // Strict Mode safe: the map is reused while its canvas element is unchanged
   useEffect(() => {
     if (state !== 'ready' || !mapEl) return undefined;
     const g = window.google.maps;
@@ -4597,8 +4437,7 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     strokeWeight: selected ? 3 : 2,
   }), []);
 
-  // fitBounds resets tilt and heading, so restore them once the camera is idle. The idle
-  // callback re-checks everything and is cancelled by any newer fit, mode change, raster or unmount.
+  // fitBounds resets tilt and heading, so restore them once the camera is idle.
   const restorePerspective = useCallback((map) => {
     cancelPerspective();
     if (!map || !is3DRef.current || renderingRef.current !== 'vector') return;
@@ -4612,7 +4451,6 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
   }, [cancelPerspective]);
 
   // One latest camera intent, separate from an already-executed fit's idle restoration.
-  // A selection pan supersedes queued bounds work but does not reset vector orientation.
   const scheduleCamera = useCallback((map, kind, fn) => {
     const el = mapElRef.current;
     if (!map || !el) return;
@@ -4676,8 +4514,7 @@ function MapPanel({ destinations, selectedId, onSelect, ordered = false, classNa
     markersRef.current.forEach((m, id) => m.setIcon(icon(id === selectedId, ordered ? m.getLabel() : undefined)));
     const sel = getDestination(selectedId);
     const map = mapRef.current;
-    // Selection is a newer camera intent than a queued filter fit. Defer the pan
-    // itself when hidden, replacing that fit, and flush only when the canvas is sized.
+    // Selection is a newer camera intent than a queued filter fit.
     if (sel && map) scheduleCamera(map, 'selection', () => map.panTo(sel.coords));
     else if (pendingFitRef.current?.kind === 'selection') pendingFitRef.current = null;
   }, [selectedId, state, icon, ordered, mapEl, ids, scheduleCamera]);
@@ -4867,8 +4704,7 @@ function TripList() {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
-  // Keep the draft only while this view is open: strip it from the history entry
-  // so Back or reload cannot bring it back.
+  // Keep the draft only while this view is open: strip it from the history entry so Back or reload cannot bring it back.
   useEffect(() => {
     const incoming = location.state?.tripProposal;
     setProposal(incoming);
@@ -5062,13 +4898,7 @@ function ConfirmDialog({ open, title, children, confirmLabel, onConfirm, onClose
   );
 }
 
-// Road distance / fuel-cost estimator (Phase 11E) — lets the traveller turn
-// their own itinerary into an estimated road distance, travel time and fuel
-// cost, using their own fuel price and vehicle assumptions. Never invents a
-// fuel price, a consumption rate or a measured road distance — every number
-// here is either computed from real destination coordinates (haversine,
-// scaled by a documented terrain factor — see src/utils/transport.js) or
-// supplied by the traveller themselves.
+// Road distance / fuel-cost estimator — lets the traveller turn their own itinerary into an estimated road distance
 function TransportEstimator({ trip, onApply }) {
   const [mode, setMode] = useState('car');
   const modeConfig = getTransportMode(mode);
@@ -5164,11 +4994,7 @@ function TransportEstimator({ trip, onApply }) {
   );
 }
 
-// Suppliers relevant to this trip's own itinerary (Phase 12) — only ever
-// published, approved suppliers (the same public GET /api/v1/suppliers
-// path the /partners directory uses), matched by the destinations the
-// traveller has actually added as stops. Never invents a supplier for a
-// destination that has none; shows nothing rather than a fabricated list.
+// Suppliers relevant to this trip's own itinerary — only ever published, approved suppliers
 function TripSuppliersPanel({ trip, destinations }) {
   const [status, setStatus] = useState('idle'); // 'idle' | 'loading' | 'ready' | 'error'
   const [suppliers, setSuppliers] = useState([]);
@@ -5217,11 +5043,7 @@ function TripSuppliersPanel({ trip, destinations }) {
         {enquiring && (
           <SupplierEnquiryForm
             supplier={enquiring.supplier}
-            // A guest (not-yet-synced) trip's id is a local uid, not a real
-            // Mongo id — the backend only accepts a genuine ObjectId for
-            // tripId, so an unsynced trip's enquiry simply omits the
-            // provenance link rather than sending something that would
-            // always 400.
+            // A guest trip's id is a local uid, not a real Mongo id — the backend only accepts a genuine ObjectId for tripId
             sourceTripId={/^[0-9a-fA-F]{24}$/.test(trip.id) ? trip.id : undefined}
             sourceDestinationSlug={enquiring.destinationSlug}
             onSent={() => setEnquiring(null)}
@@ -5510,19 +5332,9 @@ function TripPrintView({ trip, budget }) {
   );
 }
 
-// Concierge & Quiz Views
-//
-// Phase 10F: ConciergeChat talks to the real, Groq-backed assistant
-// (POST /api/v1/concierge/chat) instead of the local keyword-matched
-// generateConciergeResponse() — that function and its helpers
-// (parseConciergeMessage, rankDestinations) are left exactly as they were
-// in utils/domain.js, since rankDestinations still powers the quiz and
-// nothing here needs them deleted.
+// Concierge & Quiz Views Phase 10F: ConciergeChat talks to the real
 
-// Suggested prompts are example UI actions a visitor can tap to try the
-// real assistant — never hardcoded response fixtures. Each one that names
-// a place names an actual published destination/city from this app's own
-// catalogue, never an invented option.
+// Suggested prompts are example UI actions a visitor can tap to try the real assistant
 const CONCIERGE_SUGGESTIONS = [
   'Plan a five-day trip to Hunza.',
   'Find peaceful mountain destinations.',
@@ -5552,10 +5364,7 @@ function ConciergePlaceCard({ destination: d, reasons, onNavigate, catalogReady 
   );
 }
 
-// Renders one day of a validated backend itinerary. Only ever reads
-// fields the Phase 10E schema actually defines
-// (server/src/modules/concierge/tools/itinerarySchema.js) — nothing here
-// is invented when a field is absent.
+// Renders one day of a validated backend itinerary.
 function ConciergeItineraryDay({ day, onNavigate }) {
   return (
     <li>
@@ -5569,8 +5378,7 @@ function ConciergeItineraryDay({ day, onNavigate }) {
               return (
                 <Fragment key={stop.id}>
                   {i > 0 && ' · '}
-                  {/* Only a slug the backend itself validated is ever turned
-                      into a link — never an arbitrary model-generated id. */}
+                  {/* Only a slug the backend itself validated is ever turned into a link — never an arbitrary model-generated id. */}
                   {dest ? <Link to={`/destinations/${stop.destinationSlug}`} onClick={onNavigate}>{dest.name}</Link> : stop.destinationSlug}
                   {stop.note ? `: ${stop.note}` : ''}
                 </Fragment>
@@ -5583,12 +5391,7 @@ function ConciergeItineraryDay({ day, onNavigate }) {
   );
 }
 
-// The structured itinerary proposal (Phase 10E/10F) — a backend-validated
-// object, never parsed from the assistant's own prose. Deliberately has
-// no "Save as trip" action: Phase 10E built proposals without persistent
-// saving, and that remains a separately approved future feature.
-// Checks a trip-shaped draft against the existing trip field limits. Returns a
-// clean copy, or null. Nothing is truncated or substituted.
+// The structured itinerary proposal — a backend-validated object, never parsed from the assistant's own prose.
 function checkTripDraft(draft) {
   const fits = (value, max) => typeof value === 'string' && value.length <= max;
   const name = typeof draft?.name === 'string' ? draft.name.trim() : '';
@@ -5673,12 +5476,7 @@ function ConciergeItineraryCard({ itinerary, onNavigate, catalogReady }) {
   );
 }
 
-// Renders the assistant's natural-language reply as plain text — line
-// breaks and paragraphs preserved, nothing else. Never
-// dangerouslySetInnerHTML, never a Markdown/HTML renderer: the model's
-// text is treated strictly as data, not markup.
-// Minimal, dependency-free rendering for the concierge's own prose: **bold**,
-// "- "/"1. " lists and "| a | b |" tables. Anything else stays plain text.
+// Renders the assistant's natural-language reply as plain text — line breaks and paragraphs preserved, nothing else.
 function renderInline(line, keyBase) {
   return line.split(/(\*\*[^*]+\*\*)/g).map((part, i) => {
     const m = part.match(/^\*\*([^*]+)\*\*$/);
@@ -5752,16 +5550,13 @@ function AssistantReply({ text, itinerary, onNavigate, catalogReady }) {
   );
 }
 
-// Concierge chat UI — Phase 10F: talks to the real backend endpoint
-// (POST /api/v1/concierge/chat) instead of generating a reply locally.
+// Concierge chat UI — Phase 10F: talks to the real backend endpoint instead of generating a reply locally.
 function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
   const { conversation, setConversation } = useApp();
   const reduce = useReducedMotion();
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  // The one in-flight-or-last-failed attempt, if any. It stays local to this
-  // component and is never written into the shared conversation history, so it
-  // can never be sent back to the backend as a prior turn.
+  // The one in-flight-or-last-failed attempt, if any.
   const [pendingError, setPendingError] = useState(null); // { forMessageId, text, message } | null
   const scrollRef = useRef(null);
   const abortRef = useRef(null);
@@ -5775,8 +5570,7 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
   const lastTopRef = useRef(0);
   const [away, setAway] = useState(false);
   const { messages } = conversation;
-  // Voice typing: the words heard appear in the composer as they are spoken, after anything already typed,
-  // for the person to check and send. The note on where speech is transcribed shows once, on first use.
+  // Voice typing: the words heard appear in the composer as they are spoken, after anything already typed
   const inputValueRef = useRef('');
   inputValueRef.current = input;
   const voiceBaseRef = useRef('');
@@ -5881,8 +5675,7 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
     if (!clean || inflightRef.current) return;
     if (/^start over$/i.test(clean)) { clear(); return; }
 
-    // Only real prior user/assistant turns; the message about to be sent
-    // travels separately as `message`.
+    // Only real prior user/assistant turns; the message about to be sent travels separately as `message`.
     const history = messages
       .filter((m) => m.id !== retryMessageId && !m.unanswered && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
       .map((m) => ({ role: m.role, content: m.text }));
@@ -6159,8 +5952,7 @@ function QuizPage() {
       answers.interests?.length ? `— we like ${answers.interests.join(', ')}` : '',
       results[0] ? `, thinking about ${results[0].destination.name}` : '',
     ].filter(Boolean).join(' ');
-    // Hand the message to ConciergeChat, which sends it once mounted on the
-    // concierge page. This view never calls the backend itself.
+    // Hand the message to ConciergeChat, which sends it once mounted on the concierge page.
     app.setConversation({ messages: [], pendingSend: msg });
     navigate('/concierge');
   };
@@ -6383,11 +6175,7 @@ function StoryPage() {
   );
 }
 
-// Public, honest labels for Supplier's independent status fields (Phase
-// 12) — mirrors src/admin/pages/supplierEnums.js's label text exactly, so
-// a visitor and an admin see the same words for the same status, but kept
-// as its own small map here rather than importing the admin module, since
-// the admin pages folder is not meant to be a dependency of the public site.
+// Public, honest labels for Supplier's independent status fields
 const PARTNER_BUSINESS_TYPE_LABEL = {
   tour_operator: 'Tour operator', accommodation: 'Accommodation', restaurant: 'Restaurant',
   travel_agency: 'Travel agency', transport: 'Transport', local_guide: 'Local guide', other: 'Other',
@@ -7017,8 +6805,7 @@ function PasswordInput({ value, onChange, autoComplete, ...rest }) {
   );
 }
 
-// The public demo logins offered in the boarding drawer (seeded by server/src/scripts/seedDemoUser.js, and
-// on a staging server by its demo-account bootstrap). They are shown openly: a demo login, not a secret.
+// The public demo logins offered in the boarding drawer.
 const DEMO_ACCOUNTS = [
   { id: 'traveller', label: 'Traveller', name: 'Demo traveller', email: 'demo@explorepakistan.example', password: 'DemoTraveller2026', to: null },
   { id: 'admin', label: 'Administrator', name: 'Demo administrator', email: 'admin@explorepakistan.example', password: 'DemoAdmin2026', to: '/admin' },
@@ -7228,14 +7015,9 @@ function AuthForms({ variant, mode: controlledMode, onModeChange }) {
   );
 }
 
-// ---- The way in. A signed-out visitor gets the Indus ride as the front page, with no menu: only the
-// wordmark, the day's date and a vertical stack of two tabs on the right edge (ShifaCare's pattern).
-// Either tab grows into the boarding drawer, a vertically stacked sign-in. Every other page asked for
-// opens the same front page with the drawer already out, and is shown as soon as they are signed in.
-// Signed in, the full menu appears and the home page no longer makes them ride the line again. ----
+// The way in.
 const GATE_OPEN_PATHS = ['/verify-email', '/reset-password', '/credits'];
-// On unless the build sets VITE_AUTH_GATE=off (an open deployment). The test suite runs with it off so
-// each page is tested on its own merits; src/authGate.test.jsx switches it back on to test the gate itself.
+// On unless the build sets VITE_AUTH_GATE=off.
 const authGateOn = () => import.meta.env.VITE_AUTH_GATE !== 'off';
 const BOARDING_TITLES = { signin: 'Welcome aboard', register: 'Get your ticket', reset: 'Reset your password' };
 
@@ -7289,8 +7071,7 @@ function LandingFinale({ onBoard }) {
   );
 }
 
-// The two tabs, and the drawer either one grows into. The drawer opens out of the tab that was pressed
-// (a clip from the tab's own edges to the full panel), so it reads as the tab unfolding.
+// The two tabs, and the drawer either one grows into.
 function BoardingTabs({ panel, onPanel }) {
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
   const phone = useMediaQuery('(max-width: 767.98px)');
@@ -7444,10 +7225,7 @@ function AccountPage() {
 
   // Scrolls to the My Reviews panel when this page is reached with
   // #my-reviews in the URL (Phase 9H's notification "View in My Reviews"
-  // link, Phase 9I's navigation fix) — a React Router <Link> navigation
-  // changes the URL/hash but, unlike a bare <a href="#...">, never
-  // triggers the browser's own scroll-to-anchor behaviour, so this page
-  // has to do it itself once the element exists.
+  // link, Phase 9I's navigation fix) — a React Router <Link> navigation changes the URL/hash but
   const { hash } = useLocation();
   useEffect(() => {
     if (hash !== '#my-reviews' && hash !== '#notifications') return;
@@ -7588,10 +7366,7 @@ const BOOKING_STATUS_LABELS = {
 };
 const CUSTOMER_CANCELLABLE_STATUSES = ['pending', 'under_review', 'operator_contacted', 'awaiting_customer'];
 
-// "My Travel Inquiries" (brief §15) — lists what the customer submitted via
-// BookingInquiryForm (PackageDetails), never anything from adminNotes (the
-// API never returns that field to this endpoint at all, see
-// bookingRequest.controller.js's toCustomerView()).
+// "My Travel Inquiries" — lists what the customer submitted via BookingInquiryForm
 function MyInquiriesPanel() {
   const { notify } = useApp();
   const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
@@ -7710,9 +7485,7 @@ const SUPPLIER_ENQUIRY_STATUS_LABELS = {
 };
 const SUPPLIER_ENQUIRY_CANCELLABLE_STATUSES = ['pending', 'acknowledged', 'supplier_contacted'];
 
-// "My supplier enquiries" (Phase 12) — mirrors MyInquiriesPanel exactly,
-// for SupplierEnquiry instead of BookingRequest. Never shows adminNotes or
-// supplierNotifications — the API never returns either to this endpoint.
+// "My supplier enquiries" — mirrors MyInquiriesPanel exactly, for SupplierEnquiry instead of BookingRequest.
 function MySupplierEnquiriesPanel() {
   const { notify } = useApp();
   const [status, setStatus] = useState('loading');
@@ -7823,9 +7596,7 @@ function SupplierEnquiryDetail({ enquiry, onCancelled }) {
   );
 }
 
-// Landing page for the link emailed by POST /auth/register and
-// POST /auth/resend-verification. Reads ?token= and verifies it on mount;
-// a missing or already-used/expired token offers a resend form.
+// Landing page for the link emailed by POST /auth/register and POST /auth/resend-verification.
 function VerifyEmailPage() {
   useDocumentTitle('Verify your email');
   const [params] = useSearchParams();
@@ -7940,11 +7711,7 @@ function ResetPasswordPage() {
   );
 }
 
-// A provider whose checkout session needs a form POST (rather than a
-// plain GET redirect) is reached by auto-submitting a real, briefly
-// invisible <form> — the standard way a browser is sent to a hosted
-// payment page with POST fields, used because a fetch/XHR response can't
-// itself navigate the browser.
+// A provider whose checkout session needs a form POST is reached by auto-submitting a real, briefly invisible <form>
 function submitPaymentRedirectForm(actionUrl, fields) {
   const form = document.createElement('form');
   form.method = 'POST';
@@ -7986,13 +7753,7 @@ function MembershipPage() {
     window.setTimeout(() => { setTearing(null); select(p); }, 380);
   };
 
-  // If the account already has an active paid membership with time
-  // remaining, Explore Pakistan has no proration policy for switching
-  // mid-year — selecting another paid plan would just start a fresh year
-  // from today on checkout (see membership.service.js's
-  // activateMembershipFromPayment). Explorer itself is never something
-  // to "check out" into; it's simply what you have once nothing paid is
-  // active.
+  // If the account already has an active paid membership with time remaining
   const startCheckout = async () => {
     if (!idempotencyKeyRef.current) idempotencyKeyRef.current = membershipsApi.newIdempotencyKey();
     setStarting(true);
@@ -8010,13 +7771,7 @@ function MembershipPage() {
     }
   };
 
-  // After a provider redirects the browser back here (success, cancel or
-  // failure), never trust the query string by itself — ask the server
-  // what actually happened. If the payment is still 'pending' (a webhook
-  // hasn't arrived yet, or never will for a provider whose adapter
-  // doesn't implement webhook verification — see payfastProvider.js),
-  // explicitly trigger the server-to-server verify path once before
-  // settling, rather than only waiting passively.
+  // After a provider redirects the browser back here, never trust the query string by itself
   const [returnBanner, setReturnBanner] = useState(null); // null | { status, planId }
   useEffect(() => {
     if (searchParams.get('checkout') !== 'return') return;
@@ -8071,10 +7826,7 @@ function MembershipPage() {
         {MEMBERSHIP_PLANS.map((p, i) => {
           const isCurrent = current.id === p.id;
           const isFree = p.pricePkr === 0;
-          // A free plan is never something to click into — it's just
-          // what you have once no paid plan is active. Disabled rather
-          // than hidden, so the comparison grid still shows its benefits
-          // for every plan.
+          // A free plan is never something to click into — it's just what you have once no paid plan is active.
           const disabled = isCurrent || isFree;
           const label = isCurrent ? 'Current plan' : isFree ? 'Included until a paid plan starts' : `Choose ${p.name}`;
           return (
@@ -8395,8 +8147,7 @@ function phase14StatusNote(isInquiry, status) {
   return isInquiry ? 'Your inquiry is still being handled. Nothing has been confirmed yet.' : 'Your enquiry is still being handled. Nothing has been confirmed yet.';
 }
 
-// Direct, owner-checked summary for one travel inquiry or supplier enquiry. Uses the existing GET endpoints only;
-// any failure (missing, wrong owner, network) shows the same safe not-found state. Only allowlisted fields are rendered.
+// Direct, owner-checked summary for one travel inquiry or supplier enquiry.
 export function Phase14SummaryPage({ kind }) {
   const { id } = useParams();
   const { profile, authStatus } = useApp();
@@ -8493,11 +8244,7 @@ function DocumentCentrePage() {
   return <DocumentCentre profile={profile} authStatus={authStatus} />;
 }
 
-/**
- * Split-flap lettering, like a station's departures board: each cell riffles through the alphabet and
- * lands on its letter, left to right. Screen readers get the words at once; reduced motion lands at once.
- * `run` changes to riffle it again.
- */
+// Split-flap lettering, like a station's departures board
 const FLAP_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 function FlapText({ text, delay = 0, run = 0, className }) {
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -8540,8 +8287,7 @@ function FlapText({ text, delay = 0, run = 0, className }) {
   );
 }
 
-// The departures board offered in place of a missing page: the service asked for is cancelled, and the
-// rest of the site leaves from the platforms below. Hovering or focusing a row riffles it again.
+// The departures board offered in place of a missing page: the service asked for is cancelled
 const DEPARTURES = [
   { to: '/', name: 'The Indus line', platform: '1', status: 'Boarding' },
   { to: '/explore', name: 'All destinations', platform: '2', status: 'On time' },
@@ -8621,9 +8367,7 @@ function RoutedErrorBoundary({ children }) {
   return <ErrorBoundary key={pathname}>{children}</ErrorBoundary>;
 }
 
-// Static home hero may render immediately; every catalogue-backed or account-sensitive
-// surface still waits for both live data and session restore. Preserve the per-path
-// refresh contract and cancel obsolete requests, including explicit retries.
+// Static home hero may render immediately; every catalogue-backed or account-sensitive surface still waits for both live
 function AppDataGate({ children }) {
   const { pathname } = useLocation();
   const { authStatus } = useApp();
@@ -8671,9 +8415,7 @@ function AppDataGate({ children }) {
   );
   return children({ ready, chromeReady, pending });
 }
-// Splits the public site (with its Layout/header/footer) from the admin
-// area (its own layout entirely — see src/admin/AdminApp.jsx) by URL,
-// without changing any of the existing public <Route> elements below.
+// Splits the public site from the admin area by URL, without changing any of the existing public <Route> elements below.
 function AppShell() {
   const { pathname } = useLocation();
   const { profile, authStatus } = useApp();
@@ -8726,11 +8468,7 @@ function AppShell() {
   );
 }
 
-// Cinematic one-time entrance, and the ride's preloader: shown for the home page's first mount in a
-// session (after sign-in), skipped entirely under reduced motion or save-data. The real app mounts
-// underneath immediately, so the hero builds its 3D world while the splash counts its boarding
-// progress; it opens through the "o" only once the ride is ready (or the hero has fallen back to
-// the still board), never onto a half-built scene. A visitor may still skip it.
+// Cinematic one-time entrance, and the ride's preloader: shown for the home page's first mount in a session
 const SPLASH_SESSION_KEY = 'ep:splash-shown';
 const SPLASH_MIN_MS = 2200;
 const SPLASH_MAX_MS = 32000;
@@ -8758,8 +8496,7 @@ function SplashScreen() {
   const portalRef = useRef(null);
   const closedRef = useRef(skip);
 
-  // Shared by the natural timer and by a visitor skipping early (click/Escape/Enter): measure
-  // the aperture's origin once, start the close transition, and release the hero's own globe.
+  // Shared by the natural timer and by a visitor skipping early: measure the aperture's origin once
   const closeNow = useCallback(() => {
     if (closedRef.current) return;
     closedRef.current = true;
@@ -8788,8 +8525,7 @@ function SplashScreen() {
       }).catch(() => {});
     }
     const fontsReady = document.fonts?.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();
-    // Open from the "o" in Explore (the one true literal reading of "opens into a 3D world") once the
-    // fonts are in, the minimum beat has passed and the ride is boarded.
+    // Open from the "o" in Explore once the fonts are in, the minimum beat has passed and the ride is boarded.
     let fonts = false; let boarded = (window.__epBoarding || 0) >= 100;
     const tryOpen = () => {
       if (cancelled || !fonts || !boarded) return;
@@ -8864,7 +8600,6 @@ export function App() {
   );
 }
 
-// Guarded so this module can be imported in tests (no #root element there)
-// without changing production behavior — index.html always provides #root.
+// Guarded so this module can be imported in tests without changing production behavior — index.html always provides #root.
 const rootEl = document.getElementById('root');
 if (rootEl) createRoot(rootEl).render(<App />);

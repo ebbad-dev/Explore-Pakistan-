@@ -7,8 +7,7 @@ import { listTrips, createTrip, getTrip, updateTrip, deleteTrip, duplicateTrip, 
 
 export const tripRouter = Router();
 
-// Every route here is private — a trip belongs to exactly one account,
-// and authenticate() runs before anything else on every one of them.
+// Every route here is private — a trip belongs to exactly one account
 tripRouter.use(authenticate);
 
 tripRouter.get('/', validate(listTripsQuerySchema, 'query'), listTrips);

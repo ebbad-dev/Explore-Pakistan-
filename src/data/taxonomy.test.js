@@ -3,9 +3,7 @@ import {
   REGIONS, CATEGORIES, SEASONS, BUDGETS, STYLES, COMPANIONS, DIFFICULTIES, DURATIONS, CITIES,
 } from './taxonomy.js';
 
-// Structural integrity tests: these enums are referenced by id throughout the
-// app (filters, quiz, concierge, destinations). A duplicate or missing id
-// would silently break lookups elsewhere, so pin the invariants down here.
+// Structural integrity tests: these enums are referenced by id throughout the app.
 
 const allLists = { REGIONS, CATEGORIES, SEASONS, BUDGETS, STYLES, COMPANIONS, DIFFICULTIES, DURATIONS, CITIES };
 

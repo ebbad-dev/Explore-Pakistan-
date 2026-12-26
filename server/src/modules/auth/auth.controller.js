@@ -47,9 +47,7 @@ export const register = asyncHandler(async (req, res) => {
   try {
     user = await User.create({ name, email, passwordHash });
   } catch (err) {
-    // The schema's unique index is the real guarantee against duplicates;
-    // this catches the race between a check and an insert that validation
-    // alone can't close.
+    // The schema's unique index is the real guarantee against duplicates
     if (err?.code === 11000) throw new ApiError(409, 'An account with this email already exists.');
     throw err;
   }
@@ -66,14 +64,11 @@ export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
 
   const user = await User.findOne({ email }).select('+passwordHash');
-  // Same generic message whether the account doesn't exist or the password
-  // is wrong — only checked *after* a real Argon2 verify below so the two
-  // cases also take comparable time, not just read the same string.
+  // Same generic message whether the account doesn't exist or the password is wrong
   const invalidCredentials = () => new ApiError(401, 'Invalid email or password.');
 
   if (!user) {
-    // Still pay Argon2's cost even for a nonexistent account, so response
-    // timing doesn't itself reveal whether the email is registered.
+    // Still pay Argon2's cost even for a nonexistent account
     await argon2.hash(password, { type: argon2.argon2id });
     throw invalidCredentials();
   }
@@ -81,9 +76,7 @@ export const login = asyncHandler(async (req, res) => {
   const passwordOk = await argon2.verify(user.passwordHash, password);
   if (!passwordOk) throw invalidCredentials();
 
-  // Everything past this point only runs once the real password has been
-  // confirmed, so these checks can't be used to enumerate accounts without
-  // already knowing valid credentials.
+  // Everything past this point only runs once the real password has been confirmed
   if (user.accountStatus === 'suspended') throw new ApiError(403, 'Your account is suspended. Contact support.');
   if (!user.emailVerified) throw new ApiError(403, 'Please verify your email before signing in.', [{ code: 'email_not_verified' }]);
 
@@ -96,18 +89,14 @@ export const login = asyncHandler(async (req, res) => {
 });
 
 export const logout = asyncHandler(async (req, res) => {
-  // Idempotent: an already-expired/invalid session (no session.destroy-able
-  // state) still results in the same success response and a cleared cookie,
-  // never an error — there's nothing unsafe about "logging out" twice.
+  // Idempotent: an already-expired/invalid session still results in the same success response and a cleared cookie
   if (req.session) await destroySession(req);
   res.clearCookie('ep.sid', { path: '/' });
   ok(res, {}, 'Signed out.');
 });
 
 export const me = asyncHandler(async (req, res) => {
-  // authenticate() already loaded req.user and rejected anything invalid —
-  // this route exists to let the frontend restore auth state after a
-  // refresh, nothing more.
+  // authenticate already loaded req.user and rejected anything invalid
   ok(res, req.user.toJSON());
 });
 
@@ -116,9 +105,7 @@ export const verifyEmail = asyncHandler(async (req, res) => {
   const tokenHash = hashToken(token);
 
   const user = await User.findOne({ verificationTokenHash: tokenHash }).select('+verificationTokenHash +verificationTokenExpiresAt');
-  // Same message for "no such token" and "expired token" — and once used,
-  // the hash is cleared below, so a replayed token also lands here as
-  // "no such token". None of these distinguish *why* it failed.
+  // Same message for "no such token" and "expired token" — and once used, the hash is cleared below
   const invalidToken = () => new ApiError(400, 'This verification link is invalid or has expired.');
 
   if (!user) throw invalidToken();
@@ -137,9 +124,7 @@ export const resendVerification = asyncHandler(async (req, res) => {
   const genericResponse = () => ok(res, {}, "If that account needs verification, we've sent a new link.");
 
   const user = await User.findOne({ email });
-  // Identical response whether the account doesn't exist or is already
-  // verified — resend is a state-changing action gated only by whether it
-  // actually does anything, not by what the client gets told.
+  // Identical response whether the account doesn't exist or is already verified
   if (!user || user.emailVerified) return genericResponse();
 
   try { await issueVerificationEmail(user); } catch { console.error('[email] Verification delivery failed.'); }
@@ -195,10 +180,7 @@ export const changePassword = asyncHandler(async (req, res) => {
   user.passwordChangedAt = new Date();
   await user.save();
 
-  // Invalidates every *other* session (passwordChangedAt check in
-  // authenticate()), but this request's own session is the one making the
-  // change — refresh its issuedAt so the user isn't logged out of the
-  // session they're actively using.
+  // Invalidates every *other* session (passwordChangedAt check in authenticate)
   req.session.issuedAt = Date.now();
   await saveSession(req);
 

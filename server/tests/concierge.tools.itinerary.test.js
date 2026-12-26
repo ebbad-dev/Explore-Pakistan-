@@ -31,8 +31,7 @@ describe('build_itinerary tool', () => {
     expect(result.itinerary.days).toHaveLength(3);
     expect(allStopSlugs(result.itinerary).every((s) => s === 'hunza-valley')).toBe(true);
     expect(result.itinerary.days[0].notes).toContain('Hunza Valley');
-    // dayNumber is a contiguous 1..N sequence — also re-verified by the
-    // schema's own .refine()s inside validateItineraryResult().
+    // dayNumber is a contiguous 1..N sequence — also re-verified by the schema's own.refines inside validateItineraryResult.
     expect(result.itinerary.days.map((d) => d.dayNumber)).toEqual([1, 2, 3]);
   });
 
@@ -148,8 +147,7 @@ describe('build_itinerary tool', () => {
       destinationSlugs: ['hunza-valley'], days: 2, excludeActivities: ['hiking', 'tour'],
     });
     expect(result.built).toBe(true);
-    // Falls back to the destination's own tagline rather than leaving the
-    // day with no content.
+    // Falls back to the destination's own tagline rather than leaving the day with no content.
     expect(result.itinerary.days.some((d) => d.notes.includes('Peaks and peace'))).toBe(true);
   });
 

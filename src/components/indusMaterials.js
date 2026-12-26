@@ -1,18 +1,4 @@
-/**
- * Surface detail for the scene's buildings, drawn in the shader (with one small shared noise texture) so
- * it stays sharp at any distance:
- *  - archDetail(): what each landmark is built of, laid out in real metres in the landmark's own frame
- *    (so courses run level and joints line up with its faces): marble slabs with faint veins, dressed
- *    sandstone in courses, brick, whitewash, board-marked concrete, timber, copper gone green, rock in
- *    strata, paving, glazed tile, mown lawn. Each kind adds per-block tone, weathering streaks and the
- *    grime that collects near the ground. Every pattern is filtered against the pixel's footprint, so
- *    joints and per-block tones fade to their average as they shrink under a pixel instead of shimmering.
- *  - facadeMaterial(): the town's houses and towers: floors of windows with frames, sunshades, sills
- *    and the streaks below them, doors and shopfronts on the ground floor, blank party walls and stained
- *    concrete roofs, sized from each instance's own scale.
- *  - addEdges(): a fine ink line along every crease of a landmark, fading with distance, the way a
- *    drawn architectural study reads: it gives every step, reveal and cornice its edge.
- */
+// Surface detail for the scene's buildings, drawn in the shader so it stays sharp at any distance: - archDetail
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -59,9 +45,7 @@ const ARCH_NOISE = /* glsl */`
   }
 `;
 
-// One projection of the surface: uv in metres (horizontal, up) on walls, plan (x, z) on floors and roofs.
-// Adds its weighted share to tone (a multiplier), joint (darkening), paint (rgb + amount to mix towards)
-// and rough (added to roughness).
+// One projection of the surface: uv in metres on walls, plan on floors and roofs.
 const ARCH_SURFACE = /* glsl */`
   void archSurface( vec2 uv, vec2 fw, bool plan, float w, inout vec3 tone, inout float joint, inout vec4 paint, inout float rough ) {
     // No early way out for a faint projection: the noise is read from a texture, which needs its
@@ -259,11 +243,7 @@ const ARCH_FRAG = /* glsl */`
   }
 `;
 
-// The fBm the surfaces read (archFbm): four octaves of value noise, 0.5 + 0.25 + 0.125 + 0.0625 in
-// amplitude, each twice the frequency of the last, smoothed with the same cubic the shader's noise used,
-// so every threshold written against the old in-shader sum (veins, cracks, wear) still holds. The tile
-// spans 8 units of the shader's p (first octave 8 cells across), so the coarsest uses (the 0.045 per
-// metre tone drift) repeat only every 180 m. Single channel, mipmapped, wrapping.
+// The fBm the surfaces read: four octaves of value noise, 0.5 + 0.25 + 0.125 + 0.0625 in amplitude
 const ARCH_NOISE_TEX = { value: null };
 function bakeArchNoise() {
   const N = 512;
@@ -300,10 +280,7 @@ function bakeArchNoise() {
   return tex;
 }
 
-/**
- * Gives a landmark material its kind of surface. `frame` is { value: Matrix4 } taking world positions
- * into the landmark's own metres; `ground` is { value } the ground's height in that frame.
- */
+// Gives a landmark material its kind of surface.
 export function archDetail(material, kind, frame, ground) {
   const id = ARCH_KINDS[kind];
   if (!id) return material;

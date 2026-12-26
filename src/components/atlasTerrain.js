@@ -1,17 +1,4 @@
-/*
- * X1 Hunza terrain renderer. Loaded only through a dynamic import from AtlasPreview.jsx after the
- * visitor explicitly opts in. Uses three@0.180.0 and no other dependency.
- *
- * Grid convention (documented assumption): the 192 x 192 samples span the bounds corner to corner,
- * so column 0 is the west bound, the last column the east bound, row 0 the north bound and the last
- * row the south bound. Sample spacing is about 200 m east-west and about 175 m north-south.
- * Scene units are metres. +x is east, -z is north, +y is up, and the default view looks north.
- * The data is a surface model (DSM) and is not for navigation.
- *
- * Source: Copernicus DEM GLO-30 public DSM. produced using Copernicus WorldDEM-30 © DLR e.V.
- * 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European
- * Union and ESA; all rights reserved.
- */
+// X1 Hunza terrain renderer.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -341,8 +328,7 @@ export function buildTerrainMesh(elevation, meta = TERRAIN_EXPECTED, options = {
   };
 }
 
-// Marker for the one known locator. Same grid point, same surface height as the mesh. Null when
-// the coordinates fall outside the bundled bounds (nothing is invented).
+// Marker for the one known locator.
 export function buildLocatorMarker(elevation, meta, dims, locator, verticalExaggeration = VERTICAL_EXAGGERATION) {
   if (!locator || !Number.isFinite(locator.lat) || !Number.isFinite(locator.lon)) return null;
   const grid = geoToGrid(locator.lon, locator.lat, meta.bounds, meta.width, meta.height);

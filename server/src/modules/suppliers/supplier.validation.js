@@ -24,11 +24,7 @@ const locationInputSchema = z.object({
 const socialProfileInputSchema = z.object({
   platform: z.string().trim().min(1).max(50),
   handleOrUrl: z.string().trim().min(1).max(500),
-  // Deliberately NOT accepted on create/update of the parent supplier —
-  // see ADMIN_FIELDS/pickSupplierFields in supplier.controller.js: a
-  // social profile always starts independentlyVerified: false and is only
-  // ever flipped by the dedicated verify-profile action, never as a side
-  // effect of an ordinary field edit.
+  // Deliberately NOT accepted on create/update of the parent supplier
 }).strict();
 
 const licenceIdentifierInputSchema = z.object({
@@ -37,10 +33,7 @@ const licenceIdentifierInputSchema = z.object({
   evidenceRef: objectId.nullable().optional(),
 }).strict();
 
-// `.strict()` throughout, matching package.validation.js's own convention
-// (brief §12.D: "the smallest useful API surface"; §11B.B: independent
-// status fields an admin sets deliberately, never inferred) — nothing
-// here lets a caller set isPublished directly; see publishSupplierSchema.
+// `.strict` throughout, matching package.validation.js's own convention
 const supplierFields = {
   canonicalName: z.string().trim().min(1, 'Canonical name is required.').max(200).optional(),
   alternativeNames: z.array(z.string().trim().max(200)).max(20).optional(),
@@ -67,10 +60,7 @@ export const createSupplierSchema = z.object({
 
 export const updateSupplierSchema = z.object(supplierFields).strict();
 
-// A separate, deliberately tiny schema for the one action this project's
-// marketplace-publishing safeguards (brief §13) singles out as needing its
-// own authorization checkpoint, distinct from an ordinary field edit —
-// even though, mechanically, it is just another PATCH of isPublished.
+// A separate, deliberately tiny schema for the one action this project's marketplace-publishing safeguards singles out as
 export const publishSupplierSchema = z.object({
   isPublished: z.boolean(),
 }).strict();

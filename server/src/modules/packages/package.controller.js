@@ -40,10 +40,7 @@ const ADMIN_FIELDS = [
   'departureContext', 'inclusions', 'exclusions', 'caveats', 'membershipEligibility',
   'availabilityStatus', 'isPublished',
 ];
-// Deliberately NOT in ADMIN_FIELDS: `bookingMode`. The model locks it to a
-// single enum value ('inquiry-only') already; this list never even offers
-// a path to attempt setting it to anything else (brief §6: never fake
-// instant booking).
+// Deliberately NOT in ADMIN_FIELDS: `bookingMode`.
 
 function pickPackageFields(body) {
   const picked = {};
@@ -112,18 +109,7 @@ export const updatePackage = asyncHandler(async (req, res) => {
   ok(res, pkg.toObject(), 'Package updated.');
 });
 
-// Packages are referenced from a trip only by slug (Trip.packages[].
-// packageId is a plain string, not an ObjectId ref — see trip.model.js),
-// so deleting one never leaves a dangling reference the way deleting a
-// referenced Destination would. Still refused if any trip currently lists
-// it, for the same "prefer unpublishing a referenced record" reasoning the
-// brief applies to destinations. A BookingRequest, by contrast, holds a
-// real ObjectId reference (packageId) to this document — Phase 8 §19 is
-// explicit that a package with a booking-request reference must not be
-// hard-deleted in a way that breaks that request's history, even though
-// the request's own packageSnapshot would stay independently readable —
-// the live reference itself is what's guarded against here, not just the
-// readability of historical data.
+// Packages are referenced from a trip only by slug, so deleting one never leaves a dangling reference the way deleting a
 export const deletePackage = asyncHandler(async (req, res) => {
   const pkg = await Package.findById(req.params.id);
   if (!pkg) throw new ApiError(404, 'Package not found.');

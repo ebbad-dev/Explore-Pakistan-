@@ -1,6 +1,4 @@
-// Thin fetch wrapper around the backend's {success, message, data|errors}
-// envelope (server/src/utils/apiResponse.js) — the one place that knows that
-// shape, so callers just get data back or a thrown ApiError.
+// Thin fetch wrapper around the backend's {success, message, data|errors} envelope — the one place that knows that shape
 
 export function resolveApiBaseUrl(configured, production) {
   const selected = typeof configured === 'string' && configured.trim()
@@ -10,7 +8,6 @@ export function resolveApiBaseUrl(configured, production) {
 }
 
 // A production build must never silently send public visitors to their own localhost.
-// The deployment's same-origin proxy forwards /api/v1 to the selected HTTPS backend.
 export const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL, import.meta.env.PROD);
 
 export class ApiError extends Error {
@@ -27,10 +24,7 @@ export async function apiFetch(path, { signal, method = 'GET', body: requestBody
     res = await fetch(`${API_BASE_URL}${path}`, {
       signal,
       method,
-      // Auth (Phase 5) is a server-managed session cookie, never a token in
-      // localStorage — every request must carry it, including same-origin
-      // destinations/packages reads, so a signed-in user's requests are
-      // identifiable where relevant (e.g. future per-user features).
+      // Auth is a server-managed session cookie, never a token in localStorage — every request must carry it
       credentials: 'include',
       headers: requestBody !== undefined ? { 'Content-Type': 'application/json', ...headers } : headers,
       body: requestBody !== undefined ? JSON.stringify(requestBody) : undefined,
@@ -53,10 +47,7 @@ export async function apiFetch(path, { signal, method = 'GET', body: requestBody
   return responseBody.data;
 }
 
-// Walks every page of a paginated list endpoint and returns the combined
-// `items`. The datasets involved (destinations, packages) are small and
-// fixed-size, so one or two pages covers them — this just avoids silently
-// truncating to the API's default/limit if either dataset grows.
+// Walks every page of a paginated list endpoint and returns the combined `items`.
 export async function fetchAllPages(path, { signal, limit = 50 } = {}) {
   const items = [];
   let page = 1;

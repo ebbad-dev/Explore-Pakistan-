@@ -1,10 +1,4 @@
-// Phase 11C — seeds exactly the two accounts the admin-workflow E2E suite
-// needs (one admin, one ordinary traveler) into the isolated, ephemeral
-// MongoDB that e2eMongo.js started. Never run this against MONGODB_URI
-// pointed at a real dev or production database — it is only ever invoked
-// by the Playwright harness (e2e/admin/) against its own throwaway mongod.
-//
-// Run: MONGODB_URI=<uri> node src/scripts/e2eSeedUsers.js
+// Seeds exactly the two accounts the admin-workflow E2E suite needs into the isolated
 import mongoose from 'mongoose';
 import argon2 from 'argon2';
 import { User } from '../modules/users/user.model.js';

@@ -8,10 +8,7 @@ import { PdfDownloadButton } from '../../components/PdfDownloadButton.jsx';
 import { Field, SelectInput } from '../components/FormFields.jsx';
 import { SUPPLIER_ENQUIRY_STATUS_LABELS, SupplierEnquiryStatusBadge } from './SupplierEnquiriesPage.jsx';
 
-// Mirrors server/src/modules/supplier-enquiries/supplierEnquiry.model.js's
-// SUPPLIER_ENQUIRY_STATUS_TRANSITIONS — UX only; the server re-validates
-// every transition independently. There is deliberately no 'confirmed'
-// option anywhere in this matrix.
+// Mirrors server/src/modules/supplier-enquiries/supplierEnquiry.model.js's SUPPLIER_ENQUIRY_STATUS_TRANSITIONS — UX only
 const STATUS_TRANSITIONS = {
   pending: ['acknowledged', 'closed', 'cancelled'],
   acknowledged: ['supplier_contacted', 'closed', 'cancelled'],

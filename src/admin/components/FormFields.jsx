@@ -1,13 +1,8 @@
-// Small controlled-input helpers shared by DestinationFormPage and
-// PackageFormPage, so both forms look and behave consistently without
-// each reimplementing label/hint/error markup.
+// Small controlled-input helpers shared by DestinationFormPage and PackageFormPage
 import { Children, cloneElement, useId } from 'react';
 
 export function Field({ label, hint, error, required, children, id }) {
-  // Links the <label> to its input via htmlFor/id (mirrors main.jsx's own
-  // Field) so getByLabel/getByLabelText queries resolve the real input,
-  // not just adjacent text — found missing when writing real Playwright
-  // E2E tests against these admin forms.
+  // Links the <label> to its input via htmlFor/id so getByLabel/getByLabelText queries resolve the real input
   const autoId = useId();
   const fieldId = id || autoId;
   const child = Children.only(children);
@@ -49,9 +44,7 @@ export function SelectInput({ value, onChange, options, ...props }) {
   );
 }
 
-// Renders an array field (highlights, inclusions, ...) as one line of text
-// per entry — simplest honest editing surface for a free-form string list
-// without building a full repeater widget for every such field.
+// Renders an array field as one line of text per entry
 export function LinesTextarea({ value, onChange, rows = 4, ...props }) {
   return (
     <textarea

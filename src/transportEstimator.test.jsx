@@ -3,10 +3,7 @@ import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/re
 import { App } from './main.jsx';
 import { STORAGE_PREFIX } from './utils/storage.js';
 
-// Phase 11E — the transport estimator lives inside the trip editor's budget
-// panel. These tests drive it through a real guest trip (localStorage-backed,
-// no backend) rather than mocking the component in isolation, so the
-// itinerary → points → estimate wiring is actually exercised.
+// The transport estimator lives inside the trip editor's budget panel.
 
 vi.mock('./services/api/hydrateAppData.js', () => ({
   hydrateAppData: () => Promise.resolve({ destinationCount: 0, packageCount: 0 }),

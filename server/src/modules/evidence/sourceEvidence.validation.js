@@ -3,8 +3,7 @@ import {
   SOURCE_TYPE_IDS, ACCESSIBILITY_STATUS_IDS, VERIFICATION_METHOD_IDS, CURRENT_STATUS_IDS,
 } from './sourceEvidence.model.js';
 
-// `.strict()` throughout, matching every other admin schema in this
-// codebase — an admin cannot slip in a field this schema doesn't name.
+// `.strict` throughout, matching every other admin schema in this codebase
 export const createSourceEvidenceSchema = z.object({
   sourceType: z.enum(SOURCE_TYPE_IDS),
   sourceName: z.string().trim().min(1, 'Source name is required.').max(200),

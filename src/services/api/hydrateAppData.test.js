@@ -20,8 +20,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   fetchAllStories.mockResolvedValue([{ id: 'live-story' }]);
   STORIES.splice(0, STORIES.length, ...originalStories);
-  // Restore the arrays' contents between tests since hydrateAppData mutates
-  // them in place and tests run against the same module-level singletons.
+  // Restore the arrays' contents between tests since hydrateAppData mutates them in place and tests run against the same
   DESTINATIONS.length = 0;
   DESTINATIONS.push(...originalDestinations);
   TOUR_PACKAGES.length = 0;

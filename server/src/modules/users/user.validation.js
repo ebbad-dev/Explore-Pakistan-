@@ -1,10 +1,7 @@
 import { z } from 'zod';
 import { ROLE_IDS, ACCOUNT_STATUS_IDS } from './user.model.js';
 
-// .strict() on both levels: an unknown key (role, email, accountStatus,
-// passwordHash, ...) makes the whole request a 400, rather than silently
-// dropping it — a client trying to inject a protected field should see a
-// clear rejection, not a response that quietly ignored half its body.
+// .strict on both levels: an unknown key makes the whole request a 400, rather than silently dropping it
 const profileUpdateSchema = z
   .object({
     phone: z.string().trim().max(30).optional(),
@@ -21,8 +18,7 @@ export const updateMeSchema = z
   })
   .strict();
 
-// Admin-only user listing (GET /api/v1/users, GET /api/v1/admin/users) —
-// pagination mirrors the existing destinations/packages list endpoints.
+// Admin-only user listing — pagination mirrors the existing destinations/packages list endpoints.
 export const listUsersQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   role: z.enum(ROLE_IDS).optional(),
@@ -36,10 +32,7 @@ export const userIdParamSchema = z.object({
   id: z.string().regex(objectIdPattern, 'Invalid user id'),
 });
 
-// Deliberately the only field this schema accepts: no role, no name, no
-// email — this endpoint exists to suspend/reactivate a traveler account,
-// nothing else. See user.controller.js's updateUserStatus for the actor/
-// target restrictions this alone cannot enforce.
+// Deliberately the only field this schema accepts: no role, no name, no email
 export const updateUserStatusSchema = z.object({
   accountStatus: z.enum(ACCOUNT_STATUS_IDS),
 }).strict();

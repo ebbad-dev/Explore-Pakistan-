@@ -1,8 +1,4 @@
 // Core domain/business logic — pure functions, independent of React.
-// Extracted from src/main.jsx (Phase 1) — behavior unchanged.
-// Covers: entity lookups, Maps URL builders, distance/filtering/sorting/
-// ranking, budget & member pricing, trip helpers, packing-list rules,
-// and the concierge's rule-based response engine.
 import { DESTINATIONS } from '../data/destinations.js';
 import { TOUR_PACKAGES } from '../data/packages.js';
 import { STORIES, STORY_CATEGORIES } from '../data/stories.js';
@@ -370,8 +366,7 @@ export function buildItinerary(destIds, totalDays, fromCityId) {
 
 export function generateConciergeResponse(message, prevPrefs = {}) {
   const parsed = parseConciergeMessage(message);
-  // A message with two or more fresh constraints and no named place is a new brief:
-  // forget previously named places and interests instead of carrying them over.
+  // A message with two or more fresh constraints and no named place is a new brief
   const freshConstraints = ['days', 'budgetPkr', 'season', 'from', 'group'].filter((k) => parsed[k] != null).length;
   const isNewBrief = freshConstraints >= 2 && !parsed.mentioned;
   const base = isNewBrief ? { ...prevPrefs, mentioned: undefined, interests: [] } : prevPrefs;

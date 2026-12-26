@@ -14,9 +14,7 @@ export const listPackagesQuerySchema = z.object({
 
 const operatorInputSchema = z.object({
   name: z.string().trim().min(1, 'Operator name is required.').max(200),
-  // Business constraint from the brief: never a fabricated operator, and
-  // always a real, verifiable https:// source — not optional, not
-  // loosened for an admin form either.
+  // Business constraint from the brief: never a fabricated operator, and always a real, verifiable https:// source
   sourceUrl: z.string().trim().regex(/^https:\/\//, 'Operator source URL must start with https://').max(2000),
 }).strict();
 
@@ -25,10 +23,7 @@ const durationInputSchema = z.object({
   maxDays: z.coerce.number().int().min(1),
 }).strict().refine((d) => d.minDays <= d.maxDays, { message: 'minDays cannot exceed maxDays.' });
 
-// `.strict()` throughout, matching every other admin schema — an admin
-// cannot set bookingMode to anything but what the model itself already
-// locks to a single value ('inquiry-only'), because it is simply never a
-// field this schema accepts at all.
+// `.strict` throughout, matching every other admin schema
 const packageFields = {
   slug: z.string().trim().min(1).max(160).regex(/^[a-z0-9-]+$/, 'Slug may only contain lowercase letters, numbers and hyphens.').optional(),
   title: z.string().trim().min(1, 'Title cannot be empty.').max(200).optional(),

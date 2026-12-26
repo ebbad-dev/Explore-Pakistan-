@@ -7,11 +7,7 @@ import { buildItinerary } from './itineraryTool.js';
 const SLUG_PATTERN = /^[a-z0-9-]{1,200}$/;
 const slugSchema = () => z.string().trim().regex(SLUG_PATTERN, 'Must be a lowercase slug.');
 
-// Every tool's real safety boundary is this Zod schema, applied to the
-// model's parsed arguments before its handler ever runs — the JSON Schema
-// in TOOL_DEFINITIONS below is only a *hint* shown to the model, never
-// itself a validation step. A client/model cannot widen what a handler
-// accepts by describing a different shape than this.
+// Every tool's real safety boundary is this Zod schema
 const TOOL_SCHEMAS = {
   search_destinations: z.object({
     query: z.string().trim().max(200).optional(),
@@ -58,12 +54,7 @@ const TOOL_SCHEMAS = {
   }).strict(),
 };
 
-// The explicit, fixed dispatch table (brief §6's mandatory "Map with
-// fixed handlers", never resolving a model-generated string against
-// object properties or imports). Every entry here is a function this
-// file imported by name at module-load time — there is no code path by
-// which a tool name reaching this map could execute anything other than
-// one of these five already-written, already-reviewed functions.
+// The explicit, fixed dispatch table.
 const TOOL_HANDLERS = new Map([
   ['search_destinations', searchDestinations],
   ['get_destination_details', getDestinationDetails],
@@ -73,8 +64,7 @@ const TOOL_HANDLERS = new Map([
   ['build_itinerary', buildItinerary],
 ]);
 
-// Sent to Groq as the `tools` request parameter — a hint for the model,
-// never itself a validation mechanism (see TOOL_SCHEMAS above).
+// Sent to Groq as the `tools` request parameter — a hint for the model, never itself a validation mechanism.
 export const TOOL_DEFINITIONS = [
   {
     type: 'function',
@@ -186,24 +176,10 @@ export function isRegisteredTool(name) {
   return TOOL_HANDLERS.has(name);
 }
 
-// Bounds how much of a tool's own result is ever fed back into the
-// model's context — a large destination/package list could otherwise
-// consume an unbounded share of the request's token budget.
+// Bounds how much of a tool's own result is ever fed back into the model's context
 const MAX_RESULT_JSON_CHARS = 4000;
 
-// An oversized result from search_destinations/search_packages (the only
-// handlers that return a `{items: [...]}` list — see TOOL_HANDLERS above)
-// is shrunk by dropping trailing items, never by discarding the whole
-// result. This matters because the items that remain keep every field
-// the model needs to answer correctly (slug, publication-derived identity,
-// price basis/qualifier, etc. — see destinationTools.js/packageTools.js's
-// own field allowlists) — losing a few results to a shorter list is safe;
-// silently losing e.g. a package's price qualifier is not (brief §5's
-// explicit "never remove important information" list). A non-list result
-// (get_*_details, calculate_trip_budget, build_itinerary) has no array to
-// shrink, so it falls back to the generic truncated marker — in practice
-// those are already small, fixed-shape objects, never observed to hit
-// this limit.
+// An oversized result from search_destinations/search_packages is shrunk by dropping trailing items
 function boundResultJson(value) {
   const json = JSON.stringify(value);
   if (json.length <= MAX_RESULT_JSON_CHARS) return json;
@@ -220,12 +196,7 @@ function boundResultJson(value) {
   return JSON.stringify({ truncated: true, note: 'Result was too large and has been truncated.' });
 }
 
-// The single entry point the orchestrator calls — every other module in
-// this folder is reached only through here, never directly from
-// concierge.service.js. Never throws: every failure mode (unknown tool,
-// unparsable arguments, schema rejection, handler exception) resolves to a
-// `{ ok: false, ... }` result the orchestrator can safely hand back to the
-// model as a tool outcome, never a crash and never a fabricated success.
+// The single entry point the orchestrator calls — every other module in this folder is reached only through here
 export async function executeTool(name, rawArgumentsJson) {
   if (!isRegisteredTool(name)) {
     return { ok: false, error: 'unknown_tool', resultJson: boundResultJson({ error: 'This tool does not exist.' }) };

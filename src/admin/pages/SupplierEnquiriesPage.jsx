@@ -6,10 +6,7 @@ import { AdminState } from '../components/AdminState.jsx';
 import { DataTable } from '../components/DataTable.jsx';
 import { Pagination } from '../components/Pagination.jsx';
 
-// Deliberately no 'confirmed' status here — see
-// server/src/modules/supplier-enquiries/supplierEnquiry.model.js's own
-// comment on why an enquiry to a supplier can never reach that state in
-// this system.
+// Deliberately no 'confirmed' status here — see server/src/modules/supplier-enquiries/supplierEnquiry.model.js's own
 export const SUPPLIER_ENQUIRY_STATUS_IDS = ['pending', 'acknowledged', 'supplier_contacted', 'closed', 'cancelled'];
 export const SUPPLIER_ENQUIRY_STATUS_LABELS = {
   pending: 'Pending', acknowledged: 'Acknowledged', supplier_contacted: 'Supplier contacted',

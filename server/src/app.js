@@ -36,8 +36,7 @@ export function createApp() {
   app.use(
     cors({
       origin(origin, callback) {
-        // Allow same-origin/non-browser requests (no Origin header) and anything
-        // on the explicit allowlist. Anything else is rejected, not reflected.
+        // Allow same-origin/non-browser requests and anything on the explicit allowlist.
         if (!origin || env.frontendOrigins.includes(origin)) return callback(null, true);
         return callback(new Error('Not allowed by CORS'));
       },
@@ -46,37 +45,18 @@ export function createApp() {
   );
   app.use(express.json({
     limit: '1mb',
-    // Preserved verbatim on every request so a payment provider's
-    // webhook signature (computed over the exact raw bytes it sent,
-    // not a re-serialization of the parsed JSON) can be verified — see
-    // services/payments/safepayProvider.js's parseWebhookEvent. Cheap:
-    // just keeps the already-read Buffer around.
+    // Preserved verbatim on every request so a payment provider's webhook signature can be verified
     verify: (req, _res, buf) => { req.rawBody = buf; },
   }));
   app.use(cookieParser()); // required by csrf-csrf to read req.cookies for the double-submit check
   app.use(createSessionMiddleware());
 
-  // General API rate limit. Auth routes (Phase 5) will layer a stricter limit.
-  // Same skip-under-test convention already used by auth.routes.js's
-  // authLimiter, concierge.routes.js and the review-submission limiter
-  // (env.nodeEnv === 'test') — this general limiter was the one place that
-  // convention hadn't been applied. Phase 13B traced a real admin E2E
-  // failure to it: the full admin E2E suite's ~2-minute run of real browser
-  // page loads and API calls (22 tests across 5 spec files, one shared
-  // backend process per run) pushed the cumulative request count from one
-  // IP past 300 within the window, so later specs got real 429s that the
-  // frontend surfaced as generic fetch failures — never a bug in the
-  // tested features themselves. Throttling is still proven by this
-  // limiter's own behavior in production; skipping it here only removes an
-  // unrelated ceiling from an already-isolated, already-rate-limiter-
-  // exempt-elsewhere test environment.
+  // General API rate limit.
   app.use(
     '/api',
     rateLimit({
       windowMs: 15 * 60 * 1000,
-      // Raised from 300: a class or office behind one shared address (one IP for everyone) browsing at
-      // once could reach 300 within minutes, since every page load makes several catalogue calls. The
-      // brute-force limits on sign-in and registration (auth.routes.js) are unchanged in what they count.
+      // Raised from 300: a class or office behind one shared address browsing at once could reach 300 within minutes
       limit: 3000,
       standardHeaders: true,
       legacyHeaders: false,

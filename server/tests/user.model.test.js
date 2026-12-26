@@ -5,9 +5,7 @@ import { User } from '../src/modules/users/user.model.js';
 describe('User model', () => {
   beforeAll(async () => {
     await startTestDb();
-    // Index creation (including the unique email index) happens
-    // asynchronously after connecting — without this, the uniqueness test
-    // below can race ahead of the index actually existing and wrongly pass.
+    // Index creation happens asynchronously after connecting — without this
     await User.init();
   }, 180_000);
   afterAll(async () => { await stopTestDb(); });

@@ -1,9 +1,6 @@
 import { EmailDeliveryError } from './emailProvider.js';
 
-// Real Resend-backed provider. Lazily imports the Resend SDK so this file can
-// exist (and be unit-tested in shape) even before the `resend` package or an
-// API key are present — it will only actually be constructed once
-// EMAIL_PROVIDER_API_KEY is configured, during the authentication phase.
+// Real Resend-backed provider.
 export function createResendProvider({ apiKey, fromAddress, transport }) {
   if (!apiKey) {
     throw new Error('createResendProvider requires an API key');

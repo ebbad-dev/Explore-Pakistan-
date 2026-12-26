@@ -573,9 +573,7 @@ describe('Admin review moderation API (Phase 9D)', () => {
       expect(notifications[0].message).toMatch(/my reviews/i);
       expect(notifications[0].message).not.toContain('Does not describe a genuine destination experience.');
 
-      // The real reason is still on the Review document itself, reachable
-      // only through the authenticated customer API — never duplicated
-      // into the notification.
+      // The real reason is still on the Review document itself, reachable only through the authenticated customer API
       const stored = await Review.findById(review._id).lean();
       expect(stored.moderation.reason).toBe('Does not describe a genuine destination experience.');
     });
@@ -858,8 +856,7 @@ describe('Admin review moderation API (Phase 9D)', () => {
       const agent = request.agent(app);
       await loginAgent(agent, 'traveler@example.com');
       const csrf = await getCsrf(agent);
-      // The customer PATCH route only accepts rating/title/body, and is
-      // scoped to the caller's own review — this traveler doesn't own it.
+      // The customer PATCH route only accepts rating/title/body, and is scoped to the caller's own review
       const res = await agent.patch(`/api/v1/reviews/${review._id}`).set('x-csrf-token', csrf).send({ rating: 1 });
       expect(res.status).toBe(404);
       expect((await Review.findById(review._id)).status).toBe('pending');

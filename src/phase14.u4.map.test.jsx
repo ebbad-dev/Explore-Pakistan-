@@ -13,8 +13,7 @@ vi.mock('./services/api/hydrateAppData.js', () => ({
 // The Map ID variable name is read from the application source, not invented here.
 const MAP_ID_ENV = /(VITE_[A-Z_]*MAP_ID)/.exec(readFileSync(join(process.cwd(), 'src', 'main.jsx'), 'utf8'))?.[1];
 
-// Local synthetic google.maps: removable listener handles, explicit rendering transitions,
-// recorded camera/bounds calls and a controllable deferred idle queue.
+// Local synthetic google.maps: removable listener handles, explicit rendering transitions
 function installFakeGoogleMaps({ renderingType = 'VECTOR', deferIdle = false } = {}) {
   const createdMaps = [];
   const createdMarkers = [];

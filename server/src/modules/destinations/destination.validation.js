@@ -41,10 +41,7 @@ const durationInputSchema = z.object({
   maxDays: z.coerce.number().int().min(1),
 }).strict().refine((d) => d.minDays <= d.maxDays, { message: 'minDays cannot exceed maxDays.' });
 
-// Shared by create/update, admin-only — `.strict()` so an unrecognized
-// field (e.g. an attempt to set a protected/nonexistent property) is
-// rejected outright, same defense pattern as every other admin schema in
-// this codebase.
+// Shared by create/update, admin-only — `.strict` so an unrecognized field is rejected outright
 const destinationFields = {
   slug: z.string().trim().min(1).max(160).regex(/^[a-z0-9-]+$/, 'Slug may only contain lowercase letters, numbers and hyphens.').optional(),
   name: z.string().trim().min(1, 'Name cannot be empty.').max(160).optional(),

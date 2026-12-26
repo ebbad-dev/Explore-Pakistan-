@@ -67,9 +67,7 @@ describe('Concierge destination tools', () => {
 
     it('treats query text as a literal search term, not a regex or query operator', async () => {
       await destinationFixture();
-      // A string that would be a dangerous/invalid regex or Mongo operator
-      // if ever misused as one — must simply not match anything, never
-      // throw and never alter the query's meaning.
+      // A string that would be a dangerous/invalid regex or Mongo operator if ever misused as one
       const result = await searchDestinations({ query: '$where: 1==1', limit: 5 });
       expect(result.items).toEqual([]);
     });

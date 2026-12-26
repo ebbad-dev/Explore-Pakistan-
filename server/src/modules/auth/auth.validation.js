@@ -1,9 +1,6 @@
 import { z } from 'zod';
 
-// Deliberately only length + character-class checks, not a full entropy
-// estimator — matches what the registration UI can realistically explain to
-// a user, while still being stronger than the old frontend-only ">= 8 chars"
-// check it replaces (see docs/AUTHENTICATION.md).
+// Deliberately only length + character-class checks, not a full entropy estimator
 const passwordSchema = z
   .string()
   .min(8, 'Password must be at least 8 characters.')
@@ -11,8 +8,7 @@ const passwordSchema = z
   .refine((v) => /[a-zA-Z]/.test(v), { message: 'Password must contain at least one letter.' })
   .refine((v) => /[0-9]/.test(v), { message: 'Password must contain at least one number.' });
 
-// No `role`/`accountStatus` field accepted here, by construction — the
-// controller only ever reads name/email/password off this parsed object.
+// No `role`/`accountStatus` field accepted here, by construction
 export const registerSchema = z
   .object({
     name: z.string().trim().min(2, 'Enter your name (at least 2 characters).').max(100),

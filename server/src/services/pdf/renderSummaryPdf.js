@@ -62,8 +62,7 @@ function draw(doc, model, unicode) {
         doc.font(font).fontSize(size).fillColor(color).text(text, MARGINS.left, doc.y, { width, lineGap: 2 });
       });
     } else {
-      // Glyphs are placed in visual order, so record the logical text for
-      // copy-paste and assistive technology.
+      // Glyphs are placed in visual order, so record the logical text for copy-paste and assistive technology.
       root.add(doc.struct(type, { actual: text }, () => {
         unicode.draw(doc, text, {
           left: MARGINS.left,

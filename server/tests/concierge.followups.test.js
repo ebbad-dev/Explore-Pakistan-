@@ -5,17 +5,7 @@ import { createApp } from '../src/app.js';
 import { Destination } from '../src/modules/destinations/destination.model.js';
 import { _resetAiProviderForTests, _setAiProviderForTests } from '../src/services/ai/index.js';
 
-// These tests verify the *infrastructure* this milestone actually
-// controls — that the correct, non-duplicated, chronologically-ordered
-// conversation context reaches the provider on a follow-up turn, and that
-// a tool call the model decides to make still executes correctly against
-// real data. They script the provider to perform the behavior described
-// in brief §6's scenarios A-H and assert the backend carries it through
-// end to end. They do not, and cannot, prove that the live Groq model will
-// always choose that exact behavior on its own — no live provider request
-// was made anywhere in this suite (per brief §9), so the model's own
-// judgment is not what is under test here; the conversation-context
-// plumbing and tool execution around it are.
+// These tests verify the *infrastructure* this milestone actually controls — that the correct, non-duplicated
 
 const app = createApp();
 
@@ -52,11 +42,7 @@ function scriptedProvider(turns) {
   return {
     name: 'fake',
     generateReply: async (args) => {
-      // Snapshot `messages` at call time — concierge.service.js mutates
-      // the same array in place (messages.push(...)) after this call
-      // returns, so capturing the array by reference would let a later
-      // push silently rewrite what an earlier call appears to have
-      // received.
+      // Snapshot `messages` at call time — concierge.service.js mutates the same array in place (messages.push) after this call
       calls.push({ ...args, messages: [...args.messages] });
       const t = turns[Math.min(i, turns.length - 1)];
       i += 1;
@@ -248,9 +234,7 @@ describe('Concierge follow-up / multi-turn scenarios (Phase 10D)', () => {
 
     expect(second.status).toBe(200);
     expect(second.body.data.reply).toMatch(/binary search/i);
-    // The old context is still delivered (the backend never erases it),
-    // but no tool was called and no travel content was forced — the
-    // scripted "correct" response is returned exactly as given.
+    // The old context is still delivered, but no tool was called and no travel content was forced
     expect(provider2._calls[0].messages.at(-1)).toEqual({ role: 'user', content: 'Write a Java binary search program.' });
   });
 });

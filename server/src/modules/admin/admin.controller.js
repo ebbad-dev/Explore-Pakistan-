@@ -11,13 +11,7 @@ import { AuditLog } from './auditLog.model.js';
 import { ok } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../middleware/errorHandler.js';
 
-// Every number here is a real aggregate/count query against the actual
-// collections — nothing is hardcoded and nothing is derived from frontend
-// localStorage, per the brief's explicit requirement. Booking-request
-// counts (Phase 8) are real per-status counts from the BookingRequest
-// collection, not a fabricated booking/reservation statistic — this is
-// exactly the genuine inquiry data the brief distinguishes from the kind
-// of invented booking numbers Phase 7 was told never to add.
+// Every number here is a real aggregate/count query against the actual collections
 export const getDashboard = asyncHandler(async (req, res) => {
   const [
     totalUsers, activeUsers, suspendedUsers,
@@ -44,11 +38,7 @@ export const getDashboard = asyncHandler(async (req, res) => {
     BookingRequest.find({}).sort({ createdAt: -1 }).limit(5).select('requestNumber packageSnapshot.title status createdAt').lean(),
     SupplierEnquiry.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     SupplierEnquiry.find({}).sort({ createdAt: -1 }).limit(5).select('enquiryNumber supplierSnapshot.canonicalName status createdAt').lean(),
-    // One aggregation across the whole Review collection rather than three
-    // separate countDocuments calls (plus a fourth for the total) — same
-    // single-pass-per-status-group pattern as bookingStatusCounts above.
-    // Only a status + a count ever comes back; no review content or user
-    // information is read here at all.
+    // One aggregation across the whole Review collection rather than three separate countDocuments calls
     Review.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Membership.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Payment.aggregate([{ $match: { status: 'completed' } }, { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } }]),
@@ -63,9 +53,6 @@ export const getDashboard = asyncHandler(async (req, res) => {
   }
 
   // The Review schema's `status` enum only ever allows these three values
-  // (server/src/modules/reviews/review.model.js), so totalReviews here is
-  // always exactly the sum of the three — never a fourth, independently
-  // queried number that could drift out of sync with them.
   const supplierEnquiryCountsByStatus = Object.fromEntries(SUPPLIER_ENQUIRY_STATUS_IDS.map((s) => [s, 0]));
   let totalSupplierEnquiries = 0;
   for (const { _id: statusId, count } of supplierEnquiryStatusCounts) {

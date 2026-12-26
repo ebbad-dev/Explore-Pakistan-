@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// groq-sdk is mocked entirely — these tests never make a real network call
-// and never require a real GROQ_API_KEY. vi.hoisted() because the mock
-// factory below needs these values, and vi.mock calls are hoisted above
-// ordinary top-level statements.
+// groq-sdk is mocked entirely — these tests never make a real network call and never require a real GROQ_API_KEY.
 const {
   mockCreate, MockGroq, AuthenticationError, PermissionDeniedError, RateLimitError,
   APIConnectionError, APIConnectionTimeoutError, InternalServerError, APIUserAbortError,
@@ -19,8 +16,7 @@ const {
   class InternalServerError extends GroqTestError {}
   class APIUserAbortError extends GroqTestError {}
   const mockCreate = vi.fn();
-  // A regular function, not an arrow — `new MockGroq()` requires something
-  // callable as a constructor, and arrow functions can never be `new`-ed.
+  // A regular function, not an arrow — `new MockGroq` requires something callable as a constructor
   const MockGroq = vi.fn().mockImplementation(function MockGroqClient() {
     return { chat: { completions: { create: mockCreate } } };
   });

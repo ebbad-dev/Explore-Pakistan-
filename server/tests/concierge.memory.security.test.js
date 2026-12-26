@@ -29,9 +29,7 @@ describe('Concierge conversational memory — security and privacy (Phase 10D)',
     const first = await (async () => { const csrf = await getCsrf(agentA); return agentA.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Plan a trip to Hunza with a secret budget of PKR 999999.' }); })();
     expect(first.body.data.reply).toBe('I saw 1 message(s).');
 
-    // A second, unrelated agent sending no history must never see the
-    // first conversation's content — there is no cross-user or
-    // cross-request memory anywhere in this backend.
+    // A second, unrelated agent sending no history must never see the first conversation's content
     const second = await (async () => { const csrf = await getCsrf(agentB); return agentB.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Hello' }); })();
     expect(second.body.data.reply).toBe('I saw 1 message(s).');
     expect(second.body.data.reply).not.toContain('999999');

@@ -13,8 +13,7 @@ import { emailService, getEmailProvider } from '../../services/email/index.js';
 import { env } from '../../config/env.js';
 import { escapeRegex } from '../../utils/escapeRegex.js';
 
-// Mirrors bookingRequest.controller.js's safeSendEmail exactly — an email
-// failure must never roll back or fail the real state change it describes.
+// Mirrors bookingRequest.controller.js's safeSendEmail exactly
 async function safeSendEmail(sendFn) {
   try {
     await sendFn();
@@ -36,9 +35,7 @@ const STATUS_NOTIFICATION_TITLES = {
   cancelled: 'Enquiry cancelled',
 };
 
-// Deliberately the same safe shape as supplier.controller.js's
-// toPublicSupplier — an enquiry snapshot of a supplier is no less
-// sensitive than the public listing it was raised from.
+// Deliberately the same safe shape as supplier.controller.js's toPublicSupplier
 function buildSupplierSnapshot(supplier) {
   return {
     canonicalName: supplier.canonicalName,
@@ -70,14 +67,11 @@ export const createSupplierEnquiry = asyncHandler(async (req, res) => {
 
   const body = req.body;
 
-  // Only a published, approved supplier can be enquired about — the exact
-  // same gate as the public GET /api/v1/suppliers endpoint, so this can
-  // never be used to probe for or contact a draft/unapproved lead.
+  // Only a published, approved supplier can be enquired about
   const supplier = await Supplier.findOne({ _id: body.supplierId, isPublished: true });
   if (!supplier) throw new ApiError(404, 'Supplier not found.');
 
-  // A tripId, if given, must genuinely belong to this user — never trusted
-  // as asserted, and never used to leak whether some other id exists.
+  // A tripId, if given, must genuinely belong to this user — never trusted as asserted
   let tripId = null;
   if (body.tripId) {
     const trip = await Trip.findOne({ _id: body.tripId, userId: req.user._id }).select('_id');
@@ -154,8 +148,7 @@ export const listMySupplierEnquiries = asyncHandler(async (req, res) => {
 
 export const getMySupplierEnquiry = asyncHandler(async (req, res) => {
   const doc = await SupplierEnquiry.findOne({ _id: req.params.id, userId: req.user._id }).select('-adminNotes -supplierNotifications -supplierNotificationClaim');
-  // Same cross-user-isolation pattern as Trip/BookingRequest — a 404 either
-  // way, never a 403 that would confirm the id exists.
+  // Same cross-user-isolation pattern as Trip/BookingRequest — a 404 either way
   if (!doc) throw new ApiError(404, 'Supplier enquiry not found.');
   ok(res, toCustomerSupplierEnquiry(doc));
 });
@@ -299,21 +292,7 @@ export const addSupplierEnquiryNote = asyncHandler(async (req, res) => {
   ok(res, doc.toObject(), 'Note added.', 201);
 });
 
-// A deliberate, explicit, admin-only, one-at-a-time action — never fired
-// automatically on enquiry creation. Suppliers in this system are sourced
-// leads with no login, no opt-in and (for most of them) no independently
-// verified contact method; auto-emailing a real business on every
-// traveller submission would be a real-world action this project has no
-// authorization for. An admin must look at the enquiry, decide it's worth
-// contacting the supplier about, and trigger this themselves — exactly
-// the same "human decides, system records" posture already used for
-// BookingRequest's 'confirmed' transition.
-//
-// At most one notification per enquiry. An atomic claim is taken before the
-// provider is called and is released only once acceptance has been recorded.
-// A send that fails or times out may still have reached the provider, so the
-// claim is deliberately kept and every retry is refused (fail closed). See
-// docs/BACKEND_STORIES_AND_EMAIL.md for manual recovery.
+// A deliberate, explicit, admin-only, one-at-a-time action — never fired automatically on enquiry creation.
 const NOTIFY_BLOCKED_STATUSES = ['closed', 'cancelled'];
 
 function assertNotifiable(doc) {
@@ -344,9 +323,7 @@ export const notifySupplierForEnquiry = asyncHandler(async (req, res) => {
     throw new ApiError(503, 'Email delivery is not configured. Nothing was sent.');
   }
 
-  // The filter repeats assertNotifiable so that only one concurrent request
-  // can win, and so a status change since the read above is respected.
-  // timestamps: false keeps an internal claim out of the customer's updatedAt.
+  // The filter repeats assertNotifiable so that only one concurrent request can win
   const doc = await SupplierEnquiry.findOneAndUpdate(
     {
       _id: existing._id,

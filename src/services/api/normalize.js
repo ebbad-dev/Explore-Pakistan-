@@ -1,9 +1,4 @@
-// Maps API response shapes back to the exact frontend shapes that
-// src/data/destinations.js / packages.js used to hard-code, and that every
-// existing consumer (src/utils/domain.js, main.jsx) already expects — the
-// precise inverse of server/src/scripts/seed.js's toDestinationDoc/
-// toPackageDoc. Keeping this one-to-one means no other code had to change
-// to switch from static arrays to live API data.
+// Maps API response shapes back to the exact frontend shapes that src/data/destinations.js / packages.js used to
 
 export function normalizeDestination(doc) {
   return {

@@ -7,9 +7,7 @@ import { useAdmin } from '../context/AdminContext.jsx';
 import { AdminState } from '../components/AdminState.jsx';
 import { Field, TextInput, NumberInput, SelectInput, LinesTextarea, CheckboxInput, MultiCheckboxGroup } from '../components/FormFields.jsx';
 
-// Mirrors server/src/modules/packages/package.model.js's PACKAGE_ENUMS —
-// kept local to this one form rather than a shared taxonomy module, since
-// nothing else in the frontend needs them.
+// Mirrors server/src/modules/packages/package.model.js's PACKAGE_ENUMS
 const PRICE_BASIS_OPTIONS = Object.keys(PRICE_BASIS_LABEL).map((id) => ({ id, label: PRICE_BASIS_LABEL[id] }));
 const PRICE_QUALIFIER_OPTIONS = [
   { id: 'starting-from', label: 'Starting from' },

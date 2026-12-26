@@ -10,8 +10,7 @@ import { _resetImageProviderForTests } from '../src/services/images/index.js';
 
 const app = createApp();
 
-// A real, minimal 1x1 transparent PNG — enough for file-type's magic-byte
-// sniffing to genuinely recognize it as image/png, not just a renamed file.
+// A real, minimal 1x1 transparent PNG — enough for file-type's magic-byte sniffing to genuinely recognize it as
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
   'base64',

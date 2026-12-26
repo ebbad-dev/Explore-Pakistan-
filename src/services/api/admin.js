@@ -1,7 +1,4 @@
-// Centralized client for the Phase 7 admin APIs (server/src/modules/admin).
-// Every call here hits an endpoint that requires authenticate+authorize('admin')
-// on the server — this module adds no client-side enforcement of its own,
-// since the brief is explicit that frontend route protection is UX only.
+// Centralized client for the Phase 7 admin APIs.
 
 import { API_BASE_URL, ApiError, apiFetch } from './client.js';
 import { mutateWithCsrf, getCsrfToken } from './csrf.js';
@@ -103,10 +100,7 @@ export function deleteStory(id, { signal } = {}) {
 
 // --- Images (Cloudinary, admin-only) ---
 
-// A plain multipart POST, not JSON — apiFetch always JSON.stringifies its
-// body, so this bypasses it and talks to the server the same way
-// mutateWithCsrf does (fresh CSRF token immediately before the mutation),
-// but builds the fetch call itself to send FormData.
+// A plain multipart POST, not JSON — apiFetch always JSON.stringifies its body
 export async function uploadImage(file, { signal } = {}) {
   const csrfToken = await getCsrfToken({ signal });
   const form = new FormData();
@@ -178,9 +172,7 @@ export function addSupplierEnquiryNote(id, note, { signal } = {}) {
   return mutateWithCsrf(`/admin/supplier-enquiries/${id}/notes`, { body: { note }, signal });
 }
 
-// Deliberate, explicit, admin-only action — see
-// server/src/modules/supplier-enquiries/supplierEnquiry.controller.js's
-// notifySupplierForEnquiry for why this is never triggered automatically.
+// Deliberate, explicit, admin-only action — see server/src/modules/supplier-enquiries/supplierEnquiry.controller.js's
 export function notifySupplierForEnquiry(id, { signal } = {}) {
   return mutateWithCsrf(`/admin/supplier-enquiries/${id}/notify-supplier`, { body: {}, signal });
 }
@@ -195,10 +187,7 @@ export function getAdminReview(id, { signal } = {}) {
   return apiFetch(`/admin/reviews/${id}`, { signal });
 }
 
-// Moderator identity and timestamp are set server-side from the session —
-// never sent from here (server/src/modules/reviews/review.controller.js's
-// updateReviewModerationStatus rejects them outright via its strict Zod
-// schema if they were).
+// Moderator identity and timestamp are set server-side from the session — never sent from here.
 export function publishReview(id, { signal } = {}) {
   return mutateWithCsrf(`/admin/reviews/${id}/status`, { method: 'PATCH', body: { status: 'published' }, signal });
 }
@@ -211,13 +200,7 @@ export function deleteAdminReview(id, { signal } = {}) {
   return mutateWithCsrf(`/admin/reviews/${id}`, { method: 'DELETE', signal });
 }
 
-// --- Suppliers & source evidence (Phase 11A backend, Phase 11B frontend) ---
-// Every status field below (identityStatus, governmentRegistrationStatus,
-// licenceStatus, partnershipStatus, moderationState, isPublished) is set
-// only by an explicit admin choice sent here — never inferred client-side
-// from, say, officialWebsite being non-empty. See
-// server/src/modules/suppliers/supplier.model.js for the enforcement this
-// mirrors.
+// Suppliers & source evidence Every status field below is set only by an explicit admin choice sent here
 
 export function listAdminSuppliers(params = {}, { signal } = {}) {
   return apiFetch(`/admin/suppliers${qs(params)}`, { signal });
@@ -235,9 +218,7 @@ export function updateSupplier(id, body, { signal } = {}) {
   return mutateWithCsrf(`/admin/suppliers/${id}`, { method: 'PATCH', body, signal });
 }
 
-// A separate call from updateSupplier on purpose — mirrors the server's
-// own separate /publish endpoint and schema, which is the only path that
-// can set isPublished (server/src/modules/suppliers/supplier.controller.js).
+// A separate call from updateSupplier on purpose — mirrors the server's own separate /publish endpoint and schema
 export function setSupplierPublished(id, isPublished, { signal } = {}) {
   return mutateWithCsrf(`/admin/suppliers/${id}/publish`, { method: 'PATCH', body: { isPublished }, signal });
 }
@@ -264,11 +245,7 @@ export function getAdminPayment(id, { signal } = {}) {
   return apiFetch(`/admin/payments/${id}`, { signal });
 }
 
-// Records that a refund was issued elsewhere (the provider's own
-// dashboard/support channel) — see
-// server/src/modules/memberships/membership.controller.js's
-// recordPaymentRefund comment for why this never calls a provider refund
-// API itself.
+// Records that a refund was issued elsewhere — see server/src/modules/memberships/membership.controller.js's
 export function recordPaymentRefund(id, body, { signal } = {}) {
   return mutateWithCsrf(`/admin/payments/${id}/refund`, { body, signal });
 }

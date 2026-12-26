@@ -1,14 +1,4 @@
-/*
- * X1 Hunza atlas preview (production component, src/components/AtlasPreview.jsx).
- * Parent usage, placed before the gallery:
- *   {d.id === 'hunza' && import.meta.env.VITE_FLAG_TERRAIN === 'true' && <AtlasPreview destination={d} />}
- * The component also guards itself, so it renders nothing for any other destination or flag value.
- *
- * Nothing remote is requested. Neither the renderer nor the elevation data is imported or fetched
- * until the visitor presses Explore in 3D. The poster is a local lazy image. Reduced motion or
- * save-data keeps the poster only. The viewer has no wheel, drag or pinch handling, so page scroll
- * and pinch zoom are never captured; all view changes come from the DOM buttons.
- */
+// X1 Hunza atlas preview.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { terrainAssetUrl } from './atlasAssets.js';
 
@@ -140,8 +130,7 @@ function AtlasPreviewPanel() {
     }
   }, [lite, open]);
 
-  // Lazy renderer, local data, abort and dispose. Every async step checks the cancelled flag so
-  // route changes, unmounts, closing and reopening can never apply a stale result.
+  // Lazy renderer, local data, abort and dispose.
   useEffect(() => {
     if (!active) return undefined;
     const host = hostRef.current;

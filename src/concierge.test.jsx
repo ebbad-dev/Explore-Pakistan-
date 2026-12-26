@@ -82,8 +82,7 @@ describe('Concierge conversation (Phase 10F)', () => {
     expect(screen.getByText(/straight-line distance only/)).toBeTruthy();
     expect(screen.getByText(/Based on a package starting rate\./)).toBeTruthy();
 
-    // Destination name is a real link using the server-validated slug
-    // (one per day stop referencing it, plus the destination card).
+    // Destination name is a real link using the server-validated slug.
     const destLinks = screen.getAllByRole('link', { name: 'Hunza Valley' });
     expect(destLinks.length).toBeGreaterThan(0);
     expect(destLinks.every((a) => a.getAttribute('href') === '/destinations/hunza')).toBe(true);
@@ -142,10 +141,7 @@ describe('Concierge conversation (Phase 10F)', () => {
       sendImpl: async () => {
         call += 1;
         if (call === 1) {
-          // Imported here, after this test's own vi.resetModules() call
-          // inside renderConciergePage, so this ApiError and the one
-          // main.jsx's bundled code checks via `instanceof` come from the
-          // same module registry instance.
+          // Imported here, after this test's own vi.resetModules call inside renderConciergePage
           const { ApiError } = await import('./services/api/client.js');
           throw new ApiError('Too many assistant requests. Try again later.', 429);
         }
@@ -229,9 +225,7 @@ describe('Concierge conversation (Phase 10F)', () => {
 
     send('Plan a trip to Hunza.');
     await waitFor(() => expect(screen.getByText('Here is a plan.')).toBeTruthy());
-    // Nothing in the itinerary card offers a save action to click, so
-    // simply confirming the card rendered without error is sufficient —
-    // createTrip is never wired to anything here.
+    // Nothing in the itinerary card offers a save action to click
     expect(document.querySelector('.itinerary-proposal')).toBeTruthy();
   });
 

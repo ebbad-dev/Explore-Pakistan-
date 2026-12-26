@@ -1,7 +1,4 @@
-// Notification API client (Phase 8 backend; no customer-facing frontend
-// consumed it until Phase 9H). Follows the same adapter conventions as
-// every other module here — apiFetch for reads, mutateWithCsrf for
-// mutations, no new HTTP client or state manager.
+// Notification API client.
 
 import { apiFetch } from './client.js';
 import { mutateWithCsrf } from './csrf.js';

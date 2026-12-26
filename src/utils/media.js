@@ -1,5 +1,4 @@
 // Destination photo resolution from the reviewed media manifest.
-// Extracted from src/main.jsx (Phase 1) — behavior unchanged.
 import MEDIA from '../data/destination-media.json';
 import CLOUDINARY from '../data/cloudinary-catalogue.json';
 import { DESTINATIONS } from '../data/destinations.js';

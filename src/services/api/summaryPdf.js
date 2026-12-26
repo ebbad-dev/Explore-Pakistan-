@@ -1,5 +1,4 @@
-// Enquiry summary PDF client. apiFetch only handles the JSON envelope, so this
-// file download has its own fetch; errors still surface as ApiError.
+// Enquiry summary PDF client. apiFetch only handles the JSON envelope, so this file download has its own fetch
 
 import { API_BASE_URL, ApiError } from './client.js';
 
@@ -8,8 +7,7 @@ const KINDS = {
   enquiry: { path: 'supplier-enquiries', name: 'supplier-enquiry' },
 };
 
-// Built here (not read from Content-Disposition, which cross-origin responses
-// hide) with the same allowlist as the server.
+// Built here with the same allowlist as the server.
 export function summaryPdfFilename(kind, reference) {
   const safe = /^[A-Z0-9-]{1,40}$/.test(reference) ? reference : 'summary';
   return `explore-pakistan-${KINDS[kind].name}-${safe}.pdf`;

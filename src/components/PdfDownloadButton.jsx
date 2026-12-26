@@ -5,8 +5,7 @@ export function PdfDownloadButton({ kind, id, reference, admin = false, classNam
   const [state, setState] = useState({ busy: false, error: '' });
   const request = useRef(null);
 
-  // Leaving the page, switching account or showing another record cancels the
-  // download, so a late response is never saved.
+  // Leaving the page, switching account or showing another record cancels the download, so a late response is never saved.
   useEffect(() => {
     setState({ busy: false, error: '' });
     return () => request.current?.abort();

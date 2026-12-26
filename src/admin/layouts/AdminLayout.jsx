@@ -52,8 +52,7 @@ export function AdminLayout({ children }) {
   const previousPath = useRef(pathname);
   const focusMainOnClose = useRef(false);
 
-  // While the drawer is open the page behind it is inert, so keyboard focus
-  // can never land underneath the overlay.
+  // While the drawer is open the page behind it is inert, so keyboard focus can never land underneath the overlay.
   useEffect(() => {
     mainRef.current?.toggleAttribute('inert', navOpen);
     if (!navOpen) {
@@ -95,10 +94,7 @@ export function AdminLayout({ children }) {
     }
   }, [pathname, navOpen]);
 
-  // AppShell's pathname-keyed error boundary remounts this layout on route
-  // changes. The old main can be focused and then removed; hand off focus
-  // to the newly mounted content if the SPA navigation left it on the body.
-  // Do not override an existing target or focus on a direct initial load.
+  // AppShell's pathname-keyed error boundary remounts this layout on route changes.
   useEffect(() => {
     if (navOpen || (navigationType === 'POP' && key === 'default')) return;
     const main = mainRef.current;

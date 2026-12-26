@@ -1,11 +1,6 @@
 import { Destination, DESTINATION_ENUMS } from '../../destinations/destination.model.js';
 
-// Only explicitly selected public fields — the same discipline every
-// customer-facing controller in this codebase already follows (see
-// destination.controller.js). Never a raw Mongoose document, never
-// `isPublished`/`featured`/admin-only metadata, never an image URL (kept
-// out deliberately to keep every tool result small and bounded — the
-// assistant has no way to usefully render an image in a text reply yet).
+// Only explicitly selected public fields — the same discipline every customer-facing controller in this codebase already
 function toSearchResult(d) {
   return {
     slug: d.slug,
@@ -38,19 +33,13 @@ function toDetailResult(d) {
   };
 }
 
-// `query` only ever reaches MongoDB as the operand of `$text: { $search }`
-// — never built into a `$regex` — so there is no pattern for an attacker
-// to inject or make expensive; `$text` requires (and only ever receives) a
-// plain string here, already enforced by the tool's Zod argument schema
-// before this function is ever called.
+// `query` only ever reaches MongoDB as the operand of `$text: { $search }` — never built into a `$regex`
 export async function searchDestinations({ query, region, limit }) {
   const filter = { isPublished: true };
   if (region) filter.region = region;
   if (query) filter.$text = { $search: query };
 
-  // Sorted by name, not text relevance — a stable, predictable order (the
-  // brief's explicit requirement) matters more here than relevance ranking
-  // for a small catalogue the model is already filtering with `region`.
+  // Sorted by name, not text relevance — a stable, predictable order matters more here than relevance ranking for a small
   const items = await Destination.find(filter)
     .sort({ name: 1 })
     .limit(limit)

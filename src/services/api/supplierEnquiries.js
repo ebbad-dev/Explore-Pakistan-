@@ -1,6 +1,4 @@
-// Supplier-enquiry API client (Phase 12). Mirrors bookingRequests.js
-// exactly — every call requires a signed-in session, and every mutation
-// goes through the same CSRF-then-mutate sequencing.
+// Supplier-enquiry API client.
 
 import { apiFetch } from './client.js';
 import { mutateWithCsrf, getCsrfToken } from './csrf.js';
@@ -34,8 +32,7 @@ export function cancelMySupplierEnquiry(id, reason, { signal } = {}) {
   return mutateWithCsrf(`/supplier-enquiries/${id}/cancel`, { body: { reason: reason || '' }, signal });
 }
 
-// A fresh key per *new* enquiry attempt — same pattern as
-// bookingRequests.js's newIdempotencyKey.
+// A fresh key per *new* enquiry attempt — same pattern as bookingRequests.js's newIdempotencyKey.
 export function newIdempotencyKey() {
   return (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }

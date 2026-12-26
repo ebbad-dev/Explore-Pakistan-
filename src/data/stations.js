@@ -1,6 +1,4 @@
 // The homepage's "Indus line": real places in route order from the Arabian Sea to the Khunjerab Pass.
-// Heights are approximate metres above mean sea level; `destinationId` links to the catalogue.
-// Each stop's coords are its landmark's own (Karachi: the Quaid's Mazar, 24.8753 N 67.0399 E).
 export const INDUS_LINE = Object.freeze([
   { id: 'karachi', name: 'Karachi', urdu: 'کراچی', heightM: 0, coords: { lat: 24.8753, lng: 67.0399 }, leg: 'rail', note: 'The Arabian Sea. The line starts at zero.', to: '/explore?region=sindh' },
   { id: 'makli-thatta', name: 'Makli & Thatta', urdu: 'ٹھٹھہ', heightM: 30, coords: { lat: 24.75, lng: 67.9 }, leg: 'rail', destinationId: 'makli-thatta' },

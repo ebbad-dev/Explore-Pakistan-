@@ -52,8 +52,7 @@ describe('Partners page (public)', () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByText('Adventure Hunza Tours')).toBeTruthy());
-    // The honest "not checked" labels must render, never be silently
-    // upgraded to a confident-sounding claim.
+    // The honest "not checked" labels must render, never be silently upgraded to a confident-sounding claim.
     expect(screen.queryByText(/Government record confirmed current/)).toBeNull();
     expect(screen.queryByText(/Licence current/)).toBeNull();
     expect(screen.queryByText(/internal/i)).toBeNull();

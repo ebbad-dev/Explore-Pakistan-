@@ -4,10 +4,7 @@ import { signIn, E2E_ADMIN_EMAIL, E2E_PASSWORD, uniqueSupplierName } from './hel
 
 const BACKEND = `http://localhost:${PORTS.backend}/api/v1`;
 
-// Phase 12's public read path: a supplier only ever appears on the real,
-// public /partners page once an admin has approved + published it — the
-// same real backend/frontend/DB stack supplier-workflow.spec.js uses, not
-// a mocked page.
+// Phase 12's public read path: a supplier only ever appears on the real
 test('a published supplier appears honestly on the public /partners page; a draft never does', async ({ page, browser }) => {
   const supplierName = uniqueSupplierName('Shimshal River Guides');
 
@@ -30,8 +27,7 @@ test('a published supplier appears honestly on the public /partners page; a draf
   await adminPage.getByRole('button', { name: 'Publish' }).click();
   await expect(adminPage.getByText('Supplier published.')).toBeVisible();
 
-  // Published: now visible publicly, with its honest default statuses —
-  // never a false "verified" claim for a record with no real evidence.
+  // Published: now visible publicly, with its honest default statuses
   await page.goto('/partners');
   await page.getByLabel('Search partners').fill(supplierName);
   await expect(page.getByText(supplierName)).toBeVisible();

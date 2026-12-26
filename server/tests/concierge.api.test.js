@@ -173,8 +173,7 @@ describe('POST /api/v1/concierge/chat', () => {
 
   describe('missing configuration', () => {
     it('returns 503 when the provider is not configured', async () => {
-      // No _setAiProviderForTests override and no GROQ_API_KEY — the real
-      // unconfigured provider is selected.
+      // No _setAiProviderForTests override and no GROQ_API_KEY — the real unconfigured provider is selected.
       const agent = request.agent(app);
       const csrf = await getCsrf(agent);
       const res = await agent.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Hi' });
@@ -251,11 +250,7 @@ describe('POST /api/v1/concierge/chat', () => {
   });
 
   describe('rate limiting (isolated limiter configuration — not the shared test-env app)', () => {
-    // The real route skips rate limiting under NODE_ENV=test (see
-    // concierge.routes.js's skipInTests), for the same reason every other
-    // rate-limited route in this app does — so this builds the identical
-    // configuration in isolation, with the skip removed, to prove the
-    // throttle itself works without making the rest of this file flaky.
+    // The real route skips rate limiting under NODE_ENV=test
     it('returns 429 once the per-IP limit is exceeded, with a clear message', async () => {
       const isolated = express();
       isolated.use(rateLimit({
@@ -285,12 +280,7 @@ describe('POST /api/v1/concierge/chat', () => {
       }
     });
 
-    // Phase 10G: the real limiter's keyGenerator is
-    // `(req) => req.session?.userId ? 'user:'+userId : req.ip` — built in
-    // isolation here (same reasoning as above) to prove the two tiers are
-    // actually independent: a signed-in identity gets its own bucket
-    // regardless of which IP it connects from, and different IPs never
-    // share a guest bucket with a signed-in account.
+    // The real limiter's keyGenerator is ` => req.session?.userId ?
     it('gives a signed-in session identity its own bucket, independent of IP (per-account limiting)', async () => {
       const isolated = express();
       isolated.use((req, res, next) => { req.session = { userId: req.headers['x-test-user-id'] || undefined }; next(); });

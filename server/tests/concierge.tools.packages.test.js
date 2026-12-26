@@ -53,8 +53,7 @@ describe('Concierge package tools', () => {
 
     it('escapes regex special characters in the query so a crafted pattern cannot alter matching', async () => {
       await packageFixture();
-      // A classic ReDoS/regex-injection probe — must be treated as a
-      // literal string with no match, never evaluated as a pattern.
+      // A classic ReDoS/regex-injection probe — must be treated as a literal string with no match, never evaluated as a pattern.
       const result = await searchPackages({ query: '(a+)+$', limit: 5 });
       expect(result.items).toEqual([]);
     });
@@ -111,8 +110,7 @@ describe('Concierge package tools', () => {
     it('never fabricates a missing price — the schema guarantees one, and the real stored value is always returned', async () => {
       await packageFixture({ priceAmount: 0 });
       const result = await getPackageDetails({ slug: 'hunza-trek' });
-      // A real stored 0 is returned faithfully, never coerced to a
-      // different "missing" representation.
+      // A real stored 0 is returned faithfully, never coerced to a different "missing" representation.
       expect(result.package.priceAmount).toBe(0);
     });
   });

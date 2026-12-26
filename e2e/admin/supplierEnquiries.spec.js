@@ -4,10 +4,7 @@ import { signIn, E2E_ADMIN_EMAIL, E2E_TRAVELER_EMAIL, E2E_PASSWORD, uniqueSuppli
 
 const BACKEND = `http://localhost:${PORTS.backend}/api/v1`;
 
-// Phase 12 — the full supplier-enquiry lifecycle through the real
-// frontend, backend and database: a traveler sends an enquiry from the
-// public /partners page, an admin sees and acts on it, and the traveler
-// sees the update. Never a confirmed booking anywhere in this flow.
+// The full supplier-enquiry lifecycle through the real frontend, backend and database
 test('a traveler enquiry reaches the admin, who acknowledges it; the traveler sees the update', async ({ page, browser }) => {
   const supplierName = uniqueSupplierName('Shimshal River Guides');
 
@@ -73,8 +70,7 @@ test('a traveler enquiry reaches the admin, who acknowledges it; the traveler se
   await expect(travelerDialog.getByText('We are reviewing your enquiry and will be in touch.')).toBeVisible();
   await expect(travelerDialog.getByRole('definition').filter({ hasText: 'Acknowledged' })).toBeVisible();
 
-  // The admin API still requires a real admin session — `page` is signed
-  // in as the traveler here, so a real but non-admin session gets 403.
+  // The admin API still requires a real admin session — `page` is signed in as the traveler here
   const asTravelerSession = await page.request.get(`${BACKEND}/admin/supplier-enquiries`);
   expect(asTravelerSession.status()).toBe(403);
 
@@ -94,9 +90,7 @@ test('a non-admin cannot reach the admin supplier-enquiry API, and a draft suppl
 
   await signIn(page, E2E_TRAVELER_EMAIL, E2E_PASSWORD);
 
-  // A direct API attempt against the still-draft supplier is rejected —
-  // the public endpoint never confirms a draft record's existence, so the
-  // enquiry create path 404s the same way.
+  // A direct API attempt against the still-draft supplier is rejected
   const csrfRes = await page.request.get(`${BACKEND}/auth/csrf-token`);
   const { data: { csrfToken } } = await csrfRes.json();
   const res = await page.request.post(`${BACKEND}/supplier-enquiries`, {
@@ -108,9 +102,7 @@ test('a non-admin cannot reach the admin supplier-enquiry API, and a draft suppl
   });
   expect(res.status()).toBe(404);
 
-  // `page` is now signed in as the traveler (page.request shares the
-  // browser context's cookies) — a real but non-admin session is rejected
-  // with 403, never the 401 an anonymous caller would get.
+  // `page` is now signed in as the traveler — a real but non-admin session is rejected with 403
   const asTraveler = await page.request.get(`${BACKEND}/admin/supplier-enquiries`);
   expect(asTraveler.status()).toBe(403);
 

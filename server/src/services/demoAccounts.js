@@ -1,12 +1,4 @@
-// The two public demo logins the boarding drawer offers ("Fill in a demo account"), so reviewers can
-// enter the site, and the administration area, without registering and verifying an email address.
-//
-// They are created on a demo deployment only: a local development server, a server whose public URL
-// is a staging one, or any server started with DEMO_ACCOUNTS=on. DEMO_ACCOUNTS=off always wins, and a
-// production server that is not staging never gets them unless it asks. The work is idempotent and
-// additive: it uses the existing User model (no schema change), creates an account only when its email
-// is free, and touches no other document. Because the passwords are published on the sign-in page, a
-// visitor could change one or suspend an account; each start puts the two accounts back as listed.
+// The two public demo logins the boarding drawer offers, so reviewers can enter the site, and the administration area
 import argon2 from 'argon2';
 import { User } from '../modules/users/user.model.js';
 

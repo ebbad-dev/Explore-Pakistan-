@@ -5,26 +5,18 @@ import { validateItineraryResult } from './itinerarySchema.js';
 
 const genId = (prefix) => `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 
-// A long-journey threshold, not a real travel-time calculation — mirrors
-// the original frontend concierge's own threshold exactly
-// (src/utils/domain.js's buildItinerary(), `km > 250`). Only ever used to
-// decide *whether* to insert a dedicated, honestly-labeled travel day —
-// never presented to the user as a verified distance or duration.
+// A long-journey threshold, not a real travel-time calculation
 const LONG_JOURNEY_KM_THRESHOLD = 250;
 
 function pickHighlights(destination, excludeTerms) {
   const all = destination.highlights?.length ? destination.highlights : [destination.tagline || destination.name];
   if (!excludeTerms.length) return all;
   const filtered = all.filter((h) => !excludeTerms.some((term) => h.toLowerCase().includes(term.toLowerCase())));
-  // Never leaves a destination with zero content to describe just because
-  // every highlight happened to match an exclusion — falls back to the
-  // destination's own name/tagline rather than fabricating an activity.
+  // Never leaves a destination with zero content to describe just because every highlight happened to match an exclusion
   return filtered.length ? filtered : [destination.tagline || destination.name];
 }
 
-// Prefers a highlight matching a stated interest, best-effort — this only
-// ever reorders real, already-filtered highlight text; it never invents
-// new content.
+// Prefers a highlight matching a stated interest, best-effort — this only ever reorders real
 function prioritizeByInterest(highlights, interests) {
   if (!interests.length) return highlights;
   const matchIndex = highlights.findIndex((h) => interests.some((i) => h.toLowerCase().includes(i.toLowerCase())));
@@ -52,12 +44,7 @@ function buildDestinationDays(destinations, totalDays, excludeTerms, interests) 
   return days.slice(0, Math.max(totalDays, 1));
 }
 
-// Builds the canonical budget block (brief §11) — never computed here
-// from invented figures. `amount` is only ever the user-stated target
-// they mentioned, carried through as an unverified figure, explicitly
-// marked `isEstimate: true`; this tool does not call calculate_trip_budget
-// itself (the model calls that separately when it has real package
-// prices to combine), so it never claims a confirmed total of its own.
+// Builds the canonical budget block — never computed here from invented figures.
 function buildBudgetBlock(budgetAmount) {
   if (budgetAmount === undefined || budgetAmount === null) return null;
   return {
@@ -89,8 +76,7 @@ export async function buildItinerary({ destinationSlugs, days, origin, travelerC
   const interestTerms = interests || [];
   const travelers = travelerCount ?? 2;
 
-  // Resolve the starting city against the small, known list only — never
-  // guesses coordinates for an unrecognized place name (brief §7).
+  // Resolve the starting city against the small, known list only — never guesses coordinates for an unrecognized place name.
   const city = resolveTravelCity(origin);
   let remainingDays = days;
   const resultDays = [];
@@ -112,10 +98,7 @@ export async function buildItinerary({ destinationSlugs, days, origin, travelerC
   }
 
   resultDays.push(...buildDestinationDays(ordered, Math.max(1, remainingDays), excludeTerms, interestTerms));
-  // The travel day (if any) counts toward `days`, so the total must still
-  // equal the requested duration exactly — trims or pads the destination
-  // portion rather than ever returning a day count that silently
-  // disagrees with what was asked for.
+  // The travel day counts toward `days`, so the total must still equal the requested duration exactly
   while (resultDays.length > days) resultDays.pop();
   while (resultDays.length < days) {
     const last = ordered[ordered.length - 1];
@@ -139,11 +122,7 @@ export async function buildItinerary({ destinationSlugs, days, origin, travelerC
     travelNotice,
   };
 
-  // Never lets a partially-invalid itinerary escape — if construction
-  // above has a bug, this throws and the tool registry's own catch-all
-  // reports a safe failure, rather than returning malformed data as if it
-  // were a success (brief §8's "do not return a partially invalid
-  // itinerary").
+  // Never lets a partially-invalid itinerary escape — if construction above has a bug
   const itinerary = validateItineraryResult(candidate);
 
   return {

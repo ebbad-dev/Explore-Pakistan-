@@ -1,7 +1,4 @@
-// Owner-only document centre: printable detail summaries and PDF downloads of
-// the signed-in traveller's own inquiries and enquiries. Uses owner endpoints
-// only; it creates no records, receipts or bookings.
-// Session state arrives as props, which avoids an import cycle with main.jsx.
+// Owner-only document centre: printable detail summaries and PDF downloads of the signed-in traveller's own inquiries and
 
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';

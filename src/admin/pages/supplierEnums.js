@@ -1,10 +1,4 @@
-// Mirrors server/src/modules/suppliers/supplier.model.js and
-// server/src/modules/evidence/sourceEvidence.model.js's exported enum id
-// arrays exactly — kept local to the Supplier admin pages rather than in
-// src/utils/domain.js, since nothing else in the frontend needs them (same
-// convention PackageFormPage.jsx uses for PACKAGE_ENUMS). The server is
-// the only real enforcement; a label or tone wrong here is a display bug,
-// never a way to bypass what the server accepts.
+// Mirrors server/src/modules/suppliers/supplier.model.js and server/src/modules/evidence/sourceEvidence.model.js's
 
 export const BUSINESS_TYPE_LABEL = {
   tour_operator: 'Tour operator',
@@ -16,8 +10,7 @@ export const BUSINESS_TYPE_LABEL = {
   other: 'Other',
 };
 
-// tone: how alarming/reassuring this value should look. 'neutral' is the
-// honest default for "not yet checked" — it must never look reassuring.
+// tone: how alarming/reassuring this value should look.
 export const IDENTITY_STATUS = {
   not_independently_verified: { label: 'Not independently verified', tone: 'neutral' },
   single_source_only: { label: 'Single source only', tone: 'warning' },

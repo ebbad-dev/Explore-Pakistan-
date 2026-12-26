@@ -22,8 +22,7 @@ const client = (c) => new OAuth2Client(c.clientId,c.clientSecret,c.redirectUri);
 const redirect = (res, status) => res.redirect(303, new URL(status ? '/account?oauth='+status : '/account',env.appPublicUrl).toString());
 const deny = () => { throw new Error('Google identity cannot be linked automatically.'); };
 
-// Google is authoritative for Gmail and managed Workspace addresses. For other
-// emails a separate ownership proof is required; do not offer automatic linking.
+// Google is authoritative for Gmail and managed Workspace addresses.
 export function normalizeGoogleIdentity(payload, nonce) {
   if (!payload || !equal(payload.nonce,nonce) || payload.email_verified !== true ||
       typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 255 ||
@@ -43,15 +42,13 @@ export async function resolveGoogleUser(identity) {
   }
   user = await User.findOne({email:identity.email}).select('+googleSubject');
   if (user) {
-    // Never let a verified Google identity take over an unverified password
-    // account, a privileged account, or an account linked to another subject.
+    // Never let a verified Google identity take over an unverified password account, a privileged account
     if (user.role !== 'traveler' || user.accountStatus !== 'active' || !user.emailVerified || user.googleSubject) deny();
     const linked = await User.findOneAndUpdate({_id:user._id, role:'traveler',accountStatus:'active',emailVerified:true,googleSubject:{$exists:false}},{$set:{googleSubject:identity.sub}},{returnDocument:'after'});
     if (!linked) deny();
     return linked;
   }
-  // A random unknown password preserves the existing password schema and
-  // allows the normal verified email password-reset flow if desired later.
+  // A random unknown password preserves the existing password schema and allows the normal verified email password-reset
   return User.create({name:identity.name,email:identity.email,emailVerified:true,googleSubject:identity.sub,passwordHash:await argon2.hash(random(),{type:argon2.argon2id})});
 }
 

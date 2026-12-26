@@ -1,5 +1,4 @@
 // Taxonomy & enum constants used across filters, quiz and concierge.
-// Extracted from src/main.jsx (Phase 1 modularization) — behavior unchanged.
 import { Car, Clock, Footprints, Landmark, Leaf, MapPin, Mountain, Snowflake, Sun, Trees, Users, Utensils, Waves } from 'lucide-react';
 
 export const REGIONS = [

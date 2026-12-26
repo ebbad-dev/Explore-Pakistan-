@@ -5,12 +5,7 @@ import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { recordAuditLog } from '../admin/auditLog.service.js';
 import { escapeRegex } from '../../utils/escapeRegex.js';
 
-// Every field a PATCH is allowed to touch in one ordinary update. Note
-// what is NOT here: `isPublished`. Publishing has its own dedicated
-// endpoint/schema (publishSupplier) so that promoting a record to public
-// is always a deliberate, separately-audited action, never a side effect
-// of an admin editing, say, a phone number — matching brief §13's "no
-// automatic promotion between these states."
+// Every field a PATCH is allowed to touch in one ordinary update.
 const ADMIN_FIELDS = [
   'canonicalName', 'alternativeNames', 'businessType', 'location', 'publicContactMethods',
   'officialWebsite', 'publicSocialProfiles', 'identityStatus', 'governmentRegistrationStatus',
@@ -24,16 +19,7 @@ function pickSupplierFields(body) {
   return picked;
 }
 
-// What a public visitor is shown, Phase 12's first public supplier read
-// path (none existed before — see the model's own isPublished comment).
-// Deliberately excludes internalNotes (admin-eyes-only by design),
-// moderationState/publicationEligibility (internal workflow states, not
-// consumer-facing), and evidenceRefs/licenceIdentifiers.evidenceRef (raw
-// SourceEvidence _ids, not public reading material). identityStatus,
-// governmentRegistrationStatus, licenceStatus and partnershipStatus ARE
-// shown — honestly reporting what is and isn't independently verified is
-// the entire point of this project's data-integrity model, not something
-// to hide from the person the honesty is for.
+// What a public visitor is shown, Phase 12's first public supplier read path.
 function toPublicSupplier(doc) {
   return {
     _id: doc._id,
@@ -43,9 +29,7 @@ function toPublicSupplier(doc) {
     location: doc.location,
     publicContactMethods: doc.publicContactMethods,
     officialWebsite: doc.officialWebsite,
-    // Only ever surfaces a social profile an admin has actually opened and
-    // confirmed belongs to this business — never one merely seen linked
-    // somewhere (see socialProfileSchema's own comment on this exact point).
+    // Only ever surfaces a social profile an admin has actually opened and confirmed belongs to this business
     publicSocialProfiles: (doc.publicSocialProfiles || []).filter((p) => p.independentlyVerified),
     identityStatus: doc.identityStatus,
     governmentRegistrationStatus: doc.governmentRegistrationStatus,
@@ -81,9 +65,7 @@ export const listPublicSuppliers = asyncHandler(async (req, res) => {
 
 export const getPublicSupplier = asyncHandler(async (req, res) => {
   const doc = await Supplier.findOne({ _id: req.params.id, isPublished: true }).lean();
-  // Same shape as getPackageBySlug: a draft/unpublished id and a
-  // genuinely nonexistent one both produce a plain 404, never leaking
-  // whether an unpublished record exists at all.
+  // Same shape as getPackageBySlug: a draft/unpublished id and a genuinely nonexistent one both produce a plain 404
   if (!doc) throw new ApiError(404, 'Supplier not found.');
   ok(res, toPublicSupplier(doc));
 });
@@ -146,11 +128,7 @@ export const updateSupplier = asyncHandler(async (req, res) => {
   ok(res, supplier.toObject(), 'Supplier updated.');
 });
 
-// The one action that can set isPublished=true. The model's own
-// enforceModerationGate hook is the real backstop (it runs no matter what
-// calls .save()), but this endpoint also checks it explicitly first so a
-// caller gets a clear 409 instead of a generic validation error, and so
-// publishing is always its own distinctly-audited action.
+// The one action that can set isPublished=true.
 export const publishSupplier = asyncHandler(async (req, res) => {
   const supplier = await Supplier.findById(req.params.id);
   if (!supplier) throw new ApiError(404, 'Supplier not found.');
@@ -170,11 +148,7 @@ export const publishSupplier = asyncHandler(async (req, res) => {
   ok(res, supplier.toObject(), supplier.isPublished ? 'Supplier published.' : 'Supplier unpublished.');
 });
 
-// Attaches either an existing SourceEvidence (by id) or a freshly-created
-// one, in a single call — the smallest useful surface for the common case
-// (brief §12.D). A SourceEvidence document is never deleted here, and
-// never assumed to speak to every field of the supplier it's attached to
-// (brief §11A.A) — this endpoint only records the link.
+// Attaches either an existing SourceEvidence or a freshly-created one, in a single call
 export const attachSupplierEvidence = asyncHandler(async (req, res) => {
   const supplier = await Supplier.findById(req.params.id);
   if (!supplier) throw new ApiError(404, 'Supplier not found.');
@@ -198,15 +172,12 @@ export const attachSupplierEvidence = asyncHandler(async (req, res) => {
     summary: `Attached evidence "${evidence.sourceName}" to supplier "${supplier.canonicalName}".`,
     metadata: { evidenceId: evidence._id },
   });
-  // Without this, the response's evidenceRefs are raw ObjectIds, not the
-  // evidence documents the admin UI's evidence list renders fields from.
+  // Without this, the response's evidenceRefs are raw ObjectIds
   const populated = await Supplier.findById(supplier._id).populate('evidenceRefs');
   ok(res, { supplier: populated.toObject(), evidence: evidence.toObject() }, 'Evidence attached.', alreadyLinked ? 200 : 201);
 });
 
-// Detaches the reference only — the SourceEvidence document itself is
-// left untouched, since another supplier may also reference it (brief
-// §11A.A: "One source may support several business records").
+// Detaches the reference only — the SourceEvidence document itself is left untouched
 export const detachSupplierEvidence = asyncHandler(async (req, res) => {
   const supplier = await Supplier.findById(req.params.id);
   if (!supplier) throw new ApiError(404, 'Supplier not found.');
@@ -221,8 +192,7 @@ export const detachSupplierEvidence = asyncHandler(async (req, res) => {
     summary: `Detached evidence from supplier "${supplier.canonicalName}".`,
     metadata: { evidenceId: req.params.evidenceId },
   });
-  // Same reason as attachSupplierEvidence above: the UI's evidence list
-  // needs populated documents, not raw ObjectIds, for its remaining refs.
+  // Same reason as attachSupplierEvidence above: the UI's evidence list needs populated documents, not raw ObjectIds
   const populated = await Supplier.findById(supplier._id).populate('evidenceRefs');
   ok(res, populated.toObject(), 'Evidence detached.');
 });

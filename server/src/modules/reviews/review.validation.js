@@ -2,10 +2,7 @@ import { z } from 'zod';
 
 const objectIdPattern = /^[0-9a-fA-F]{24}$/;
 
-// .strict() throughout — userId/destinationId/status/moderation/average
-// rating or any other internal field is rejected outright (400), never
-// silently dropped. The only destination reference accepted is a plain
-// slug string; the server resolves the real document itself.
+// .strict throughout — userId/destinationId/status/moderation/average rating or any other internal field is rejected
 export const createReviewSchema = z
   .object({
     destinationSlug: z.string().trim().min(1).max(200),
@@ -54,13 +51,7 @@ export const listAdminReviewsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).optional().default(20),
 });
 
-// Only the two statuses an administrator can actually move a review to —
-// 'pending' is never a valid target here, matching the brief's transition
-// table. `.strict()` so moderatedByAdminId/moderatedAt/userId/destinationId/
-// moderation/createdAt/updatedAt are rejected outright, never silently
-// dropped. A rejection reason is mandatory, non-whitespace, and capped at
-// 500 chars — `.trim()` runs before `.min(1)`, so a whitespace-only reason
-// becomes an empty string and is caught by the same check as an absent one.
+// Only the two statuses an administrator can actually move a review to — 'pending' is never a valid target here
 export const updateReviewModerationStatusSchema = z
   .object({
     status: z.enum(['published', 'rejected']),

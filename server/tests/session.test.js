@@ -1,9 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 
-// Full cookie-issuance / Mongo-persistence behavior is exercised end-to-end
-// once a real route writes to req.session (login, Milestone C) — this file
-// covers createSessionMiddleware()'s own setup logic in isolation.
+// Full cookie-issuance / Mongo-persistence behavior is exercised end-to-end once a real route writes to req.session
 
 describe('createSessionMiddleware', () => {
   let mongod;

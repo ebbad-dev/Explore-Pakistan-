@@ -34,20 +34,14 @@ function assistantToolMessage(toolCalls) {
   };
 }
 
-// A scripted fake provider: each call in `turns` is returned in order on
-// successive generateReply() invocations, so a test can script exactly
-// "model asks for tool X" then "model finishes with text Y" without a
-// real network call.
+// A scripted fake provider: each call in `turns` is returned in order on successive generateReply invocations
 function scriptedProvider(turns) {
   let i = 0;
   const calls = [];
   return {
     name: 'fake',
     generateReply: async (args) => {
-      // Snapshot `messages` at call time — concierge.service.js mutates
-      // the same array in place after this call returns, so capturing it
-      // by reference would let a later push rewrite what an earlier call
-      // appears to have received.
+      // Snapshot `messages` at call time — concierge.service.js mutates the same array in place after this call returns
       calls.push({ ...args, messages: [...args.messages] });
       const turn = turns[Math.min(i, turns.length - 1)];
       i += 1;
@@ -86,9 +80,7 @@ describe('Concierge model/tool orchestration', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.reply).toBe('Hunza Valley looks great for mountains and peace.');
     expect(provider._calls).toHaveLength(2);
-    // The second call's message array must include the assistant's own
-    // tool_calls message and a matching tool-role result, both grounded
-    // in the real destination that was actually found.
+    // The second call's message array must include the assistant's own tool_calls message and a matching tool-role result
     const secondCallMessages = provider._calls[1].messages;
     const toolResultMessage = secondCallMessages.find((m) => m.role === 'tool');
     expect(toolResultMessage.content).toContain('hunza-valley');
@@ -150,8 +142,7 @@ describe('Concierge model/tool orchestration', () => {
   });
 
   it('enforces the maximum provider-call limit and never loops unboundedly', async () => {
-    // A pathological provider that always wants to call a tool again,
-    // forever, if allowed to.
+    // A pathological provider that always wants to call a tool again, forever, if allowed to.
     const provider = scriptedProvider([
       toolTurn([toolCall('call_1', 'search_destinations', {})]),
       toolTurn([toolCall('call_2', 'search_destinations', {})]),
@@ -181,8 +172,7 @@ describe('Concierge model/tool orchestration', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.reply).toMatch(/wasn't able to finish|narrow down/i);
-    // Stops immediately after the batch that exceeded the limit — never
-    // calls the model a second time to "continue spending" requests.
+    // Stops immediately after the batch that exceeded the limit
     expect(provider._calls.length).toBe(1);
   });
 
@@ -217,9 +207,7 @@ describe('Concierge model/tool orchestration', () => {
     });
 
     expect(res.status).toBe(200);
-    // The tools list sent to the provider on every call is always the
-    // same fixed, server-defined set — nothing from `history` content
-    // can add to it, because it is never read to build that list at all.
+    // The tools list sent to the provider on every call is always the same fixed, server-defined set
     const toolNamesSent = provider._calls[0].tools.map((t) => t.function.name);
     expect(toolNamesSent).not.toContain('run_sql');
     expect(toolNamesSent.sort()).toEqual([

@@ -16,8 +16,7 @@ export const supplierEnquiryRouter = Router();
 // Ahead of authentication so that errors are uncacheable too.
 supplierEnquiryRouter.use('/:id/summary.pdf', noStore);
 
-// No guest enquiries — matches every other authenticated-only customer
-// resource here (Trip, BookingRequest, Favorite).
+// No guest enquiries — matches every other authenticated-only customer resource here.
 supplierEnquiryRouter.use(authenticate);
 
 supplierEnquiryRouter.get('/:id/summary.pdf', validate(supplierEnquiryIdParamSchema, 'params'), downloadMySupplierSummary);

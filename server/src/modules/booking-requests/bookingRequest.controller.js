@@ -10,10 +10,7 @@ import { emailService } from '../../services/email/index.js';
 import { env } from '../../config/env.js';
 import { escapeRegex } from '../../utils/escapeRegex.js';
 
-// Email-provider failure must never roll back or fail the real request
-// it's describing (brief §17) — the request/status change has already
-// been saved before this runs. Mirrors recordAuditLog/createNotification's
-// write-and-move-on philosophy: catch, log, move on.
+// Email-provider failure must never roll back or fail the real request it's describing
 async function safeSendEmail(sendFn) {
   try {
     await sendFn();
@@ -22,12 +19,7 @@ async function safeSendEmail(sendFn) {
   }
 }
 
-// Maps a new booking status to the notification it generates — kept in
-// one place so every status-driven notification (customer cancellation
-// included) has a consistent type/title. The message is always the real,
-// specific text already written for that event (the customer-visible
-// statusHistory message for admin-driven changes; a fixed, accurate
-// sentence for the two customer-driven events), never a generic one.
+// Maps a new booking status to the notification it generates
 const STATUS_NOTIFICATION_TYPES = {
   under_review: 'booking.under_review',
   operator_contacted: 'booking.operator_contacted',
@@ -68,9 +60,7 @@ export const createBookingRequest = asyncHandler(async (req, res) => {
   }
   const idempotencyKey = rawKey ? String(rawKey) : null;
 
-  // Replaying the same key for the same user returns the original request
-  // untouched — no second request, no second round of notifications/
-  // emails once those are wired up (brief §6).
+  // Replaying the same key for the same user returns the original request untouched — no second request
   if (idempotencyKey) {
     const existing = await BookingRequest.findOne({ userId: req.user._id, idempotencyKey }).select('-adminNotes');
     if (existing) {
@@ -81,10 +71,7 @@ export const createBookingRequest = asyncHandler(async (req, res) => {
 
   const body = req.body;
 
-  // The backend resolves and snapshots the package itself — nothing about
-  // price, operator, or publication status is ever accepted from the
-  // client (brief §5). A package that isn't published, or that the
-  // operator has marked unavailable, cannot be inquired about.
+  // The backend resolves and snapshots the package itself — nothing about price, operator
   const pkg = await Package.findOne({ slug: body.packageSlug, isPublished: true });
   if (!pkg) throw new ApiError(404, `No package found for "${body.packageSlug}".`);
   if (pkg.availabilityStatus === 'unavailable') {
@@ -92,9 +79,7 @@ export const createBookingRequest = asyncHandler(async (req, res) => {
   }
 
   let doc;
-  // generateRequestNumber() is collision-resistant, not collision-proof —
-  // retry a handful of times on the astronomically unlikely unique-index
-  // violation rather than ever surfacing it to the customer as a 500.
+  // generateRequestNumber is collision-resistant, not collision-proof
   for (let attempt = 0; attempt < 5 && !doc; attempt += 1) {
     try {
       doc = await BookingRequest.create({
@@ -131,9 +116,7 @@ export const createBookingRequest = asyncHandler(async (req, res) => {
     summary: `Created booking inquiry ${doc.requestNumber} for "${pkg.title}".`,
   });
 
-  // Only reached on an actual new document — the idempotent-replay branch
-  // above returns before this, so a retried submission never creates a
-  // second notification (brief §6/§16).
+  // Only reached on an actual new document — the idempotent-replay branch above returns before this
   await createNotification({
     userId: req.user._id,
     type: 'booking.received',
@@ -165,9 +148,7 @@ export const listMyBookingRequests = asyncHandler(async (req, res) => {
 
 export const getMyBookingRequest = asyncHandler(async (req, res) => {
   const doc = await BookingRequest.findOne({ _id: req.params.id, userId: req.user._id }).select('-adminNotes');
-  // Identical 404 whether the id doesn't exist or belongs to someone else —
-  // same cross-user-isolation pattern as Trip/Favorite (never a 403, which
-  // would confirm the id is valid and just not theirs).
+  // Identical 404 whether the id doesn't exist or belongs to someone else
   if (!doc) throw new ApiError(404, 'Booking request not found.');
   ok(res, toCustomerBookingRequest(doc));
 });
@@ -250,11 +231,7 @@ export const getAdminBookingRequest = asyncHandler(async (req, res) => {
   ok(res, doc);
 });
 
-// The only way any request ever reaches 'confirmed' — genuine operator
-// confirmation details are required in the same request body, never
-// implied by merely viewing the request or a prior status change (brief
-// §9). Every transition is checked against the explicit, server-side-only
-// matrix; the frontend/admin UI never gets to assign an arbitrary status.
+// The only way any request ever reaches 'confirmed' — genuine operator confirmation details are required in the same
 export const updateBookingRequestStatus = asyncHandler(async (req, res) => {
   const doc = await BookingRequest.findById(req.params.id);
   if (!doc) throw new ApiError(404, 'Booking request not found.');
@@ -313,9 +290,7 @@ export const updateBookingRequestStatus = asyncHandler(async (req, res) => {
   ok(res, doc.toObject(), 'Status updated.');
 });
 
-// Private — this is the admin detail view, so adminNotes stays in the
-// response; nothing about this endpoint is ever reachable from a
-// customer-facing route.
+// Private — this is the admin detail view, so adminNotes stays in the response
 export const addBookingRequestNote = asyncHandler(async (req, res) => {
   const doc = await BookingRequest.findById(req.params.id);
   if (!doc) throw new ApiError(404, 'Booking request not found.');

@@ -1,8 +1,4 @@
-// Seeds the two public demo logins the sign-in drawer offers (a traveller and an administrator), so
-// reviewers can enter the site without registering and verifying an email address. The same work runs
-// at server start on a demo deployment (services/demoAccounts.js); this script does it on demand.
-//
-// Run from server/:  node src/scripts/seedDemoUser.js     (reads MONGODB_URI like the server does)
+// Seeds the two public demo logins the sign-in drawer offers
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { DEMO_ACCOUNTS, ensureDemoAccounts } from '../services/demoAccounts.js';

@@ -1,5 +1,4 @@
 // Syncs a slice of state to localStorage under a versioned, namespaced key.
-// Extracted from src/main.jsx (Phase 1) — behavior unchanged.
 import { useState, useEffect } from 'react';
 import { storage } from '../utils/storage.js';
 

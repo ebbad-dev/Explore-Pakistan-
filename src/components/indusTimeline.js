@@ -1,15 +1,11 @@
-// Pure scroll timeline for the homepage Indus ride: shared by the 3D scene and the DOM overlay so the
-// camera, the station board's height readout and the captions can never disagree.
+// Pure scroll timeline for the homepage Indus ride: shared by the 3D scene and the DOM overlay so the camera
 import { INDUS_LINE } from '../data/stations.js';
 
 export const INTRO = 0.08;
-// Share of the intro over which the station board scales out from its O until the window fills the
-// screen; the camera's dive from high over the sea onto the first station spans the whole intro.
+// Share of the intro over which the station board scales out from its O until the window fills the screen
 export const DIVE_OPEN = 0.6;
 export const OUTRO = 0.05;
 // Each station holds the camera for a long beat: a swoop down from the air, then a slow walk-round at eye level.
-// The hops between get about half the scroll: lift-off, the climb through the cloud deck, the crossing above
-// it and the descent all need room to breathe.
 export const DWELL = 0.05;
 const LOW_BONUS = 0.16; // extra travel weight for a hop flown low
 
@@ -38,8 +34,7 @@ export function buildTimeline(stops = INDUS_LINE) {
     segs.push({ type: 'dwell', index: i, start: t, end: t + DWELL });
     t += DWELL;
     if (i < n - 1) {
-      // Half the travel time is shared evenly (every hop gets its cloud crossing), half follows the distance;
-      // a hop flown low (down a valley rather than over the cloud) gets extra time to take it in.
+      // Half the travel time is shared evenly, half follows the distance; a hop flown low gets extra time to take it in.
       const len = (travelTotal * weights[i]) / weightSum;
       segs.push({ type: 'travel', index: i, start: t, end: t + len });
       t += len;

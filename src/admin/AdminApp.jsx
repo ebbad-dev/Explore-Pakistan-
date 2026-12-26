@@ -27,12 +27,7 @@ import { PaymentDetailPage } from './pages/PaymentDetailPage.jsx';
 import { ReportsExportPage } from './pages/ReportsExportPage.jsx';
 import './admin.css';
 
-// Frontend route protection is UX only — every admin API call this area
-// makes is independently rejected server-side unless the session's user
-// actually has role 'admin' (authenticate + authorize('admin'), see
-// server/src/modules/admin/admin.routes.js). This guard only avoids
-// flashing admin UI at a signed-out or non-admin visitor; it enforces
-// nothing by itself.
+// Frontend route protection is UX only — every admin API call this area makes is independently rejected server-side
 function RequireAdmin({ profile, children }) {
   if (!profile.signedIn) {
     return (
@@ -55,9 +50,7 @@ function RequireAdmin({ profile, children }) {
   return children;
 }
 
-// Rendered directly by src/main.jsx's AppShell (not nested under a
-// <Route path="/admin/*">), so the <Routes> below match against the full
-// browser pathname rather than a stripped-prefix remainder.
+// Rendered directly by src/main.jsx's AppShell, so the <Routes> below match against the full browser pathname rather than
 export function AdminApp({ profile }) {
   const { toasts, notify, dismissToast } = useToasts();
 

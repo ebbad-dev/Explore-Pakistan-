@@ -2,9 +2,7 @@ import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
-// Mirrors the taxonomy enums in src/data/taxonomy.js (frontend). Kept as a
-// plain validated string rather than a Mongo ref — these are a small, slow-
-// changing taxonomy, not user data; see docs/PROJECT_AUDIT.md §13.
+// Mirrors the taxonomy enums in src/data/taxonomy.js.
 const REGION_IDS = ['gilgit-baltistan', 'khyber-pakhtunkhwa', 'punjab', 'sindh', 'balochistan', 'ajk', 'islamabad'];
 const CATEGORY_IDS = ['mountains', 'lakes', 'valleys', 'heritage', 'culture', 'food', 'city', 'trekking', 'desert', 'coast', 'wildlife', 'road-trip', 'day-trip'];
 const SEASON_IDS = ['spring', 'summer', 'autumn', 'winter'];
@@ -18,8 +16,7 @@ const imageSchema = new Schema(
     url: { type: String, required: true },
     alt: { type: String, required: true },
     order: { type: Number, default: 0 },
-    // Present once an image is administrator-uploaded via Cloudinary
-    // (Phase 16); absent for the existing local WebP set migrated as-is.
+    // Present once an image is administrator-uploaded via Cloudinary; absent for the existing local WebP set migrated as-is.
     provider: { type: String, enum: ['local', 'cloudinary'], default: 'local' },
     providerPublicId: { type: String, default: null },
     licenseUrl: { type: String, default: null },
@@ -69,8 +66,7 @@ destinationSchema.index({ categories: 1 });
 destinationSchema.index({ featured: 1, isPublished: 1 });
 destinationSchema.index({ name: 'text', tagline: 'text', description: 'text' });
 
-// Mongoose 9: pre hooks no longer take a next() callback — throwing
-// synchronously is how a hook now rejects validation.
+// Mongoose 9: pre hooks no longer take a next callback — throwing synchronously is how a hook now rejects validation.
 destinationSchema.pre('validate', function enforceDurationOrder() {
   if (this.estimatedDuration && this.estimatedDuration.minDays > this.estimatedDuration.maxDays) {
     throw new Error('estimatedDuration.minDays cannot exceed maxDays');

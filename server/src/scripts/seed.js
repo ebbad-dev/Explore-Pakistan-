@@ -1,10 +1,4 @@
-// Idempotent seed: migrates the frontend's canonical DESTINATIONS and
-// TOUR_PACKAGES arrays (src/data/*.js) into MongoDB. Never invents data —
-// every field is a direct mapping from the existing source, per
-// docs/PROJECT_AUDIT.md §13's migration plan and the transformation brief's
-// non-negotiable rule against fabricating destinations, prices or sources.
-//
-// Run: node src/scripts/seed.js   (from server/, with MONGODB_URI set)
+// Idempotent seed: migrates the frontend's canonical DESTINATIONS and TOUR_PACKAGES arrays into MongoDB.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,17 +9,11 @@ import { Destination } from '../modules/destinations/destination.model.js';
 import { Package } from '../modules/packages/package.model.js';
 import { migrateStories } from './migrateStories.js';
 
-// Frontend data modules have no JSX and no non-Node-resolvable imports —
-// they're plain ESM data files, importable directly from the server
-// without a bundler. This keeps the seed script reading the *actual*
-// source of truth instead of a hand-copied snapshot that could drift.
+// Frontend data modules have no JSX and no non-Node-resolvable imports — they're plain ESM data files
 const FRONTEND_SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src');
 
 async function loadFrontendData() {
-  // Node's ESM loader rejects a bare Windows filesystem path ("D:\...") in a
-  // dynamic import() — it must be a file:// URL. pathToFileURL() handles the
-  // platform difference (this was unix-only before, and only failed when
-  // run directly via `node`, not under Vitest's own module resolution).
+  // Node's ESM loader rejects a bare Windows filesystem path in a dynamic import
   const { DESTINATIONS } = await import(pathToFileURL(path.join(FRONTEND_SRC, 'data/destinations.js')).href);
   const { TOUR_PACKAGES } = await import(pathToFileURL(path.join(FRONTEND_SRC, 'data/packages.js')).href);
   const mediaRaw = fs.readFileSync(path.join(FRONTEND_SRC, 'data/destination-media.json'), 'utf8');
@@ -41,8 +29,7 @@ async function loadFrontendData() {
   return { DESTINATIONS, TOUR_PACKAGES, MEDIA, STORIES };
 }
 
-// Mirrors destinationMedia() in src/utils/media.js, without importing a
-// .jsx-adjacent module tree — same selection rule (approved images only).
+// Mirrors destinationMedia in src/utils/media.js, without importing a.jsx-adjacent module tree — same selection rule.
 function imagesFor(destinationId, MEDIA) {
   const entry = (MEDIA.destinations || {})[destinationId];
   const approved = (entry?.images || []).filter((img) => img.approved && img.path);
@@ -110,8 +97,7 @@ function toPackageDoc(p) {
   };
 }
 
-// Compares only the fields we actually seed, so an unrelated bump of
-// updatedAt/__v on every run doesn't get misreported as a content change.
+// Compares only the fields we actually seed, so an unrelated bump of updatedAt/__v on every run doesn't get misreported
 function seededFieldsChanged(existing, doc) {
   if (!existing) return true;
   return Object.keys(doc).some((key) => JSON.stringify(existing[key]) !== JSON.stringify(doc[key]));
@@ -200,8 +186,7 @@ async function main() {
   await mongoose.connection.close();
 }
 
-// Only run main() when executed directly (`node seed.js`), not when
-// imported by tests (which call runSeed() themselves against a test DB).
+// Only run main when executed directly, not when imported by tests (which call runSeed themselves against a test DB).
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   main().catch((err) => {
     console.error('[seed] failed:', err);

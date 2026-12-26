@@ -1,9 +1,4 @@
-/**
- * Footer waves: a stack of contour lines drawn on a 2D canvas. At rest they drift slowly like
- * the Indus at low water; the cursor pushes a travelling swell through the lines near it, and the
- * swell's energy comes from how fast the pointer moves, then decays. Paused off-screen. With
- * reduced motion the lines are drawn once and do not respond.
- */
+// Footer waves: a stack of contour lines drawn on a 2D canvas.
 export function mountFooterWaves({ canvas, host, reduceMotion = false }) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return { dispose() {} };

@@ -1,5 +1,4 @@
 // Formatting & small helper utilities.
-// Extracted from src/main.jsx (Phase 1 modularization) — behavior unchanged.
 import { REGIONS } from '../data/taxonomy.js';
 
 

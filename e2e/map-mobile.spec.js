@@ -1,6 +1,4 @@
-// Phase 10H-D — mobile-viewport checks for the Layers panel: no
-// horizontal overflow, touch-friendly control sizing, and the map/markers
-// staying visible and usable alongside the panel.
+// Mobile-viewport checks for the Layers panel: no horizontal overflow, touch-friendly control sizing
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -34,8 +32,7 @@ test('mobile: Layers panel opens with no horizontal overflow and touch-sized con
   expect(panelBox.x).toBeGreaterThanOrEqual(0);
   expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(viewportWidth + 1);
 
-  // Touch-target sizing: every base-map option and overlay switch should
-  // be at least ~40px tall on a phone-width viewport.
+  // Touch-target sizing: every base-map option and overlay switch should be at least ~40px tall on a phone-width viewport.
   const optionBoxes = await panel.getByRole('radio').all();
   for (const opt of optionBoxes) {
     const box = await opt.boundingBox();
@@ -50,9 +47,7 @@ test('mobile: Layers panel opens with no horizontal overflow and touch-sized con
   await panel.getByRole('radio', { name: 'Terrain' }).click();
   await page.waitForTimeout(1200);
   await page.keyboard.press('Escape');
-  // The map canvas and at least one destination marker/control must still
-  // be reachable after closing the panel — nothing left permanently
-  // hidden behind it.
+  // The map canvas and at least one destination marker/control must still be reachable after closing the panel
   await expect(page.locator('.map-panel__canvas')).toBeVisible();
   await expect(toolbarEl.getByRole('button', { name: /Fit all/ })).toBeVisible();
   await page.screenshot({ path: path.join(SHOT_DIR, '18-mobile-terrain-selected.png') });

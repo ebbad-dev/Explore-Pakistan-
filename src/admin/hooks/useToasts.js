@@ -1,9 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 
-// Small, self-contained toast store for the admin area. The public site
-// has its own (src/main.jsx's notify/toasts, rendered by its own
-// ToastRegion inside <Layout>) but the admin area never mounts <Layout>,
-// so it needs its own — this intentionally does not share state with it.
+// Small, self-contained toast store for the admin area.
 export function useToasts() {
   const [toasts, setToasts] = useState([]);
   const idRef = useRef(0);

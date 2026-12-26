@@ -28,8 +28,7 @@ export const enquiryReportQuerySchema = z
   .object({
     type: z.enum(['all', 'booking', 'supplier']).optional().default('all'),
     status: z.string().optional(),
-    // Both ends are required so an export is always bounded. They select on
-    // the submission date as a calendar day in Pakistan, inclusive.
+    // Both ends are required so an export is always bounded.
     from: dateParam('from'),
     to: dateParam('to'),
   })

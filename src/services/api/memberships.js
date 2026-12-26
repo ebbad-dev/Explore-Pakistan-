@@ -1,5 +1,4 @@
-// Membership/payment API client (Phase 13). Mirrors supplierEnquiries.js's
-// conventions — every call requires a signed-in session.
+// Membership/payment API client.
 
 import { apiFetch } from './client.js';
 import { mutateWithCsrf, getCsrfToken } from './csrf.js';

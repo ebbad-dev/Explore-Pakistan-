@@ -22,14 +22,10 @@ export async function waitForHttp(url, { timeoutMs = 30_000, intervalMs = 300 } 
   throw new Error(`Timed out waiting for ${url} to respond OK: ${lastErr?.message}`);
 }
 
-// Spawns a child process and resolves once a line matching `readyPattern`
-// appears on its stdout — used for the ephemeral mongod helper, whose
-// readiness can't be polled over HTTP.
+// Spawns a child process and resolves once a line matching `readyPattern` appears on its stdout
 export function spawnAndWaitForStdout(command, args, { cwd, env, readyPattern, timeoutMs = 30_000, label }) {
   return new Promise((resolve, reject) => {
-    // No shell: these are always plain `node` invocations, directly
-    // executable on every platform. Running through a shell wrapper on
-    // Windows would make the spawned pid untrackable for a clean kill.
+    // No shell: these are always plain `node` invocations, directly executable on every platform.
     const proc = spawn(command, args, { cwd, env: { ...process.env, ...env } });
     let buffer = '';
     let settled = false;
@@ -57,8 +53,7 @@ export function spawnAndWaitForStdout(command, args, { cwd, env, readyPattern, t
   });
 }
 
-// Runs a one-off script to completion (used for seeding) — rejects on a
-// non-zero exit code.
+// Runs a one-off script to completion — rejects on a non-zero exit code.
 export function runToCompletion(command, args, { cwd, env, label, timeoutMs = 30_000 }) {
   return new Promise((resolve, reject) => {
     const proc = spawn(command, args, { cwd, env: { ...process.env, ...env } });

@@ -1,8 +1,4 @@
-/*
- * Pakistan's national border as [lon, lat] pairs, simplified. Source: world.geo.json (community
- * boundary data derived from Natural Earth), fetched 2026-12-25. Not survey-grade: drawn on the
- * splash globe and the home atlas teaser, never used for distances or routing.
- */
+// Pakistan's national border as [lon, lat] pairs, simplified.
 export const PAKISTAN_BORDER = Object.freeze([
   [75.158028, 37.133031], [75.896897, 36.666806], [76.192848, 35.898403], [77.837451, 35.49401],
   [76.871722, 34.653544], [75.757061, 34.504923], [74.240203, 34.748887], [73.749948, 34.317699],

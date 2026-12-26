@@ -643,11 +643,7 @@ describe('Reviews API (customer)', () => {
   });
 
   describe('rate limiting (isolated limiter configuration — not the shared test-env app)', () => {
-    // The real routes skip rate limiting under NODE_ENV=test (see
-    // review.routes.js's skipInTests), for the same reason auth.routes.js's
-    // authLimiter does — so these build the same configuration in
-    // isolation, with the skip removed, to prove the throttling itself
-    // works, without making the rest of this file flaky.
+    // The real routes skip rate limiting under NODE_ENV=test, for the same reason auth.routes.js's authLimiter does
     it('enforces the per-account submission threshold', async () => {
       const testApp = express();
       testApp.use(express.json());
@@ -712,8 +708,7 @@ describe('Reviews API (customer)', () => {
       for (let i = 0; i < 6; i += 1) {
         const csrf = await getCsrf(agent);
         const res = await agent.post('/api/v1/reviews').set('x-csrf-token', csrf).send(validSubmission());
-        // The 6th+ attempt hits the duplicate-review conflict, not a 429 —
-        // proving NODE_ENV=test's skip is actually in effect.
+        // The 6th+ attempt hits the duplicate-review conflict, not a 429 — proving NODE_ENV=test's skip is actually in effect.
         expect(res.status).not.toBe(429);
       }
       expect(dest).toBeTruthy();

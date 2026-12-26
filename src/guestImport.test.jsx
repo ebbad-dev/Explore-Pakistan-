@@ -2,10 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
 import { App } from './main.jsx';
 
-// Phase 6 milestone G — the one-time guest-data import prompt. Mocks the
-// backend-facing modules so this exercises AppProvider's own import logic
-// (what gets offered, what gets cleared from localStorage, what stays)
-// without a real server.
+// Phase 6 milestone G — the one-time guest-data import prompt.
 vi.mock('./services/api/hydrateAppData.js', () => ({
   hydrateAppData: () => Promise.resolve({ destinationCount: 0, packageCount: 0 }),
 }));
@@ -118,8 +115,7 @@ describe('guest data migration prompt', () => {
     await waitFor(() => expect(screen.getByText('Import complete')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
-    // The failed trip's local record must survive the partial failure —
-    // only the one that actually succeeded was cleared.
+    // The failed trip's local record must survive the partial failure — only the one that actually succeeded was cleared.
     await waitFor(() => {
       const remaining = JSON.parse(window.localStorage.getItem(`${PREFIX}trips`));
       expect(remaining).toHaveLength(1);
@@ -127,8 +123,7 @@ describe('guest data migration prompt', () => {
     });
     expect(JSON.parse(window.localStorage.getItem(`${PREFIX}guestImportHasFailedItems`))).toBe(true);
 
-    // The automatic dialog must not reappear on its own — only a manual
-    // retry action is offered now.
+    // The automatic dialog must not reappear on its own — only a manual retry action is offered now.
     expect(screen.queryByText('Bring your saved trips along?')).toBeNull();
     const retryButton = await screen.findByRole('button', { name: /Retry import/i });
 
@@ -140,8 +135,7 @@ describe('guest data migration prompt', () => {
     fireEvent.click(retryButton);
 
     await waitFor(() => expect(importTripsMock).toHaveBeenCalledTimes(2));
-    // Duplicate prevention: the retry only ever resent the still-local
-    // trip, never the one the server already has a record of.
+    // Duplicate prevention: the retry only ever resent the still-local trip, never the one the server already has a record of.
     expect(importTripsMock.mock.calls[1][0]).toEqual([{ id: 'local-2', name: 'Fails first time', days: [] }]);
 
     await waitFor(() => {

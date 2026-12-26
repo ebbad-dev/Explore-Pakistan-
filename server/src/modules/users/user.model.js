@@ -5,11 +5,7 @@ const { Schema } = mongoose;
 export const ROLE_IDS = ['traveler', 'admin'];
 export const ACCOUNT_STATUS_IDS = ['active', 'suspended'];
 
-// Fields a client must never be able to set directly through a public
-// request body — registration, profile updates, etc. Controllers build their
-// Zod schemas and $set documents from an explicit allowlist, never by
-// passing req.body through, but this constant documents the boundary in one
-// place and is used by tests that assert against it.
+// Fields a client must never be able to set directly through a public request body — registration, profile updates, etc.
 export const PROTECTED_FIELDS = [
   'role', 'accountStatus', 'passwordHash', 'emailVerified', 'googleSubject',
   'verificationTokenHash', 'verificationTokenExpiresAt',
@@ -52,12 +48,7 @@ const userSchema = new Schema(
     passwordResetTokenHash: { type: String, default: null, select: false },
     passwordResetTokenExpiresAt: { type: Date, default: null, select: false },
 
-    // Not in the brief's field list verbatim, but required to implement its
-    // "invalidate existing sessions where appropriate" requirement (§12/§13)
-    // without touching the sessions collection directly: authenticate()
-    // rejects any session whose login time predates this timestamp. Kept
-    // out of API responses like the other internal fields, even though it
-    // isn't a secret by itself.
+    // Not in the brief's field list verbatim, but required to implement its "invalidate existing sessions where appropriate"
     passwordChangedAt: { type: Date, default: null, select: false },
   },
   {
@@ -67,10 +58,7 @@ const userSchema = new Schema(
   },
 );
 
-// Belt-and-suspenders: passwordHash/tokens are `select: false` so a plain
-// find()/findOne() already omits them, but this transform guarantees they
-// never leak even from a query that explicitly asked for them
-// (.select('+passwordHash')), e.g. the login lookup itself.
+// Belt-and-suspenders: passwordHash/tokens are `select: false` so a plain find/findOne already omits them
 function stripPrivateFields(_doc, ret) {
   delete ret.passwordHash;
   delete ret.googleSubject;

@@ -2,10 +2,7 @@ import { env } from '../../config/env.js';
 import { createUnconfiguredProvider } from './unconfiguredProvider.js';
 import { createCloudinaryProvider } from './cloudinaryProvider.js';
 
-// Selects the real Cloudinary provider only when all three credentials are
-// configured; otherwise falls back to a provider that fails loudly and
-// honestly rather than faking success — mirrors
-// src/services/email/index.js's getEmailProvider().
+// Selects the real Cloudinary provider only when all three credentials are configured
 let provider;
 export function getImageProvider() {
   if (!provider) {

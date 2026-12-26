@@ -1,6 +1,4 @@
-// Misc content data: packing-list rules, FAQ copy, seasonal picks, curated
-// multi-destination routes, and homepage hero media config.
-// Extracted from src/main.jsx (Phase 1) — content unchanged.
+// Misc content data: packing-list rules, FAQ copy, seasonal picks, curated multi-destination routes
 import MEDIA from './destination-media.json';
 
 export const PACKING_RULES = {

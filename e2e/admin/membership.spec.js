@@ -4,14 +4,7 @@ import { signIn, E2E_ADMIN_EMAIL, E2E_TRAVELER_EMAIL, E2E_PASSWORD } from './hel
 
 const BACKEND = `http://localhost:${PORTS.backend}/api/v1`;
 
-// Phase 13 — the full real membership lifecycle through the actual
-// frontend, backend and database: a traveler starts a genuine checkout,
-// the payment provider (the mock provider only — never a real gateway in
-// this suite) confirms it via its webhook, the traveler's membership
-// activates, an admin sees the real Membership/Payment records, and
-// recording a refund reverts the membership. Nothing here simulates a
-// successful *real* payment; the mock provider only ever reports outcomes
-// a test explicitly asks it to (see mockProvider.js).
+// The full real membership lifecycle through the actual frontend, backend and database
 test('a traveler pays for Trailblazer, the webhook activates it, and an admin can see and refund the payment', async ({ page, browser }) => {
   await signIn(page, E2E_TRAVELER_EMAIL, E2E_PASSWORD);
 
@@ -24,18 +17,12 @@ test('a traveler pays for Trailblazer, the webhook activates it, and an admin ca
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Upgrade to Trailblazer')).toBeVisible();
 
-  // The mock provider's checkout URL doesn't really exist on the network;
-  // stub it so the browser's real navigation away from the SPA resolves
-  // instead of hard-failing, exactly as a real provider's hosted checkout
-  // page would.
+  // The mock provider's checkout URL doesn't really exist on the network
   await page.route('https://mock-payments.invalid/**', (route) => route.fulfill({
     status: 200, contentType: 'text/html', body: '<html><body>Mock provider checkout page</body></html>',
   }));
 
-  // Read the checkout response body inside the route handler itself,
-  // rather than via page.waitForResponse — the browser's real navigation
-  // away (to the stubbed checkoutUrl) can evict the response's body from
-  // Playwright's reach before an `await` after the click gets to it.
+  // Read the checkout response body inside the route handler itself, rather than via page.waitForResponse
   let checkoutData;
   await page.route('**/api/v1/memberships/checkout', async (route) => {
     const response = await route.fetch();
@@ -47,22 +34,18 @@ test('a traveler pays for Trailblazer, the webhook activates it, and an admin ca
   expect(checkoutData.checkoutUrl).toMatch(/^https:\/\/mock-payments\.invalid\//);
   const { paymentId } = checkoutData;
 
-  // Read the payment back (as the signed-in traveler) to get its own
-  // order reference — the one the provider's webhook actually keys on,
-  // distinct from the provider's own session id embedded in checkoutUrl.
+  // Read the payment back to get its own order reference — the one the provider's webhook actually keys on
   const paymentRes = await page.request.get(`${BACKEND}/memberships/payments/${paymentId}`);
   const { data: paymentBefore } = await paymentRes.json();
   expect(paymentBefore.status).toBe('pending');
 
-  // Simulate the payment provider's own server-to-server webhook call —
-  // never something the frontend triggers itself.
+  // Simulate the payment provider's own server-to-server webhook call — never something the frontend triggers itself.
   const webhookRes = await page.request.post(`${BACKEND}/memberships/webhook/mock`, {
     data: { orderRef: paymentBefore.orderRef, outcome: 'success' },
   });
   expect(webhookRes.status()).toBe(200);
 
-  // Back on the real app, at the same return URL the provider would have
-  // redirected to, the page asks the server what actually happened.
+  // Back on the real app, at the same return URL the provider would have redirected to
   await page.goto(`/membership?checkout=return&paymentId=${paymentId}`);
   await expect(page.getByText(/Payment received/)).toBeVisible();
   const trailblazerCard = page.locator('.plan-card', { has: page.getByRole('heading', { name: 'Trailblazer' }) });
@@ -71,8 +54,7 @@ test('a traveler pays for Trailblazer, the webhook activates it, and an admin ca
   await page.goto('/account');
   await expect(page.getByText(/Active until/)).toBeVisible();
 
-  // An admin sees the real Membership and Payment records — never a
-  // client-local guess — and can record that a refund actually happened.
+  // An admin sees the real Membership and Payment records — never a client-local guess
   const adminPage = await browser.newPage();
   await signIn(adminPage, E2E_ADMIN_EMAIL, E2E_PASSWORD);
 
@@ -93,8 +75,7 @@ test('a traveler pays for Trailblazer, the webhook activates it, and an admin ca
   await adminPage.getByRole('button', { name: 'Record refund' }).click();
   await expect(adminPage.getByText(/Refund recorded/)).toBeVisible();
 
-  // The traveler's membership immediately reverts — no proration, no
-  // partial credit, exactly as membership.service.js documents.
+  // The traveler's membership immediately reverts — no proration, no partial credit
   await page.goto('/membership');
   const explorerCardAfterRefund = page.locator('.plan-card', { has: page.getByRole('heading', { name: 'Explorer' }) });
   await expect(explorerCardAfterRefund.getByText('Your plan')).toBeVisible();
