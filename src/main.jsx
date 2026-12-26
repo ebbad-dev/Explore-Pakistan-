@@ -8615,7 +8615,10 @@ function AppShell() {
   }
   // Everything sits behind sign-in, except the links in verification and reset emails and the credits.
   const open = !authGateOn() || GATE_OPEN_PATHS.includes(pathname);
-  if (!open && authStatus === 'loading') return <TicketCheck />;
+  // A visitor this browser never saw signed in gets the front page at once, its splash covering the check (a slow or
+  // sleeping server no longer holds the ride back); anyone else waits on the ticket check, so never sees the gate flash.
+  const newcomer = pathname === '/' && storage.read(SESSION_HINT_KEY, false) !== true;
+  if (!open && authStatus === 'loading' && !newcomer) return <TicketCheck />;
   if (!open && !profile.signedIn) return <Landing />;
   return (
     <AppDataGate>{({ ready, chromeReady, pending }) => (

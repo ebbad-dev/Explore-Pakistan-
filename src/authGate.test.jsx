@@ -27,7 +27,8 @@ const drawer = () => screen.getByRole('dialog', { name: 'Welcome aboard' });
 // The right-edge tab (the hero and the finale carry their own Sign in buttons too).
 const signInTab = () => waitFor(() => { const tab = document.querySelector('.board-tab--signin'); expect(tab).toBeTruthy(); return tab; });
 
-beforeEach(() => { vi.stubEnv('VITE_AUTH_GATE', 'on'); });
+const HINT = 'explorePakistan:v1:session:hint';
+beforeEach(() => { vi.stubEnv('VITE_AUTH_GATE', 'on'); window.localStorage.removeItem(HINT); });
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.resetModules(); });
 
 describe('The way in', () => {
@@ -52,9 +53,21 @@ describe('The way in', () => {
   });
 
   it('checks the ticket quietly while the session loads, so a signed-in visitor never sees the gate flash', async () => {
+    window.localStorage.setItem(HINT, 'true');
     await mount('/', { session: new Promise(() => {}) });
     expect(screen.getByText(/Checking your ticket/)).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Welcome aboard' })).toBeNull();
+    cleanup();
+    window.localStorage.removeItem(HINT);
+    await mount('/explore', { session: new Promise(() => {}) });
+    expect(screen.getByText(/Checking your ticket/)).toBeTruthy();
+  });
+
+  it('opens the front page at once for a newcomer, without waiting on a slow session check', async () => {
+    await mount('/', { session: new Promise(() => {}) });
+    expect(screen.queryByText(/Checking your ticket/)).toBeNull();
+    expect((await signInTab()).textContent).toMatch(/Sign in/);
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
   });
 
   it('lets a signed-in visitor straight through, with the full menu', async () => {
