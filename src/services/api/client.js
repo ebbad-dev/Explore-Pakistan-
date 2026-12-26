@@ -42,6 +42,9 @@ export async function apiFetch(path, { signal, method = 'GET', body: requestBody
   }
 
   if (!res.ok || !responseBody?.success) {
+    if (responseBody?.errors?.some?.((e) => e?.code === 'demo_read_only') && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ep:guardrail', { detail: responseBody.message }));
+    }
     throw new ApiError(responseBody?.message || 'Something went wrong.', res.status, responseBody?.errors || []);
   }
   return responseBody.data;

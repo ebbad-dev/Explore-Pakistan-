@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
+import { demoGuard } from './middleware/demoGuard.js';
 import { env } from './config/env.js';
 import { requestId } from './middleware/requestId.js';
 import { notFound } from './middleware/notFound.js';
@@ -64,6 +65,7 @@ export function createApp() {
     }),
   );
 
+  app.use(demoGuard); // the public demo accounts are read-only where it matters
   app.use('/api/v1/health', healthRouter);
   app.use('/api/v1/destinations', destinationRouter);
   app.use('/api/v1/packages', packageRouter);

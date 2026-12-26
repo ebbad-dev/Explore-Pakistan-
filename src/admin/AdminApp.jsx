@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AdminContext } from './context/AdminContext.jsx';
 import { useToasts } from './hooks/useToasts.js';
@@ -53,6 +54,12 @@ function RequireAdmin({ profile, children }) {
 // Rendered directly by src/main.jsx's AppShell, so the <Routes> below match against the full browser pathname rather than
 export function AdminApp({ profile }) {
   const { toasts, notify, dismissToast } = useToasts();
+  // The public demo admin is read-only: say so plainly whenever the server refuses a change.
+  useEffect(() => {
+    const onGuard = (e) => notify(e.detail || 'The demo admin is view-only. This is a safeguard, not an error.', { tone: 'guard', duration: 7000 });
+    window.addEventListener('ep:guardrail', onGuard);
+    return () => window.removeEventListener('ep:guardrail', onGuard);
+  }, [notify]);
 
   return (
     <AdminContext.Provider value={{ profile, notify, toasts, dismissToast }}>

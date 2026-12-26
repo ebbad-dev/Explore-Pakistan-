@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { demoAccountsEnabled, ensureDemoAccounts } from './services/demoAccounts.js';
+import { ensureOwnerAdmin } from './services/ownerAdmin.js';
 
 async function connectDb() {
   if (!env.mongoUri) {
@@ -20,6 +21,8 @@ async function connectDb() {
   if (demoAccountsEnabled(env)) {
     await ensureDemoAccounts().catch((err) => console.error('[demo] could not prepare the demo accounts:', err.message));
   }
+  // The owner's real admin account, when OWNER_ADMIN_EMAIL is set.
+  await ensureOwnerAdmin().catch((err) => console.error('[owner] could not prepare the owner admin:', err.message));
 }
 
 async function main() {

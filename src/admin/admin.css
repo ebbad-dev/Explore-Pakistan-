@@ -329,3 +329,7 @@
 @media (prefers-reduced-motion: reduce) {
   .admin-shell .admin-nav-link, .admin-shell .admin-stat-card, .admin-shell .admin-queue-link svg { transition: none; translate: none !important; }
 }
+
+/* Demo admin guardrail */
+.admin-toast-guard { background: var(--board-ink, #111); color: #fff; border-left-color: var(--board, #f2c200); max-width: 30rem; }
+.admin-demo-pill { display: inline-flex; align-items: center; padding: .2rem .55rem; background: var(--board, #f2c200); color: var(--board-ink, #111); font: 800 .72rem/1 var(--font-display, sans-serif); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }

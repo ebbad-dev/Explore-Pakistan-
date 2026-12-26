@@ -159,6 +159,7 @@ export function AdminLayout({ children }) {
           <div className="admin-topbar-user" role="group" aria-label="Signed-in account">
             <span className="admin-topbar-name" title={profile.name}>{profile.name}</span>
             <span className="admin-role-pill">Admin</span>
+            {profile.email === 'admin@explorepakistan.example' && <span className="admin-demo-pill" title="Public demo account: changes are switched off as a safeguard">Demo · view only</span>}
           </div>
         </header>
         <main ref={mainRef} className="admin-content" tabIndex={-1}>{children}</main>
