@@ -8491,7 +8491,6 @@ function SplashScreen() {
   const [done, setDone] = useState(skip);
   const [origin, setOrigin] = useState(null);
   const [boarding, setBoarding] = useState(() => window.__epBoarding || 0);
-  const globeRef = useRef(null);
   const hostRef = useRef(null);
   const portalRef = useRef(null);
   const closedRef = useRef(skip);
@@ -8515,15 +8514,7 @@ function SplashScreen() {
   useEffect(() => {
     if (skip) return undefined;
     let cancelled = false;
-    let disposeGlobe = null;
     const start = Date.now();
-    if (globeRef.current) {
-      import('./components/atlasGlobe.js').then(({ mountGlobe }) => {
-        if (cancelled || !globeRef.current) return;
-        try { disposeGlobe = mountGlobe({ container: globeRef.current }).dispose; }
-        catch { /* no WebGL on this device: the splash still works without the globe */ }
-      }).catch(() => {});
-    }
     const fontsReady = document.fonts?.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();
     // Open from the "o" in Explore once the fonts are in, the minimum beat has passed and the ride is boarded.
     let fonts = false; let boarded = (window.__epBoarding || 0) >= 100;
@@ -8543,7 +8534,7 @@ function SplashScreen() {
     const onKey = (e) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') closeNow(); };
     window.addEventListener('keydown', onKey);
     try { window.sessionStorage.setItem(SPLASH_SESSION_KEY, '1'); } catch { /* private mode: it may replay */ }
-    return () => { cancelled = true; window.clearTimeout(cap); window.removeEventListener('ep:boarding', onBoarding); window.removeEventListener('keydown', onKey); if (disposeGlobe) disposeGlobe(); };
+    return () => { cancelled = true; window.clearTimeout(cap); window.removeEventListener('ep:boarding', onBoarding); window.removeEventListener('keydown', onKey); };
   }, [skip, closeNow]);
 
   if (done) return null;
@@ -8559,7 +8550,11 @@ function SplashScreen() {
       ref={hostRef}
       style={style}
     >
-      <div className="splash__globe" ref={globeRef} aria-hidden="true" />
+      {/* Pakistan's outline draws itself as the ride boards: crisp vector, no canvas. */}
+      <svg className="splash__map" viewBox={`0 0 ${ATLAS_W} ${ATLAS_H}`} aria-hidden="true" style={{ '--draw': Math.max(0.04, boarding / 100) }}>
+        <path className="splash__map-land" d={ATLAS_BORDER_D} />
+        <path className="splash__map-line" d={ATLAS_BORDER_D} pathLength="1" />
+      </svg>
       <div className="splash__mark" aria-hidden="true">
         {SPLASH_WORDS.map(([word, em], wi) => (
           <div key={word} className={cx('splash__word', em && 'splash__word--em')}>

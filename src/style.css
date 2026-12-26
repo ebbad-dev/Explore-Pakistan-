@@ -2313,18 +2313,26 @@ a.departures__row:hover .departures__status svg, a.departures__row:focus-visible
   clip-path: circle(0% at var(--splash-ox, 50%) var(--splash-oy, 42%));
   transition: clip-path 900ms cubic-bezier(.6, 0, .3, 1);
 }
-.splash__globe {
+.splash__map {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(62vw, 560px);
-  aspect-ratio: 1;
-  transform: translate(-50%, -54%);
-  border-radius: 50%;
-  overflow: hidden;
-  opacity: .85;
+  width: min(78vw, 640px);
+  height: auto;
+  transform: translate(-50%, -56%);
+  overflow: visible;
+  filter: drop-shadow(0 0 14px rgba(242, 194, 0, .45));
 }
-.splash__globe canvas { display: block; }
+.splash__map-land { fill: rgba(242, 194, 0, .06); stroke: none; }
+.splash__map-line {
+  fill: none;
+  stroke: var(--board, #F2C200);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--draw, .04));
+  transition: stroke-dashoffset .6s ease-out;
+}
 .splash__mark {
   position: relative;
   z-index: 1;
