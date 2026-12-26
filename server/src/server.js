@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { demoAccountsEnabled, ensureDemoAccounts } from './services/demoAccounts.js';
 import { ensureOwnerAdmin } from './services/ownerAdmin.js';
+import { ensureDirectory } from './services/directorySeed.js';
 
 async function connectDb() {
   if (!env.mongoUri) {
@@ -23,6 +24,10 @@ async function connectDb() {
   }
   // The owner's real admin account, when OWNER_ADMIN_EMAIL is set.
   await ensureOwnerAdmin().catch((err) => console.error('[owner] could not prepare the owner admin:', err.message));
+  // The verified starting listings for Find stays and the partner directory; DIRECTORY_SEED=off skips them.
+  if (String(process.env.DIRECTORY_SEED || '').toLowerCase() !== 'off') {
+    await ensureDirectory().catch((err) => console.error('[directory] could not add the starting listings:', err.message));
+  }
 }
 
 async function main() {

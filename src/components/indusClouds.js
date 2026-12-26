@@ -23,11 +23,13 @@ function noisePyramid(data, N = 256) {
   // texels: how many noise texels (at mip 0) one bake step spans.
   return (texels) => {
     const { d, n: L } = levels[Math.max(0, Math.min(levels.length - 1, Math.round(Math.log2(Math.max(1, texels)))))];
+    // Every level is a power of two, so wrapping is a mask: the same texels as a double modulo, millions of times faster to reach.
+    const m = L - 1;
     return (u, v) => {
       const x = u * L - 0.5; const y = v * L - 0.5;
       const x0 = Math.floor(x); const y0 = Math.floor(y); const fx = x - x0; const fy = y - y0;
-      const at = (i, j) => d[(((j % L) + L) % L) * L + (((i % L) + L) % L)];
-      return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+      const i0 = x0 & m; const i1 = (x0 + 1) & m; const r0 = (y0 & m) * L; const r1 = ((y0 + 1) & m) * L;
+      return (d[r0 + i0] * (1 - fx) + d[r0 + i1] * fx) * (1 - fy) + (d[r1 + i0] * (1 - fx) + d[r1 + i1] * fx) * fy;
     };
   };
 }

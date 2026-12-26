@@ -257,27 +257,13 @@ main { min-height: 60vh; outline: none; }
 .site-header--over .wordmark em, .site-footer .wordmark em { color: var(--saffron-300); }
 .wordmark svg { color: var(--teal-500); }
 .wordmark__sun { fill: var(--saffron-500); }
-.site-nav { display: flex; gap: var(--space-2); margin-left: var(--space-5); }
+.site-nav { display: flex; align-items: center; gap: var(--space-2); margin-left: var(--space-5); }
 .site-nav__link { position: relative; padding: .5rem .8rem; color: inherit; text-decoration: none; font-weight: 600; font-size: .95rem; border-radius: var(--r-sm); }
 .site-nav__link:hover { color: inherit; background: rgba(128, 128, 128, .12); }
 .site-nav__link.active::after { content: ''; position: absolute; left: .8rem; right: .8rem; bottom: .15rem; height: 2px; background: var(--saffron-500); border-radius: 2px; }
 .site-header__actions { margin-left: auto; display: flex; align-items: center; gap: .25rem; }
 .site-header--over .icon-btn:hover { background: rgba(247, 242, 232, .14); }
-.site-header__actions .btn { margin-left: var(--space-2); }
-.site-header__sound-btn { position: relative; }
-/* The journey sound is on: a small square signal lamp, board yellow ringed in ink, that blinks slowly. */
-.sound-pulse-dot {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 8px;
-  height: 8px;
-  background: var(--board);
-  box-shadow: 0 0 0 1.5px var(--board-ink);
-  animation: sound-lamp 1.6s infinite steps(1, end);
-}
-@keyframes sound-lamp { 0%, 60% { opacity: 1; } 61%, 100% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .sound-pulse-dot { animation: none; } }
+.site-header__actions .btn { margin-left: var(--space-2); white-space: nowrap; }
 
 .mobile-menu { background: var(--ink-950) !important; color: var(--ivory); }
 .mobile-menu .dialog-head { border-color: var(--line-dark) !important; }
@@ -1393,10 +1379,12 @@ main { min-height: 60vh; outline: none; }
 .u2-album__relief .contour-art path, .u2-album__relief .contour-art circle { stroke: var(--teal-700); stroke-width: 1; vector-effect: non-scaling-stroke; fill: none; }
 .u2-album__stage { position: relative; width: 100%; max-width: 56rem; margin-inline: auto; padding: 0 clamp(1.75rem, 7vw, 4.5rem) 1.5rem; touch-action: pan-y pinch-zoom; }
 .u2-album__stack { position: relative; }
-.u2-album__card { position: relative; z-index: 2; }
+.u2-album__card { --album-par: 0; position: relative; z-index: 2; transition: translate .38s cubic-bezier(.2, .9, .3, 1.15), rotate .38s cubic-bezier(.2, .9, .3, 1.15); will-change: transform; }
+/* The photo lags the card a little as it lands: parallax on the deal. */
+.u2-album__card .media-img img { transform: translateX(calc(var(--album-par) * 1px)); }
 .u2-album__card .dest-card { box-shadow: 0 30px 54px -24px rgba(25, 17, 12, .55), 0 10px 20px -12px rgba(25, 17, 12, .4); }
 .u2-album .dest-card--feature .dest-card__body { min-height: clamp(340px, 58svh, 460px); }
-.u2-album__peek { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: var(--r-lg); background: var(--ink-900); border: 1px solid var(--line-dark); box-shadow: 0 20px 36px -24px rgba(25, 17, 12, .7); pointer-events: none; transition: transform .32s var(--ease), opacity .32s var(--ease); }
+.u2-album__peek { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: var(--r-lg); background: var(--ink-900); border: 1px solid var(--line-dark); box-shadow: 0 20px 36px -24px rgba(25, 17, 12, .7); pointer-events: none; will-change: transform; }
 .u2-album__peek img { width: 100%; height: 100%; object-fit: cover; opacity: .62; filter: saturate(.72) brightness(.78); }
 .u2-album__peek::after { content: ''; position: absolute; inset: 0; background: var(--ink-950); opacity: .22; }
 .u2-album__peek--next { z-index: 1; transform: translate(13%, 5%) rotate(7deg) scale(.91); }
@@ -1419,7 +1407,7 @@ main { min-height: 60vh; outline: none; }
   .u2-album__peek--prev { transform: translate(-9%, 4%) rotate(-5deg) scale(.92); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .u2-album__peek, .u2-album__progress > span { transition: none; }
+  .u2-album__card, .u2-album__progress > span { transition: none; }
 }
 
 /* U2:END */
@@ -2980,13 +2968,15 @@ html.is-riding .landing-bar:focus-within { translate: 0 0; }
 .site-header.is-float .wordmark { color: var(--board-ink); }
 .site-header.is-float .wordmark em { color: var(--rail); }
 .site-header.is-float .site-header__actions .btn { min-height: 44px; }
-.site-nav__link { isolation: isolate; padding: .55rem .85rem; font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; letter-spacing: .06em; text-transform: uppercase; border-radius: 0; }
+.site-nav__link { isolation: isolate; display: inline-flex; align-items: center; white-space: nowrap; padding: .55rem .85rem; font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; letter-spacing: .06em; text-transform: uppercase; border-radius: 0; }
 .site-nav__link::after, .site-nav__link.active::after, .site-nav__link:hover::after { content: none; }
 .site-nav__link:hover, .site-header .site-nav__link:active { background: transparent; }
 .site-nav__plate { position: absolute; inset: .2rem .1rem; z-index: -1; background: var(--board); border: 2px solid var(--board-ink); }
 .site-header--over:not(.is-float) .site-nav__plate { border-color: var(--board); }
 .site-nav__link:has(.site-nav__plate) { color: var(--board-ink); }
-@media (max-width: 1199.98px) { .site-nav__link { padding: .5rem .55rem; font-size: .98rem; } }
+@media (max-width: 1279.98px) { .site-nav { gap: 0; margin-left: var(--space-3); } .site-nav__link { padding: .5rem .5rem; font-size: .94rem; letter-spacing: .04em; } }
+/* Narrow desktops keep every label on one line: Contact moves to the footer and the menu there. */
+@media (max-width: 1139.98px) { .site-nav__link[href="/contact"] { display: none; } }
 @media (max-width: 767.98px) { .site-header.is-float .site-header__inner { max-width: calc(100% - 16px); padding-inline: .6rem .3rem; } }
 
 /* Page transitions (view transitions): the old page recedes as the new one rises over the yellow. */
@@ -3198,3 +3188,58 @@ html.is-riding .landing-bar:focus-within { translate: 0 0; }
   .ink .ink__c { opacity: 1 !important; animation: none !important; }
   .ink::after { display: none !important; }
 }
+
+/* Concierge on desktop fits the viewport: the composer stays on screen and only the transcript scrolls. */
+@media (min-width: 992px) {
+  .page--concierge.phase14-utility--concierge { display: grid; grid-template-rows: auto minmax(0, 1fr); height: max(660px, 100svh); padding-top: calc(var(--header-h) + 1.25rem); padding-bottom: 1.25rem; }
+  .page--concierge .concierge-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; max-width: none; margin-bottom: 1.25rem; padding-bottom: .9rem; }
+  .page--concierge .concierge-head h1 { font-size: clamp(2.4rem, 4.2vw, 3.8rem); max-width: none; margin: 0; }
+  .page--concierge .concierge-head .page-lead { max-width: 40ch; margin: 0; text-align: right; }
+  .page--concierge .concierge-layout { min-height: 0; align-items: stretch; }
+  .phase14-utility--concierge .panel--chat { height: 100%; min-height: 0; }
+  .page--concierge .concierge-side { position: static; min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
+.reply__mode { display: inline-flex; align-items: center; gap: .4rem; margin: 0 0 .65rem; padding: .2rem .55rem; border: 2px solid var(--board-ink); background: var(--board); color: var(--board-ink); font-family: var(--font-display); font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+
+/* Account panel under the avatar: a small station board. */
+.account-menu { position: relative; }
+.account-menu__panel { position: absolute; top: calc(100% + .6rem); right: 0; z-index: 60; width: 15.5rem; padding: .35rem; background: var(--board); color: var(--board-ink); border: 3px solid var(--board-ink); box-shadow: 6px 6px 0 var(--board-ink); transform-origin: top right; }
+.account-menu__who { display: grid; gap: .1rem; margin: 0; padding: .6rem .7rem .7rem; border-bottom: 2px solid var(--board-ink); }
+.account-menu__who strong { font-family: var(--font-display); font-size: 1.05rem; font-weight: 900; text-transform: uppercase; line-height: 1.05; overflow-wrap: anywhere; }
+.account-menu__who span { font-size: .78rem; opacity: .75; overflow-wrap: anywhere; }
+.account-menu__panel nav { display: grid; padding-block: .3rem; }
+.account-menu__panel nav a, .account-menu__panel nav button, .account-menu__out { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 42px; padding: .45rem .7rem; color: inherit; font-weight: 700; text-decoration: none; background: transparent; border: 0; transition: background-color .14s var(--ease), color .14s var(--ease); }
+.account-menu__panel nav a:hover, .account-menu__panel nav a:focus-visible, .account-menu__panel nav button:hover, .account-menu__panel nav button:focus-visible { background: var(--board-ink); color: var(--board); outline: none; }
+.account-menu__out { width: 100%; justify-content: flex-start; border-top: 2px solid var(--board-ink); font-family: var(--font-display); text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
+.account-menu__out:hover, .account-menu__out:focus-visible { background: var(--board-ink); color: var(--board); outline: none; }
+.mobile-menu__signout { position: relative; z-index: 1; display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 52px; margin-top: 1.25rem; padding: .7rem 1rem; border: 3px solid var(--board-ink); background: var(--board); color: var(--board-ink); font-family: var(--font-display); font-weight: 900; text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
+
+/* First-visit guide: the shade opens a window on each stop and a station board explains it. */
+.guide { position: fixed; inset: 0; z-index: 2000; }
+.guide__catch { position: absolute; inset: 0; }
+.guide__spot { position: fixed; left: 0; top: 0; pointer-events: none; outline: 3px solid var(--board); outline-offset: 0; box-shadow: 0 0 0 200vmax rgba(10, 10, 10, .64); }
+.guide__spot--none { outline-color: transparent; }
+.guide__card { position: fixed; left: 50%; top: 40%; width: min(340px, calc(100vw - 32px)); padding: 1.1rem 1.15rem 1rem; background: var(--board); color: var(--board-ink); border: 3px solid var(--board-ink); box-shadow: 8px 8px 0 rgba(0, 0, 0, .55); }
+.guide__rail { display: flex; gap: 4px; margin: 0 2rem .85rem 0; }
+.guide__rail span { flex: 1; height: 5px; background: rgba(17, 17, 17, .2); transition: background-color .25s var(--ease); }
+.guide__rail span.is-past { background: rgba(17, 17, 17, .55); }
+.guide__rail span.is-here { background: var(--board-ink); }
+.guide__count { margin: 0 0 .25rem; font-family: var(--font-type, ui-monospace, monospace); font-size: .78rem; letter-spacing: .04em; }
+.guide__title { margin: 0 0 .4rem; font-family: var(--font-display); font-size: 1.7rem; font-weight: 900; line-height: .95; text-transform: uppercase; }
+.guide__body { margin: 0; font-size: .95rem; line-height: 1.45; }
+.guide__actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem; padding-top: .8rem; border-top: 2px solid var(--board-ink); }
+.guide__skip { padding: .35rem 0; border: 0; background: none; color: inherit; font-size: .85rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.guide__nav { display: inline-flex; gap: .4rem; }
+.guide__btn { display: inline-flex; align-items: center; gap: .4rem; min-height: 42px; padding: .45rem .9rem; border: 2px solid var(--board-ink); background: var(--board-ink); color: var(--board); font-family: var(--font-display); font-weight: 900; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; transition: transform .16s var(--ease); }
+.guide__btn:hover { transform: translateX(2px); }
+.guide__btn--back { min-width: 42px; justify-content: center; padding-inline: 0; background: transparent; color: var(--board-ink); }
+.guide__btn--back:hover { transform: translateX(-2px); }
+.guide__btn:focus-visible, .guide__skip:focus-visible, .guide__close:focus-visible { outline: 3px solid var(--board-ink); outline-offset: 3px; }
+.guide__close { position: absolute; top: .55rem; right: .55rem; display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--board-ink); background: transparent; color: inherit; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .guide__btn, .guide__btn:hover { transition: none; transform: none; } }
+@media print { .guide { display: none !important; } }
+.account-menu__panel nav button { width: 100%; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+/* Below 1400px the bell folds into the account menu; an unread signal stays on the avatar. */
+@media (max-width: 1399.98px) { .site-header__actions .site-header__bell { display: none !important; } }
+.account-menu__dot { position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; background: #c8102e; box-shadow: 0 0 0 2px #fff; }
+@media (min-width: 1400px) { .account-menu__dot { display: none; } }

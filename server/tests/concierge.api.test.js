@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
@@ -172,20 +172,21 @@ describe('POST /api/v1/concierge/chat', () => {
   });
 
   describe('missing configuration', () => {
-    it('returns 503 when the provider is not configured', async () => {
+    it('answers from the catalogue when no LLM is configured', async () => {
       // No _setAiProviderForTests override and no GROQ_API_KEY — the real unconfigured provider is selected.
       const agent = request.agent(app);
       const csrf = await getCsrf(agent);
       const res = await agent.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Hi' });
-      expect(res.status).toBe(503);
-      expect(res.body.success).toBe(false);
+      expect(res.status).toBe(200);
+      expect(res.body.data.mode).toBe('catalogue');
     });
 
-    it('never generates a fake assistant response when unconfigured', async () => {
+    it('says the catalogue is empty rather than inventing places', async () => {
       const agent = request.agent(app);
       const csrf = await getCsrf(agent);
-      const res = await agent.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Hi' });
-      expect(res.body.data).toBeUndefined();
+      const res = await agent.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Plan 3 days in Hunza' });
+      expect(res.body.data.reply).toMatch(/no destinations/i);
+      expect(res.body.data.itinerary).toBeUndefined();
     });
 
     it('existing unrelated APIs keep working when the AI provider is unconfigured', async () => {
@@ -195,30 +196,39 @@ describe('POST /api/v1/concierge/chat', () => {
   });
 
   describe('provider failure handling', () => {
-    it('maps a timeout to a safe error response, never the raw provider message', async () => {
+    it('falls back to the catalogue on a timeout, never leaking the raw provider message', async () => {
       _setAiProviderForTests(failingProvider(new ConciergeProviderError('upstream said: sk-secret-detail', { status: 503, category: 'timeout' })));
       const agent = request.agent(app);
       const csrf = await getCsrf(agent);
       const res = await agent.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Hi' });
-      expect(res.status).toBe(503);
-      expect(res.body.message).not.toContain('sk-secret-detail');
+      expect(res.status).toBe(200);
+      expect(res.body.data.mode).toBe('catalogue');
+      expect(JSON.stringify(res.body)).not.toContain('sk-secret-detail');
     });
 
-    it('maps a generic provider failure to a safe error response', async () => {
+    it('falls back to the catalogue on a generic provider failure', async () => {
       _setAiProviderForTests(failingProvider(new ConciergeProviderError('boom', { status: 503, category: 'unavailable' })));
       const agent = request.agent(app);
       const csrf = await getCsrf(agent);
       const res = await agent.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Hi' });
-      expect(res.status).toBe(503);
-      expect(res.body.success).toBe(false);
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
     });
 
-    it('does not fabricate a reply when the provider fails', async () => {
+    it('returns the safe 503 only when the catalogue fallback fails too', async () => {
       _setAiProviderForTests(failingProvider(new ConciergeProviderError('boom', { status: 503, category: 'unknown' })));
-      const agent = request.agent(app);
-      const csrf = await getCsrf(agent);
-      const res = await agent.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Hi' });
-      expect(res.body.data).toBeUndefined();
+      const { Destination } = await import('../src/modules/destinations/destination.model.js');
+      const spy = vi.spyOn(Destination, 'find').mockImplementation(() => { throw new Error('db down'); });
+      try {
+        const agent = request.agent(app);
+        const csrf = await getCsrf(agent);
+        const res = await agent.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Hi' });
+        expect(res.status).toBe(503);
+        expect(res.body.data).toBeUndefined();
+        expect(res.body.message).not.toContain('db down');
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it('propagates an unexpected non-provider error through the normal error handler', async () => {

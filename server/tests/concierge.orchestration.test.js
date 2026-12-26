@@ -176,7 +176,7 @@ describe('Concierge model/tool orchestration', () => {
     expect(provider._calls.length).toBe(1);
   });
 
-  it('maps a provider failure during orchestration the same safe way as a plain text failure', async () => {
+  it('answers from the catalogue when the provider fails during orchestration', async () => {
     const provider = {
       name: 'fake',
       generateReply: async () => { throw new ConciergeProviderError('boom', { status: 503, category: 'unavailable' }); },
@@ -187,8 +187,8 @@ describe('Concierge model/tool orchestration', () => {
     const csrf = await getCsrf(agent);
     const res = await agent.post('/api/v1/concierge/chat').set('x-csrf-token', csrf).send({ message: 'Hi' });
 
-    expect(res.status).toBe(503);
-    expect(res.body.data).toBeUndefined();
+    expect(res.status).toBe(200);
+    expect(res.body.data.mode).toBe('catalogue');
   });
 
   it('client-supplied history cannot grant a new tool or override the registered tool set', async () => {

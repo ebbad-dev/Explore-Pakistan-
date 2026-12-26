@@ -1,4 +1,4 @@
-// Adapter for the real, Groq-backed travel concierge.
+// Adapter for the travel concierge: an LLM reply, or a catalogue answer (`mode: 'catalogue'`) when no LLM could answer.
 
 import { mutateWithCsrf } from './csrf.js';
 
@@ -12,5 +12,5 @@ export async function sendConciergeMessage({ message, history } = {}, { signal }
     body.history = history.slice(-MAX_HISTORY_MESSAGES).map(({ role, content }) => ({ role, content }));
   }
   const data = await mutateWithCsrf('/concierge/chat', { body, signal });
-  return { reply: data.reply, itinerary: data.itinerary ?? null };
+  return { reply: data.reply, itinerary: data.itinerary ?? null, mode: data.mode ?? 'assistant' };
 }

@@ -64,10 +64,33 @@ const VIA = {
   hunza: [[35.92, 74.31]], khunjerab: [[36.305, 74.76], [36.31, 74.849], [36.336, 74.869], [36.366, 74.858], [36.402, 74.877], [36.47, 74.89], [36.69, 74.82]],
 };
 
+// Files asked for before the ride mounts (see prefetchIndus): each is handed over once, then fetched normally.
+const early = new Map();
+const quiet = (p) => { p.catch(() => {}); return p; };
+function fetchBlob(url) {
+  const ready = early.get(url);
+  if (ready) { early.delete(url); return ready; }
+  return fetch(url).then((res) => { if (!res.ok) throw new Error(`terrain ${res.status}`); return res.blob(); });
+}
+const fetchManifest = () => {
+  const ready = early.get('manifest');
+  if (ready) { early.delete('manifest'); return ready; }
+  return fetch(`${ASSETS}indus-terrain.json`).then((r) => r.json());
+};
+
+/** Starts the downloads the ride waits on first (the manifest, base and patch terrain, the opening imagery), before it mounts. */
+export function prefetchIndus() {
+  if (early.size || typeof fetch !== 'function') return;
+  const manifest = quiet(fetch(`${ASSETS}indus-terrain.json`).then((r) => r.json()));
+  early.set('manifest', manifest);
+  manifest.then((m) => {
+    const files = [m.height?.file, m.cover?.file, ...(m.patches || []).flatMap((p) => [p.heightFile, p.cover, p.classMap]), m.sat?.file];
+    files.filter(Boolean).forEach((f) => { if (!early.has(ASSETS + f)) early.set(ASSETS + f, quiet(fetchBlob(ASSETS + f))); });
+  }).catch(() => {});
+}
+
 async function loadPixels(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`terrain ${res.status}`);
-  const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const bmp = await createImageBitmap(await fetchBlob(url), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const canvas = document.createElement('canvas');
   canvas.width = bmp.width; canvas.height = bmp.height;
   const g = canvas.getContext('2d', { willReadFrequently: true });
@@ -78,9 +101,7 @@ async function loadPixels(url) {
 }
 
 async function loadHeightPng(url, offset) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`terrain ${res.status}`);
-  const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const bmp = await createImageBitmap(await fetchBlob(url), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const canvas = document.createElement('canvas');
   canvas.width = bmp.width; canvas.height = bmp.height;
   const g = canvas.getContext('2d', { willReadFrequently: true });
@@ -152,9 +173,7 @@ function noiseTexture() {
 
 // Every terrain image is decoded off the main thread, so its upload is a plain copy.
 async function loadDataTexture(url, renderer, colorSpace = THREE.NoColorSpace) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`terrain ${res.status}`);
-  const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' });
+  const bmp = await createImageBitmap(await fetchBlob(url), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' });
   const tex = new THREE.Texture(bmp);
   tex.flipY = false;
   tex.colorSpace = colorSpace;
@@ -685,7 +704,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   const keep = (o) => { disposables.push(o); return o; };
 
   // ---- Data ----
-  const manifest = await track(fetch(`${ASSETS}indus-terrain.json`).then((r) => r.json()));
+  const manifest = await track(fetchManifest());
   const [baseGrid, baseTex, patchData] = await Promise.all([
     track(loadHeightPng(ASSETS + manifest.height.file, manifest.heightOffset)),
     track(loadDataTexture(ASSETS + manifest.cover.file, renderer, THREE.SRGBColorSpace)),

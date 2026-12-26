@@ -1,4 +1,5 @@
 import { generateConciergeReply } from './concierge.service.js';
+import { localConciergeReply } from './localConcierge.js';
 import { ConciergeProviderError } from '../../services/ai/aiProvider.js';
 import { ok } from '../../utils/apiResponse.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
@@ -35,7 +36,18 @@ export const chat = asyncHandler(async (req, res) => {
       console.error('[concierge] provider error', {
         requestId: req.id, category: err.category, status: err.status, providerStatus: err.providerStatus, providerCode: err.providerCode, durationMs,
       });
-      throw new ApiError(err.status, SAFE_UNAVAILABLE_MESSAGE);
+      // No LLM could answer: the rule-based reader answers from the published catalogue instead of an error.
+      let local;
+      try {
+        local = await localConciergeReply({ message });
+      } catch (localErr) {
+        console.error('[concierge] catalogue fallback failed', { requestId: req.id, error: localErr?.name });
+        throw new ApiError(err.status, SAFE_UNAVAILABLE_MESSAGE);
+      }
+      if (clientAborted) return;
+      const payload = { reply: local.text, mode: 'catalogue' };
+      if (local.itinerary) payload.itinerary = local.itinerary;
+      return ok(res, payload);
     }
     throw err;
   }

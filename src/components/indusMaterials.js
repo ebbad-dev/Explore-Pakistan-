@@ -329,6 +329,83 @@ function edgeMaterial(color, opacity) {
   return m;
 }
 
+/**
+ * The same lines as THREE.EdgesGeometry, in the same order, without its string hashing: corners are welded on positions
+ * rounded to 1e-4, as three does, through an integer hash table, and edges are keyed by the welded corner ids.
+ */
+export function creaseEdges(geometry, thresholdAngle = 1) {
+  const thresholdDot = Math.cos(THREE.MathUtils.DEG2RAD * thresholdAngle);
+  const index = geometry.getIndex();
+  const pos = geometry.getAttribute('position');
+  const count = index ? index.count : pos.count;
+  // Corner ids: an open-addressing table of rounded positions, sized to stay under half full.
+  let cap = 1024; while (cap < pos.count * 2) cap <<= 1;
+  const mask = cap - 1;
+  const slots = new Int32Array(cap).fill(-1);
+  const qs = new Int32Array(pos.count * 3);
+  let ids = 0;
+  const cornerOf = new Int32Array(pos.count).fill(-1);
+  const corner = (v) => {
+    const known = cornerOf[v];
+    if (known >= 0) return known;
+    const qx = Math.round(pos.getX(v) * 1e4); const qy = Math.round(pos.getY(v) * 1e4); const qz = Math.round(pos.getZ(v) * 1e4);
+    let h = (Math.imul(qx, 73856093) ^ Math.imul(qy, 19349663) ^ Math.imul(qz, 83492791)) & mask;
+    for (;;) {
+      const id = slots[h];
+      if (id < 0) { slots[h] = ids; qs[ids * 3] = qx; qs[ids * 3 + 1] = qy; qs[ids * 3 + 2] = qz; cornerOf[v] = ids; return ids++; }
+      if (qs[id * 3] === qx && qs[id * 3 + 1] === qy && qs[id * 3 + 2] === qz) { cornerOf[v] = id; return id; }
+      h = (h + 1) & mask;
+    }
+  };
+  // Open edges: key -> slot in the typed arrays below, or -1 once matched by its twin.
+  const open = new Map();
+  const edgeV = []; const edgeN = [];
+  const out = [];
+  const tri = [0, 0, 0]; const cid = [0, 0, 0];
+  const P = new Float64Array(9);
+  const SHIFT = 2 ** 26;
+  for (let i = 0; i < count; i += 3) {
+    for (let k = 0; k < 3; k += 1) {
+      const v = index ? index.getX(i + k) : i + k;
+      tri[k] = v; cid[k] = corner(v);
+      P[k * 3] = pos.getX(v); P[k * 3 + 1] = pos.getY(v); P[k * 3 + 2] = pos.getZ(v);
+    }
+    if (cid[0] === cid[1] || cid[1] === cid[2] || cid[2] === cid[0]) continue;
+    // Triangle.getNormal: (c - b) x (a - b), normalised.
+    const ux = P[6] - P[3]; const uy = P[7] - P[4]; const uz = P[8] - P[5];
+    const wx = P[0] - P[3]; const wy = P[1] - P[4]; const wz = P[2] - P[5];
+    let nx = uy * wz - uz * wy; let ny = uz * wx - ux * wz; let nz = ux * wy - uy * wx;
+    const l2 = nx * nx + ny * ny + nz * nz;
+    if (l2 > 0) { const f = 1 / Math.sqrt(l2); nx *= f; ny *= f; nz *= f; } else { nx = 0; ny = 0; nz = 0; }
+    for (let j = 0; j < 3; j += 1) {
+      const jn = (j + 1) % 3;
+      const back = open.get(cid[jn] * SHIFT + cid[j]);
+      if (back !== undefined && back >= 0) {
+        if (nx * edgeN[back * 3] + ny * edgeN[back * 3 + 1] + nz * edgeN[back * 3 + 2] <= thresholdDot) {
+          out.push(P[j * 3], P[j * 3 + 1], P[j * 3 + 2], P[jn * 3], P[jn * 3 + 1], P[jn * 3 + 2]);
+        }
+        open.set(cid[jn] * SHIFT + cid[j], -1);
+      } else {
+        const key = cid[j] * SHIFT + cid[jn];
+        if (!open.has(key)) {
+          open.set(key, edgeV.length / 2);
+          edgeV.push(tri[j], tri[jn]);
+          edgeN.push(nx, ny, nz);
+        }
+      }
+    }
+  }
+  // Edges no other face shares are always drawn.
+  for (const slot of open.values()) {
+    if (slot < 0) continue;
+    const a = edgeV[slot * 2]; const b = edgeV[slot * 2 + 1];
+    out.push(pos.getX(a), pos.getY(a), pos.getZ(a), pos.getX(b), pos.getY(b), pos.getZ(b));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  return g;
+}
+
 /** Draws every crease sharper than `threshold` degrees of the meshes under root as one set of fine lines. */
 export function addEdges(root, keep, { threshold = 26, color = 0x2a2219, opacity = 0.36 } = {}) {
   root.updateMatrixWorld(true);
@@ -337,7 +414,7 @@ export function addEdges(root, keep, { threshold = 26, color = 0x2a2219, opacity
   const m = new THREE.Matrix4();
   root.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.userData.noEdges || !o.geometry?.attributes.position) return;
-    const e = new THREE.EdgesGeometry(o.geometry, threshold);
+    const e = creaseEdges(o.geometry, threshold);
     e.applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld));
     parts.push(e);
   });

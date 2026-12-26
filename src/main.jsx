@@ -25,6 +25,7 @@ import './style.css';
 import AtlasPreview from './components/AtlasPreview.jsx';
 import AgentFilm from './components/AgentFilm.jsx';
 import { InkText } from './components/InkText.jsx';
+import { StationGuide, GUIDE_EVENT } from './components/StationGuide.jsx';
 import { DocumentCentre } from './account/DocumentCentre.jsx';
 import { PdfDownloadButton } from './components/PdfDownloadButton.jsx';
 // Reviewed, locally bundled destination photography.
@@ -557,6 +558,9 @@ function AppProvider({ children }) {
       .finally(finish);
     return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
   }, []);
+
+  // Remembered so the next visit's boot can tell whether the front page will be the ride (see warmRide).
+  useEffect(() => { if (authStatus === 'ready') storage.write('session:hint', Boolean(authUser)); }, [authUser, authStatus]);
 
   const refreshMembership = useCallback(() => {
     if (!authUser) { setMembershipData(null); return Promise.resolve(null); }
@@ -1143,9 +1147,66 @@ function phase14UseUnread(signedIn, who, pathname) {
   return signedIn && phase14Notes.who === who ? count : 0;
 }
 
+// The signed-in avatar opens a short account panel, so signing out is one step from any page.
+function AccountMenu({ unread = 0 }) {
+  const { profile, signOut, notify } = useApp();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const reduce = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const buttonRef = useRef(null);
+  const panelId = useId();
+  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') { setOpen(false); buttonRef.current?.focus(); } };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+  const leave = async () => {
+    setOpen(false);
+    await signOut();
+    notify('Signed out');
+    navigate('/', { replace: true });
+  };
+  return (
+    <div className="account-menu d-none d-md-block" ref={wrapRef} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+      <button ref={buttonRef} type="button" className="icon-btn" aria-expanded={open} aria-controls={panelId} aria-label={`Account: ${profile.name}${unread > 0 ? `, ${unread} unread notifications` : ''}`} onClick={() => setOpen((o) => !o)}>
+        <span className="avatar-initial">{(profile.name || '?').slice(0, 1).toUpperCase()}</span>
+        {unread > 0 && <span className="account-menu__dot" aria-hidden="true" />}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            id={panelId}
+            className="account-menu__panel"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+            transition={{ duration: reduce ? 0.12 : 0.2, ease: MOTION.ease }}
+          >
+            <p className="account-menu__who"><strong>{profile.name}</strong>{profile.email && <span>{profile.email}</span>}</p>
+            <nav aria-label="Account">
+              <Link to="/account">Your account <ChevronRight size={16} aria-hidden="true" /></Link>
+              <Link to="/account#notifications">Notifications{unread > 0 ? ` (${unread > 99 ? '99+' : unread})` : ''} <ChevronRight size={16} aria-hidden="true" /></Link>
+              <Link to="/plan">Your trips <ChevronRight size={16} aria-hidden="true" /></Link>
+              <Link to="/saved">Saved & passport <ChevronRight size={16} aria-hidden="true" /></Link>
+              <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new Event(GUIDE_EVENT)); }}>Take the tour <ChevronRight size={16} aria-hidden="true" /></button>
+            </nav>
+            <button type="button" className="account-menu__out" onClick={leave}><LogOut size={16} aria-hidden="true" /> Sign out</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 function SiteHeader({ onSearch, catalogReady }) {
   const { pathname } = useLocation();
-  const { profile, authStatus, comparison, ambientPlaying, toggleAmbient } = useApp();
+  const { profile, authStatus, comparison, signOut, notify } = useApp();
   const scrolled = useScrolled();
   const [menuOpen, setMenuOpen] = useState(false);
   const overHero = (pathname === '/' || pathname === '/ride') && !scrolled;
@@ -1226,21 +1287,12 @@ function SiteHeader({ onSearch, catalogReady }) {
               <Scale size={20} aria-hidden="true" /><span className="badge-dot">{comparison.length}</span>
             </Link>
           )}
-          {profile.signedIn && (<Link to='/account#notifications' className='icon-btn icon-btn--badge d-none d-md-inline-flex' aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}><Bell size={20} aria-hidden='true' />{unread > 0 && <span className='badge-dot' aria-hidden='true'>{unread > 99 ? '99+' : unread}</span>}</Link>)}
-          <Link to="/account" className="icon-btn d-none d-md-inline-flex" aria-label={authStatus === 'loading' ? 'Account' : profile.signedIn ? `Account: ${profile.name}` : 'Sign in or create a profile'}>
-            {profile.signedIn ? <span className="avatar-initial">{(profile.name || '?').slice(0, 1).toUpperCase()}</span> : <User size={20} aria-hidden="true" />}
-          </Link>
-          <button
-            type="button"
-            className={cx('icon-btn', 'site-header__sound-btn', ambientPlaying && 'is-playing')}
-            onClick={toggleAmbient}
-            aria-label={ambientPlaying ? 'Turn the journey sound off' : 'Turn the journey sound on'}
-            aria-pressed={ambientPlaying}
-            title={ambientPlaying ? 'Journey sound on' : 'Journey sound off'}
-          >
-            {ambientPlaying ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
-            {ambientPlaying && <span className="sound-pulse-dot" aria-hidden="true" />}
-          </button>
+          {profile.signedIn && (<Link to='/account#notifications' className='icon-btn icon-btn--badge site-header__bell d-none d-md-inline-flex' aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}><Bell size={20} aria-hidden='true' />{unread > 0 && <span className='badge-dot' aria-hidden='true'>{unread > 99 ? '99+' : unread}</span>}</Link>)}
+          {profile.signedIn ? <AccountMenu unread={unread} /> : (
+            <Link to="/account" className="icon-btn d-none d-md-inline-flex" aria-label={authStatus === 'loading' ? 'Account' : 'Sign in or create a profile'}>
+              <User size={20} aria-hidden="true" />
+            </Link>
+          )}
           <Link to="/plan" className="btn btn-accent d-none d-lg-inline-flex">Plan a trip</Link>
           <button type="button" className="icon-btn d-lg-none" ref={menuButtonRef} onClick={() => { menuRouteFocus.current = null; setMenuOpen(true); }} aria-label="Open menu" aria-expanded={menuOpen}><Menu size={22} aria-hidden="true" /></button>
         </div>
@@ -1264,6 +1316,7 @@ function SiteHeader({ onSearch, catalogReady }) {
             ))}
           </ul>
         </nav>
+        {profile.signedIn && <button type="button" className="mobile-menu__signout" onClick={async () => { closeMenu(); await signOut(); notify('Signed out'); }}><LogOut size={18} aria-hidden="true" /> Sign out</button>}
         <ContourArt className="mobile-menu__contours" />
       </Modal>
     </header>
@@ -1620,7 +1673,7 @@ function Layout({ children, catalogReady, chromeReady }) {
   const footerInView = useFooterInView();
   const compactTools = useMediaQuery(COMPACT_QUERY, true);
   const [toolsFocused, setToolsFocused] = useState(false);
-  const { conciergeOpen, comparison } = useApp();
+  const { conciergeOpen, comparison, profile } = useApp();
   const inlineCompare = comparison.length > 0 && ['/quiz', '/saved', '/concierge'].includes(pathname);
   const inlineToolkit = pathname === '/toolkit';
   const tuckTools = footerInView && !compactTools && !toolsFocused && !conciergeOpen;
@@ -1650,6 +1703,7 @@ function Layout({ children, catalogReady, chromeReady }) {
       </div>
       <SiteFooter />
       {chromeReady && <SearchDialog open={searchOpen} onClose={closeSearch} />}
+      <StationGuide signedIn={Boolean(profile.signedIn)} ready={chromeReady && catalogReady} blocked={searchOpen || conciergeOpen} />
       <CursorTag />
     </>
   );
@@ -2171,7 +2225,9 @@ function Hero({ catalogReady, onBoard }) {
   const { setConciergeOpen, ambientPlaying, toggleAmbient } = useApp();
   const [q, setQ] = useState('');
   const gate = useIndusGate();
-  const [ride, setRide] = useState(false);
+  // Known before the first paint, so the hero video never starts downloading behind a ride that will cover it.
+  const [webglOk] = useState(canRenderWebGL);
+  const [ride, setRide] = useState(() => gate && webglOk);
   const [active, setActive] = useState(0);
   const [controlHost, setControlHost] = useState(null);
   const rootRef = useRef(null);
@@ -2325,7 +2381,7 @@ function Hero({ catalogReady, onBoard }) {
   }, [boardingLock, boarding, setBoarding]);
 
   useEffect(() => {
-    if (!gate || !canRenderWebGL()) { setRide(false); setBoarding(100); return undefined; }
+    if (!gate || !webglOk) { setRide(false); setBoarding(100); return undefined; }
     setRide(true);
     let disposed = false;
     let scene = null;
@@ -2409,7 +2465,9 @@ function Hero({ catalogReady, onBoard }) {
     const idle = window.requestIdleCallback ? window.requestIdleCallback(start, { timeout: 900 }) : window.setTimeout(start, 250);
     return () => {
       disposed = true;
+      // The journey sound belongs to the ride: leaving it lets the sound go quiet rather than hiss on under other pages.
       rideSound.update(null);
+      rideSound.stop();
       building.abort();
       if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else window.clearTimeout(idle);
       trigger?.kill();
@@ -2676,13 +2734,31 @@ class FeaturedAlbumBoundary extends Component {
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
+// The album is a deck: neighbours rest fanned out behind the front card, and a step deals the next one forward.
+const albumPose = (side, compact) => {
+  const k = side === 'next' ? 1 : -1;
+  return compact ? { x: `${9 * k}%`, y: '4%', rotate: 5 * k, scale: 0.92, opacity: 1 } : { x: `${13 * k}%`, y: '5%', rotate: 7 * k, scale: 0.91, opacity: 1 };
+};
+const ALBUM_FRONT = { x: '0%', y: '0%', rotate: 0, scale: 1, opacity: 1 };
+const ALBUM_SPRING = { type: 'spring', stiffness: 210, damping: 27, mass: 0.95 };
+
 /** Decorative neighbour: aria-hidden, no focusables, thumb only, none under saveData. */
-function AlbumPeek({ destination, side, thumbs }) {
+function AlbumPeek({ destination, side, thumbs, dir, reduce, compact }) {
   const thumb = thumbs ? destinationMedia(destination.id)?.hero?.thumb : null;
+  const rest = albumPose(side, compact);
+  // The card that just left the front falls back into this slot; a card new to the deck slides in from further out.
+  const fromFront = (side === 'prev' && dir > 0) || (side === 'next' && dir < 0);
+  const far = { ...rest, x: `${parseFloat(rest.x) * 2}%`, rotate: rest.rotate * 1.8, scale: 0.84, opacity: 0 };
   return (
-    <div className={cx('u2-album__peek', `u2-album__peek--${side}`)} aria-hidden="true">
+    <motion.div
+      className={cx('u2-album__peek', `u2-album__peek--${side}`)}
+      aria-hidden="true"
+      initial={dir && !reduce ? (fromFront ? ALBUM_FRONT : far) : false}
+      animate={rest}
+      transition={reduce ? { duration: 0 } : ALBUM_SPRING}
+    >
       {thumb && <img src={thumb} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
-    </div>
+    </motion.div>
   );
 }
 
@@ -2690,7 +2766,9 @@ function FeaturedAlbum({ items, renderCard }) {
   const list = useMemo(() => (Array.isArray(items) ? items.filter((d) => d && d.id) : []), [items]);
   const count = list.length;
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const compact = useMediaQuery('(max-width: 767.98px), (max-height: 500px)');
   const saveData = useSaveData();
+  const cardRef = useRef(null);
   const [index, setIndex] = useState(0);
   const [nav, setNav] = useState(0);
   const [announce, setAnnounce] = useState('');
@@ -2748,9 +2826,24 @@ function FeaturedAlbum({ items, renderCard }) {
     if (!multi || !e.isPrimary || e.pointerType === 'mouse') return;
     gestureRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
+  // While a finger drags, the front card follows it with a little resistance and tilt.
+  const onPointerMove = (e) => {
+    const g = gestureRef.current;
+    const el = cardRef.current;
+    if (!g || g.id !== e.pointerId || !el || reduce) return;
+    const dx = e.clientX - g.x;
+    if (Math.abs(dx) < Math.abs(e.clientY - g.y)) return;
+    el.style.translate = `${dx * 0.55}px 0`;
+    el.style.rotate = `${dx * 0.025}deg`;
+  };
+  const releaseDrag = () => {
+    const el = cardRef.current;
+    if (el) { el.style.translate = ''; el.style.rotate = ''; }
+  };
   const onPointerUp = (e) => {
     const g = gestureRef.current;
     gestureRef.current = null;
+    releaseDrag();
     if (!g || g.id !== e.pointerId) return;
     const dir = swipeIntent(e.clientX - g.x, e.clientY - g.y);
     if (!dir) return;
@@ -2758,7 +2851,7 @@ function FeaturedAlbum({ items, renderCard }) {
     guardRef.current = window.setTimeout(() => { guardRef.current = 0; }, SWIPE_CLICK_GUARD_MS);
     go(dir);
   };
-  const onPointerCancel = () => { gestureRef.current = null; }; // browser took over a vertical pan
+  const onPointerCancel = () => { gestureRef.current = null; releaseDrag(); }; // browser took over a vertical pan
   const onClickCapture = (e) => { // swallow ONLY the click a swipe generated, once
     if (!guardRef.current || e.detail === 0) return;
     window.clearTimeout(guardRef.current);
@@ -2775,19 +2868,20 @@ function FeaturedAlbum({ items, renderCard }) {
   return (
     <div className="u2-album" role="group" aria-roledescription="carousel" aria-label="Featured destinations">
       <div className="u2-album__relief" aria-hidden="true"><ContourArt tone="light" /></div>
-      <div ref={stageRef} className="u2-album__stage" onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClickCapture={onClickCapture}>
+      <div ref={stageRef} className="u2-album__stage" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClickCapture={onClickCapture}>
         <div className="u2-album__stack">
-          {prev && <AlbumPeek destination={prev} side="prev" thumbs={!saveData} />}
-          {next && <AlbumPeek destination={next} side="next" thumbs={!saveData} />}
+          {prev && <AlbumPeek key={prev.id} destination={prev} side="prev" thumbs={!saveData} dir={dirRef.current} reduce={reduce} compact={compact} />}
+          {next && <AlbumPeek key={next.id} destination={next} side="next" thumbs={!saveData} dir={dirRef.current} reduce={reduce} compact={compact} />}
           <motion.div
+            ref={cardRef}
             key={current.id}
             className="u2-album__card"
             role="group"
             aria-roledescription="slide"
             aria-label={`${at + 1} of ${count}`}
-            initial={dirRef.current && !reduce ? { opacity: 0, x: dirRef.current * 28 } : false}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: reduce ? 0 : MOTION.base, ease: MOTION.ease }}
+            initial={dirRef.current && !reduce ? { ...albumPose(dirRef.current > 0 ? 'next' : 'prev', compact), '--album-par': dirRef.current * 70 } : false}
+            animate={{ ...ALBUM_FRONT, '--album-par': 0 }}
+            transition={reduce ? { duration: 0 } : ALBUM_SPRING}
           >
             {renderCard ? renderCard(current, at) : <DestinationCard destination={current} variant="feature" index={at + 1} />}
           </motion.div>
@@ -5514,7 +5608,7 @@ function renderReplyBlock(block, i) {
   );
 }
 
-function AssistantReply({ text, itinerary, onNavigate, catalogReady }) {
+function AssistantReply({ text, itinerary, mode, onNavigate, catalogReady }) {
   const paragraphs = (text || '').split(/\n{2,}/).filter(Boolean);
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
   const { notify } = useApp();
@@ -5537,6 +5631,7 @@ function AssistantReply({ text, itinerary, onNavigate, catalogReady }) {
   };
   return (
     <div className="reply">
+      {mode === 'catalogue' && <p className="reply__mode small"><BookOpen size={13} aria-hidden="true" /> Quick answer from our catalogue</p>}
       {(paragraphs.length ? paragraphs : ['']).map(renderReplyBlock)}
       {canSpeak && text && (
         <button type="button" className={cx('btn-link-plain small reply__listen', speaking && 'is-on')} aria-pressed={speaking} onClick={toggleSpeak}>
@@ -5600,7 +5695,16 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
   useEffect(() => {
     const el = scrollRef.current;
     // Nothing sent yet: leave the welcome screen at its natural top position.
-    if (el && messages.length > 0 && nearBottomRef.current) el.scrollTop = el.scrollHeight;
+    if (!el || messages.length === 0 || !nearBottomRef.current) return;
+    const last = messages[messages.length - 1];
+    const question = last.role === 'assistant' ? [...el.querySelectorAll('.msg--user')].pop() : null;
+    // A reply taller than the view opens at the question that asked for it, so it reads from the top.
+    if (question && el.scrollHeight - question.offsetTop > el.clientHeight) {
+      el.scrollTop = Math.max(0, question.offsetTop - 12);
+      nearBottomRef.current = false;
+    } else el.scrollTop = el.scrollHeight;
+    lastTopRef.current = el.scrollTop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length, sending]);
 
   // Restore focus only if it was lost with the composer or Stop, never from elsewhere.
@@ -5696,9 +5800,9 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
     const myGeneration = generationRef.current;
 
     conciergeApi.sendConciergeMessage({ message: clean, history }, { signal: controller.signal })
-      .then(({ reply, itinerary }) => {
+      .then(({ reply, itinerary, mode }) => {
         if (generationRef.current !== myGeneration) return;
-        setConversation((c) => ({ ...c, messages: [...c.messages.map((m) => (m.id === userMessageId && m.unanswered ? { ...m, unanswered: false } : m)), { id: uid('m'), role: 'assistant', text: reply, itinerary }] }));
+        setConversation((c) => ({ ...c, messages: [...c.messages.map((m) => (m.id === userMessageId && m.unanswered ? { ...m, unanswered: false } : m)), { id: uid('m'), role: 'assistant', text: reply, itinerary, mode }] }));
       })
       .catch((err) => {
         if (err?.name === 'AbortError' || generationRef.current !== myGeneration) return;
@@ -5726,6 +5830,13 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation.pendingSend]);
 
+  // An earlier unanswered question is asked again at the end, so its answer lands where the reader is.
+  const askAgain = (m) => {
+    if (inflightRef.current) return;
+    setConversation((c) => ({ ...c, messages: c.messages.filter((x) => x.id !== m.id) }));
+    send(m.text);
+  };
+
   const retry = () => {
     if (!pendingError || sending) return;
     send(pendingError.text, pendingError.forMessageId);
@@ -5751,7 +5862,7 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
           {compact && <Link to='/concierge' className='btn-link-plain small' onClick={onNavigate}><ExternalLink size={13} aria-hidden='true' /> Open full view</Link>}
         </div>
       )}
-      <div className='chat__scroll' ref={scrollRef} onScroll={trackScroll} role='region' aria-label='Chat messages' tabIndex={0} aria-live='polite' aria-busy={sending}>
+      <div className='chat__scroll' ref={scrollRef} onScroll={trackScroll} data-lenis-prevent='' role='region' aria-label='Chat messages' tabIndex={0} aria-live='polite' aria-busy={sending}>
         {messages.length === 0 ? (
           <div className='chat__welcome'>
             <span className='chat__mark' aria-hidden='true'><Compass size={22} /></span>
@@ -5767,7 +5878,7 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
                 {m.role === 'assistant' && <span className='msg__avatar' aria-hidden='true'><Compass size={16} /></span>}
                 <div className='msg__bubble'>
                   <span className='visually-hidden'>{m.role === 'user' ? 'You said:' : 'Concierge:'}</span>
-                  {m.role === 'user' ? <p dir='auto'>{m.text}</p> : <div dir='auto'><AssistantReply text={m.text} itinerary={m.itinerary} onNavigate={onNavigate} catalogReady={catalogReady} /></div>}
+                  {m.role === 'user' ? <p dir='auto'>{m.text}</p> : <div dir='auto'><AssistantReply text={m.text} itinerary={m.itinerary} mode={m.mode} onNavigate={onNavigate} catalogReady={catalogReady} /></div>}
                 </div>
                 {pendingError?.forMessageId === m.id && (
                   <p className='msg__error small' role='alert' id={`concierge-error-${m.id}`}>
@@ -5775,10 +5886,10 @@ function ConciergeChat({ compact, onNavigate, catalogReady = true }) {
                     <button type='button' className='btn-link-plain small' onClick={retry} disabled={sending}>Retry</button>
                   </p>
                 )}
-                {m.unanswered && !sending && pendingError?.forMessageId !== m.id && m.id === messages[messages.length - 1].id && (
+                {m.unanswered && !(sending && m.id === inflightRef.current) && pendingError?.forMessageId !== m.id && (
                   <p className='msg__stopped small'>
                     No reply: this request was stopped or did not finish.{' '}
-                    <button type='button' className='btn-link-plain small' onClick={() => send(m.text, m.id)}>Retry</button>
+                    <button type='button' className='btn-link-plain small' disabled={sending} onClick={() => (m.id === messages[messages.length - 1].id ? send(m.text, m.id) : askAgain(m))}>Retry</button>
                   </p>
                 )}
               </motion.li>
@@ -5906,7 +6017,7 @@ function ConciergePage() {
           </div>
           <ConciergeChat />
         </section>
-        <aside className='concierge-side' aria-label='Trip context'>
+        <aside className='concierge-side' aria-label='Trip context' data-lenis-prevent=''>
           <ConciergeTicket itinerary={lastItinerary} destinations={lastItineraryDestinations} />
           <nav className='concierge-next' aria-label='Keep going'>
             <Link to='/plan'>Your trips <strong>{trips.length}</strong></Link>
@@ -6218,9 +6329,8 @@ function PartnerCard({ supplier: s }) {
         <div className='partner-card__who'>
           <h3 id={headingId} className='partner-card__name'>{s.canonicalName}</h3>
           <p className='partner-card__meta'>
-            {PARTNER_BUSINESS_TYPE_LABEL[s.businessType] || s.businessType}
-            {s.location?.locality ? ` · ${s.location.locality}` : ''}
-            {s.location?.district ? `, ${s.location.district}` : ''}
+            {[PARTNER_BUSINESS_TYPE_LABEL[s.businessType] || s.businessType,
+              [s.location?.locality, s.location?.district].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
           </p>
         </div>
         {s.partnershipStatus === 'partnered' && (
@@ -8491,7 +8601,7 @@ function AppShell() {
   return (
     <AppDataGate>{({ ready, chromeReady, pending }) => (
       <><RouteMeta pathname={pathname} ready={ready} />
-      <SplashScreen />
+      <SplashScreen waitForRide={pathname === '/ride' || !authGateOn()} />
       <Layout catalogReady={ready} chromeReady={chromeReady}>
         <RoutedErrorBoundary>
           {ready || pathname === '/' || pathname === '/ride' ? <Routes>
@@ -8534,6 +8644,8 @@ function AppShell() {
 // Cinematic one-time entrance, and the ride's preloader: shown for the home page's first mount in a session
 const SPLASH_SESSION_KEY = 'ep:splash-shown';
 const SPLASH_MIN_MS = 2200;
+// With no ride to board (the signed-in concourse), the entrance is a short beat, not a wait.
+const SPLASH_BRIEF_MS = 1400;
 const SPLASH_MAX_MS = 32000;
 const SPLASH_CLOSE_MS = 900;
 const SPLASH_WORDS = [['Explore', false], ['Pakistan', true]];
@@ -8547,7 +8659,8 @@ function readSplashSkip(pathname) {
   return reduce || saveData || shown;
 }
 
-function SplashScreen() {
+// waitForRide: the page under the splash runs the Indus ride, so the splash opens once it has boarded.
+function SplashScreen({ waitForRide = true }) {
   const { pathname } = useLocation();
   const [skip] = useState(() => readSplashSkip(pathname));
   const [closing, setClosing] = useState(false);
@@ -8580,10 +8693,10 @@ function SplashScreen() {
     const start = Date.now();
     const fontsReady = document.fonts?.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();
     // Open from the "o" in Explore once the fonts are in, the minimum beat has passed and the ride is boarded.
-    let fonts = false; let boarded = (window.__epBoarding || 0) >= 100;
+    let fonts = false; let boarded = !waitForRide || (window.__epBoarding || 0) >= 100;
     const tryOpen = () => {
       if (cancelled || !fonts || !boarded) return;
-      const remaining = Math.max(0, SPLASH_MIN_MS - (Date.now() - start));
+      const remaining = Math.max(0, (waitForRide ? SPLASH_MIN_MS : SPLASH_BRIEF_MS) - (Date.now() - start));
       window.setTimeout(() => { if (!cancelled) closeNow(); }, remaining);
     };
     fontsReady.then(() => { fonts = true; tryOpen(); });
@@ -8598,10 +8711,12 @@ function SplashScreen() {
     window.addEventListener('keydown', onKey);
     try { window.sessionStorage.setItem(SPLASH_SESSION_KEY, '1'); } catch { /* private mode: it may replay */ }
     return () => { cancelled = true; window.clearTimeout(cap); window.removeEventListener('ep:boarding', onBoarding); window.removeEventListener('keydown', onKey); };
-  }, [skip, closeNow]);
+  }, [skip, closeNow, waitForRide]);
 
   if (done) return null;
   const style = origin ? { '--splash-ox': origin.x, '--splash-oy': origin.y } : undefined;
+  // Without a ride the board fills in one sweep over the brief beat.
+  const pct = waitForRide ? boarding : 100;
   return (
     <div
       className={cx('splash', closing && 'splash--closing')}
@@ -8614,7 +8729,7 @@ function SplashScreen() {
       style={style}
     >
       {/* Pakistan's outline draws itself as the ride boards: crisp vector, no canvas. */}
-      <svg className="splash__map" viewBox={`0 0 ${ATLAS_W} ${ATLAS_H}`} aria-hidden="true" style={{ '--draw': Math.max(0.04, boarding / 100) }}>
+      <svg className="splash__map" viewBox={`0 0 ${ATLAS_W} ${ATLAS_H}`} aria-hidden="true" style={{ '--draw': Math.max(0.04, pct / 100) }}>
         <path className="splash__map-land" d={ATLAS_BORDER_D} />
         <path className="splash__map-line" d={ATLAS_BORDER_D} pathLength="1" />
       </svg>
@@ -8637,11 +8752,11 @@ function SplashScreen() {
         <motion.div
           className="splash__progress-fill"
           initial={{ scaleX: 0 }}
-          animate={{ scaleX: Math.max(0.04, boarding / 100) }}
-          transition={{ duration: 0.45, ease: 'easeOut' }}
+          animate={{ scaleX: Math.max(0.04, pct / 100) }}
+          transition={{ duration: waitForRide ? 0.45 : 1.1, ease: 'easeOut' }}
         />
       </div>
-      <p className="splash__caption" role="status">{boarding >= 100 ? 'All aboard' : `Boarding ${boarding}%`} <span aria-hidden="true">— tap or press Esc to skip</span></p>
+      <p className="splash__caption" role="status">{pct >= 100 ? 'All aboard' : `Boarding ${pct}%`} <span aria-hidden="true">— tap or press Esc to skip</span></p>
     </div>
   );
 }
@@ -8658,6 +8773,20 @@ export function App() {
   );
 }
 
+// A visitor about to ride (the front page, wide screen, motion on, not known to be signed in) starts the ride's downloads
+// while the session is still being checked, instead of after.
+const SESSION_HINT_KEY = 'session:hint';
+function warmRide() {
+  try {
+    const { pathname } = window.location;
+    if (pathname !== '/' && pathname !== '/ride') return;
+    if (pathname === '/' && authGateOn() && storage.read(SESSION_HINT_KEY, false) === true) return; // the concourse has no ride
+    if (!window.matchMedia(RIDE_QUERY).matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (window.navigator?.connection?.saveData) return;
+    import('./components/indusScene.js').then((m) => m.prefetchIndus()).catch(() => {});
+  } catch { /* the ride loads at mount as before */ }
+}
+
 // Guarded so this module can be imported in tests without changing production behavior — index.html always provides #root.
 const rootEl = document.getElementById('root');
-if (rootEl) createRoot(rootEl).render(<App />);
+if (rootEl) { warmRide(); createRoot(rootEl).render(<App />); }

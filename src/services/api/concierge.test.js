@@ -24,7 +24,7 @@ describe('sendConciergeMessage', () => {
     expect(calls[1].opts.method).toBe('POST');
     expect(calls[1].opts.headers['x-csrf-token']).toBe('tok');
     expect(JSON.parse(calls[1].opts.body)).toEqual({ message: 'Plan a trip to Hunza.' });
-    expect(result).toEqual({ reply: 'Hello!', itinerary: null });
+    expect(result).toEqual({ reply: 'Hello!', itinerary: null, mode: 'assistant' });
   });
 
   it('serializes history as role/content pairs only, dropping any other property', async () => {
