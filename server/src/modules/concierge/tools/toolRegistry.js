@@ -64,6 +64,17 @@ const TOOL_HANDLERS = new Map([
   ['build_itinerary', buildItinerary],
 ]);
 
+// Models often send null for an optional argument; Groq validates calls against these schemas, so optional ones accept it.
+const allowNullOptional = (tool) => {
+  const { properties, required = [] } = tool.function.parameters;
+  for (const [key, prop] of Object.entries(properties)) {
+    if (required.includes(key)) continue;
+    prop.type = [prop.type, 'null'];
+    if (prop.enum) prop.enum = [...prop.enum, null];
+  }
+  return tool;
+};
+
 // Sent to Groq as the `tools` request parameter — a hint for the model, never itself a validation mechanism.
 export const TOOL_DEFINITIONS = [
   {
@@ -170,7 +181,7 @@ export const TOOL_DEFINITIONS = [
       },
     },
   },
-];
+].map(allowNullOptional);
 
 export function isRegisteredTool(name) {
   return TOOL_HANDLERS.has(name);
@@ -213,7 +224,8 @@ export async function executeTool(name, rawArgumentsJson) {
   }
 
   const schema = TOOL_SCHEMAS[name];
-  const parsed = schema.safeParse(parsedArgs);
+  const present = Object.fromEntries(Object.entries(parsedArgs).filter(([, v]) => v !== null));
+  const parsed = schema.safeParse(present);
   if (!parsed.success) {
     return { ok: false, error: 'invalid_arguments', resultJson: boundResultJson({ error: 'Arguments did not match the required schema.' }) };
   }

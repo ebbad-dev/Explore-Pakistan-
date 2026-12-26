@@ -310,8 +310,7 @@ only, independent of the requested page — never a stored/denormalized counter 
 `Destination`. `average` is rounded to 2 decimal places; `null`/`0`/all-zero when
 there are no published reviews. Pending and rejected reviews never contribute;
 deleting a published review or editing it back to `pending` immediately removes its
-contribution (verified live in §-E2E of `docs/IMPLEMENTATION_PROGRESS.md`'s Phase 9I
-entry).
+contribution (verified live end to end).
 
 ## 15. Pagination and sorting
 
@@ -425,9 +424,7 @@ router `<Link>` navigation changes the URL/hash without triggering the browser's
 native scroll-to-anchor behaviour, `AccountPage` itself watches `useLocation().hash`
 and scrolls the `#my-reviews` panel into view once reached. Verified by an automated
 test that asserts both the real pathname and hash after a click
-(`src/notifications.test.jsx`); no live browser tool was available this session to
-additionally confirm it visually (see `docs/IMPLEMENTATION_PROGRESS.md`'s Phase 9I
-entry for the full honesty statement on browser verification).
+(`src/notifications.test.jsx`).
 
 ## 21. Fail-safe notification handling
 
@@ -468,8 +465,7 @@ exists, and the failure was still logged via `console.error`.
   Docker-backed dev database — full lifecycle (submit → publish → edit-back-to-pending
   → reject → republish → delete), cross-user isolation, destination-deletion
   protection, dashboard counts at each checkpoint, and notification/audit-record
-  content — with all temporary test data removed and verified clean afterward. See
-  `docs/IMPLEMENTATION_PROGRESS.md`'s Phase 9I entry for the full record.
+  content — with all temporary test data removed and verified clean afterward.
 
 ## 23. Known limitations
 

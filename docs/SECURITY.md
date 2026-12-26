@@ -74,7 +74,7 @@ independent layers, not relying on either one alone.
 ## Rate limiting
 
 `express-rate-limit`, per-route instances (a shared instance across unrelated routes was
-an actual bug caught and fixed during development — see `docs/IMPLEMENTATION_PROGRESS.md`):
+an actual bug caught and fixed during development):
 
 | Scope | Limit |
 |---|---|
@@ -126,8 +126,7 @@ everywhere one is looked up, changed, or removed:
   rejected outright with `400` rather than silently ignored (verified by a dedicated
   test: `POST /trips` with a `userId` in the body creates nothing and returns `400`).
   Ownership is set exclusively from `req.user._id`, derived from the session.
-- Verified against a real end-to-end run, not just the mocked test suite (see
-  `docs/IMPLEMENTATION_PROGRESS.md`'s Phase 6 milestone H): a second real user, logged
+- Verified against a real end-to-end run, not just the mocked test suite: a second real user, logged
   in against the actual dev database, received `404` for both a direct `GET` and a
   direct `DELETE` of the first user's real trip id, and the first user's trip was
   confirmed unchanged afterward.

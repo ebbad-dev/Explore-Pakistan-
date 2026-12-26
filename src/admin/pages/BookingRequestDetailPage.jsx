@@ -6,7 +6,7 @@ import { useAdmin } from '../context/AdminContext.jsx';
 import { AdminState } from '../components/AdminState.jsx';
 import { PdfDownloadButton } from '../../components/PdfDownloadButton.jsx';
 import { Field, TextInput, SelectInput, CheckboxInput } from '../components/FormFields.jsx';
-import { BOOKING_STATUS_IDS, BOOKING_STATUS_LABELS, BookingStatusBadge } from './BookingRequestsPage.jsx';
+import { BOOKING_STATUS_LABELS, BookingStatusBadge } from './BookingRequestsPage.jsx';
 
 // Mirrors server/src/modules/booking-requests/bookingRequest.model.js's BOOKING_STATUS_TRANSITIONS — this is UX only
 const BOOKING_STATUS_TRANSITIONS = {

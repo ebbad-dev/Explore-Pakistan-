@@ -33,7 +33,7 @@ export const chat = asyncHandler(async (req, res) => {
     if (err instanceof ConciergeProviderError) {
       // Safe diagnostic metadata only — never the message/history content, never a raw provider error, never a key.
       console.error('[concierge] provider error', {
-        requestId: req.id, category: err.category, status: err.status, durationMs,
+        requestId: req.id, category: err.category, status: err.status, providerStatus: err.providerStatus, providerCode: err.providerCode, durationMs,
       });
       throw new ApiError(err.status, SAFE_UNAVAILABLE_MESSAGE);
     }

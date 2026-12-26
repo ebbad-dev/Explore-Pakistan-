@@ -1,4 +1,3 @@
-import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
@@ -10,7 +9,7 @@ vi.mock('./services/api/hydrateAppData.js', () => ({
 }));
 vi.mock('./services/api/auth.js', () => ({ getCurrentUser: () => Promise.resolve(null) }));
 
-const ORIGIN = 'https://explore-pakistans.netlify.app';
+const ORIGIN = 'https://explore-pakistan-app.vercel.app';
 const read = (file) => readFileSync(resolve(process.cwd(), file), 'utf8');
 const all = (selector) => document.head.querySelectorAll(selector);
 const description = () => document.head.querySelector('meta[name="description"]')?.getAttribute('content');
@@ -100,14 +99,14 @@ describe('F3 page entrance and app transitions', () => {
 describe('F3 static SEO files and report-only policy', () => {
   it('lists exactly the public static routes in the sitemap and links it from robots', () => {
     const locations = [...read('public/sitemap.xml').matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]);
-    const approved = ["/","/explore","/packages","/stories","/partners","/toolkit","/membership","/about","/faq","/contact","/credits","/map"];
+    const approved = ["/","/explore","/packages","/stories","/partners","/toolkit","/membership","/about","/faq","/contact","/credits","/privacy","/map"];
     expect(locations.sort()).toEqual(approved.map((path) => `${ORIGIN}${path}`).sort());
     expect(approved.every((path) => Object.hasOwn(PUBLIC_DESCRIPTIONS, path))).toBe(true);
     expect(read('public/robots.txt')).toContain(`Sitemap: ${ORIGIN}/sitemap.xml`);
   });
   it('adds a non-enforcing policy without eval or a collector', () => {
-    const config = read('netlify.toml');
+    const config = read('vercel.json');
     expect(config).toContain('Content-Security-Policy-Report-Only');
-    expect(config).not.toMatch(/unsafe-eval|report-uri|report-to|Content-Security-Policy\s*=/);
+    expect(config).not.toMatch(/unsafe-eval|report-uri|report-to|"Content-Security-Policy"/);
   });
 });

@@ -108,7 +108,6 @@ HTTP (`VITE_API_BASE_URL`), never by importing its code.
 ├── docs/                     # Reference docs (API, schema, auth, security, deploy)
 ├── vercel.json               # Frontend hosting: build + /api proxy to the backend
 ├── render.yaml               # Backend hosting blueprint (Render)
-├── netlify.toml              # Alternative frontend host config
 └── docker-compose.yml        # Local MongoDB for development
 ```
 
@@ -350,9 +349,9 @@ The frontend and backend are deployed independently.
 
 ### Frontend deployment
 
-A static single-page app; `netlify.toml` is configured for
-Netlify (`npm run build`, publish `dist/`, SPA redirect to `index.html`,
-baseline security headers). Any static host that can serve `dist/` and rewrite
+A static single-page app hosted on Vercel; `vercel.json` sets the build
+(`npm run build`, publish `dist/`), proxies `/api/*` to the backend, falls back
+to `index.html` for client routes and adds baseline security headers. Any static host that can serve `dist/` and rewrite
 every path to `index.html` will work. Set `VITE_API_BASE_URL` (and
 `VITE_GOOGLE_MAPS_API_KEY`, if used) as build-time environment variables on
 the host — a Vite env var is baked into the build, so it must be set *before*

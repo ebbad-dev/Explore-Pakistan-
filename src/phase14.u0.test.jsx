@@ -1,5 +1,5 @@
 // U0 candidate regression suite. Execution and browser visual acceptance remain pending.
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';

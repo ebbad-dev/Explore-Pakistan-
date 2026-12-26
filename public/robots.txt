@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://explore-pakistans.netlify.app/sitemap.xml
+Sitemap: https://explore-pakistan-app.vercel.app/sitemap.xml

@@ -55,11 +55,27 @@ describe('Groq provider adapter', () => {
     MockGroq.mockClear();
   });
 
-  it('uses low reasoning for GPT-OSS and stops tool selection on the final bounded call', async () => {
+  it('uses low reasoning for GPT-OSS and offers no tools on the final bounded call', async () => {
     mockCreate.mockResolvedValue(successResponse());
     const tools = [{ type: 'function', function: { name: 'lookup' } }];
     await makeProvider().generateReply({ messages: [{ role: 'user', content: 'Hi' }], instructions: 'sys', tools, finalCall: true });
-    expect(mockCreate.mock.calls[0][0]).toMatchObject({ reasoning_effort: 'low', include_reasoning: false, tool_choice: 'none', tools });
+    const call = mockCreate.mock.calls[0][0];
+    expect(call).toMatchObject({ reasoning_effort: 'low', include_reasoning: false });
+    expect(call).not.toHaveProperty('tools');
+    expect(call).not.toHaveProperty('tool_choice');
+  });
+
+  it('sends one call to the fallback model when the main model is rate limited', async () => {
+    mockCreate.mockRejectedValueOnce(Object.assign(new RateLimitError('slow down'), { status: 429 })).mockResolvedValueOnce(successResponse());
+    const reply = await makeProvider({ model: 'openai/gpt-oss-120b', fallbackModel: 'openai/gpt-oss-20b' }).generateReply({ messages: [{ role: 'user', content: 'Hi' }], instructions: 'sys' });
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    expect(mockCreate.mock.calls[1][0].model).toBe('openai/gpt-oss-20b');
+    expect(reply.text).toBe('Here is a travel suggestion.');
+  });
+
+  it('names a rejected tool call so the orchestrator can retry it once', async () => {
+    mockCreate.mockRejectedValue(Object.assign(new Error('bad tool call'), { status: 400, error: { error: { code: 'tool_use_failed' } } }));
+    await expect(makeProvider().generateReply({ messages: [{ role: 'user', content: 'Hi' }], instructions: 'sys' })).rejects.toMatchObject({ category: 'tool_use_failed', providerStatus: 400, providerCode: 'tool_use_failed' });
   });
 
   it('sends a request through chat.completions.create using the configured model', async () => {

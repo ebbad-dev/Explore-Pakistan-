@@ -154,15 +154,12 @@ never payments or verified quotes, and this phase didn't change that.
   call sequence for every mutating call.
 - **Frontend integration**: `src/guestImport.test.jsx` — the full offer → import → clear
   flow, the skip path (data preserved, never asked again), and the no-local-data case.
-- **Real database**: see `docs/IMPLEMENTATION_PROGRESS.md`'s Phase 6 milestone H for the
-  live-server, real-MongoDB verification run (create/read/update/delete, persistence
+- **Real database**: verified with a live-server, real-MongoDB run (create/read/update/delete, persistence
   across an independent process, cross-user isolation) — not something `npm test` alone
   can prove.
 
 ## Known limitations
 
-See `docs/IMPLEMENTATION_PROGRESS.md`'s Phase 6 "Known limitations" section (membership
-trip-count limits remain frontend-only; collections/comparison/visited/stories/packing
-were out of scope for this phase; `Trip.status` has no UI yet). The guest-import retry
-gap noted there was addressed as a Phase 7 maintenance item — see "Retrying a partial
+Membership trip-count limits remain frontend-only; collections/comparison/visited/stories/packing
+stay on the device; `Trip.status` has no UI yet. A guest-import retry gap was addressed as a Phase 7 maintenance item — see "Retrying a partial
 failure" above.

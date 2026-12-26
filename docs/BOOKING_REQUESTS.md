@@ -133,8 +133,7 @@ Tests: `server/tests/admin.enquiryReport.test.js`,
   `src/bookingInquiry.test.jsx` (the inquiry form: sign-in redirect, successful
   submission, contact-method validation), `src/myInquiries.test.jsx` ("My Travel
   Inquiries": listing, detail view, cancellation).
-- **Real database**: see `docs/IMPLEMENTATION_PROGRESS.md`'s Phase 8 milestone J for
-  the live-server, real-MongoDB verification run (full lifecycle including a process
+- **Real database**: verified with a live-server, real-MongoDB run (full lifecycle including a process
   restart, cross-user isolation, and cleanup) — not something the automated suite alone
   can prove.
 

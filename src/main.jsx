@@ -12,13 +12,12 @@ import {
   AnimatePresence, MotionConfig, motion, useReducedMotion, useScroll, useTransform,
 } from 'framer-motion';
 import {
-  AlertCircle, ArrowDown, ArrowRight, ArrowUp, Backpack, BadgeCheck, Bed, Bike, BookOpen, Bookmark,
+  AlertCircle, ArrowDown, ArrowRight, ArrowUp, Backpack, BadgeCheck, Bike, BookOpen, Bookmark,
   BookmarkCheck, Calendar, Camera, Car, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   Briefcase, Clock, Coins, Compass, Copy, Crown, ExternalLink, Eye, EyeOff, Footprints, Gem, Heart, HelpCircle,
   Info, Landmark, Layers, LayoutGrid, Leaf, List, Loader2, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned, Mic,
-  Bell, Menu, Mountain, Navigation, Pause, Pencil, Play, Plus, Printer, Receipt, RotateCcw,
-  Route as RouteIcon, Scale, Search, Send, Share2, Shield, SlidersHorizontal, Snowflake,
-  Square, Star, Sun, Ticket, TrainFront, Trash2, Trees, User, Users, Utensils, Volume2, VolumeX, Wallet, Waves, X,
+  Bell, Menu, Mountain, Navigation, Pause, Pencil, Play, Plus, Printer, RotateCcw,
+  Route as RouteIcon, Scale, Search, Send, Share2, Shield, SlidersHorizontal, Square, Star, TrainFront, Trash2, User, Users, Utensils, Volume2, VolumeX, Wallet, X,
 } from 'lucide-react';
 
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -29,7 +28,6 @@ import { InkText } from './components/InkText.jsx';
 import { DocumentCentre } from './account/DocumentCentre.jsx';
 import { PdfDownloadButton } from './components/PdfDownloadButton.jsx';
 // Reviewed, locally bundled destination photography.
-import MEDIA from './data/destination-media.json';
 
 // Google Maps key
 const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
@@ -59,13 +57,13 @@ import { PAKISTAN_BORDER } from './data/pakistanBorder.js';
 import { buildTimeline, sampleTimeline, progressForStop, DIVE_OPEN } from './components/indusTimeline.js';
 import { rideSound } from './utils/rideSound.js';
 import { useVoiceTyping, voiceConsent, onDeviceAvailable, VOICE_LANGS } from './utils/voiceTyping.js';
-import { pkrFormatter, formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel } from './utils/format.js';
+import { formatPkr, formatDate, cx, uid, toNumber, labelOf, regionName, formatCoords, durationLabel } from './utils/format.js';
 
-import { PRICE_BASIS_LABEL, EMPTY_FILTERS, FILTER_KEYS, DEFAULT_BUDGET, getDestination, getPackage, getStory, getPlan, packagesFor, lowestPrice, mapsSearchUrl, mapsDirectionsUrl, mapsRouteUrl, haversineKm, matchesQuery, filterDestinations, sortDestinations, filtersFromParams, filtersToParams, buildSearchResults, rankDestinations, calculateBudget, memberPrice, newDay, newTrip, tripDestinationIds, tripBudget, moveItem, buildPackingList, parseConciergeMessage, buildItinerary } from './utils/domain.js';
+import { PRICE_BASIS_LABEL, EMPTY_FILTERS, FILTER_KEYS, DEFAULT_BUDGET, getDestination, getPackage, getStory, getPlan, packagesFor, lowestPrice, mapsSearchUrl, mapsDirectionsUrl, mapsRouteUrl, matchesQuery, filterDestinations, sortDestinations, filtersFromParams, filtersToParams, buildSearchResults, rankDestinations, calculateBudget, memberPrice, newDay, newTrip, tripDestinationIds, tripBudget, moveItem, buildPackingList } from './utils/domain.js';
 import { TRANSPORT_MODES, getTransportMode, estimateTripTransport } from './utils/transport.js';
-import { STORAGE_PREFIX, storage, isStringArray, isObject, validTrips, validCollections } from './utils/storage.js';
+import { storage, isStringArray, isObject, validTrips, validCollections } from './utils/storage.js';
 import { usePersistentState } from './hooks/usePersistentState.js';
-import { MEDIA_DESTINATIONS, destinationMedia, extraMedia, allCreditedMedia, hasLicenceUrl } from './utils/media.js';
+import { destinationMedia, extraMedia, allCreditedMedia, hasLicenceUrl } from './utils/media.js';
 import { hydrateAppData } from './services/api/hydrateAppData.js';
 import * as authApi from './services/api/auth.js';
 import * as tripsApi from './services/api/trips.js';
@@ -344,7 +342,7 @@ function useDocumentTitle(title) {
 }
 
 // Route metadata.
-const CANONICAL_ORIGIN = 'https://explore-pakistans.netlify.app';
+const CANONICAL_ORIGIN = 'https://explore-pakistan-app.vercel.app';
 const DEFAULT_DESCRIPTION = "Discover Pakistan's valleys, coastlines, cities and heritage. Compare places, read source-linked tour rates, and build an itinerary you can print.";
 const NOINDEX_DESCRIPTION = 'This Explore Pakistan page is not listed in search results.';
 export const PUBLIC_DESCRIPTIONS = {

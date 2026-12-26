@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://explore-pakistans.netlify.app/</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/explore</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/packages</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/map</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/stories</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/partners</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/toolkit</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/membership</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/about</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/faq</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/contact</loc></url>
-  <url><loc>https://explore-pakistans.netlify.app/credits</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/explore</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/packages</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/map</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/stories</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/partners</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/toolkit</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/membership</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/about</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/faq</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/contact</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/credits</loc></url>
+  <url><loc>https://explore-pakistan-app.vercel.app/privacy</loc></url>
 </urlset>

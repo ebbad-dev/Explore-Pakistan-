@@ -2,21 +2,18 @@
 
 This document is a reference for operating Explore Pakistan — the required
 environment variables, the intended hosting shape, and the operational steps around a
-schema-affecting change. **No deployment or remote push has been performed by any
-automated work in this repository** — see `docs/IMPLEMENTATION_PROGRESS.md` for the
-explicit per-phase confirmation of that. This file documents what *would* be required,
-for whoever actually deploys.
+schema-affecting change. The live deployment is the frontend on Vercel and the API on Render, with a hosted
+MongoDB; `docs/CLOUD_STAGING_RUNBOOK.md` has the release steps.
 
 ## Intended hosting shape
 
-- **Frontend**: a static build (`npm run build` → `dist/`) served by Netlify, per
-  `netlify.toml` and `public/_redirects` (SPA fallback rule) already in the repo.
-- **Backend**: a Node.js/Express process, assumed to run on Render (see
-  `docs/PROJECT_AUDIT.md` and `docs/AUTHENTICATION.md`), behind a reverse proxy —
+- **Frontend**: a static build (`npm run build` → `dist/`) served by Vercel, per
+  `vercel.json` (SPA fallback, `/api` proxy to Render, security headers).
+- **Backend**: a Node.js/Express process, running on Render (see
+  `docs/AUTHENTICATION.md`), behind a reverse proxy —
   `app.set('trust proxy', 1)` is already set for this (`server/src/app.js`).
 - **Database**: MongoDB, verified locally against both `mongodb-memory-server` (tests)
-  and real Docker Desktop MongoDB (see `docs/IMPLEMENTATION_PROGRESS.md`'s Docker
-  verification sections); a production deployment would point `MONGODB_URI` at a real
+  and real Docker Desktop MongoDB; a production deployment would point `MONGODB_URI` at a real
   MongoDB Atlas (or equivalent) cluster.
 - **Image storage**: Cloudinary, optional — see below.
 - **Email**: Resend, optional — falls back to a mock provider that never contacts a

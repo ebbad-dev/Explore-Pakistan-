@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import { startTestDb, stopTestDb, clearTestDb } from './dbTestHelper.js';
+import { startTestDb, stopTestDb } from './dbTestHelper.js';
 import { runSeed } from '../src/scripts/seed.js';
 import { createApp } from '../src/app.js';
 

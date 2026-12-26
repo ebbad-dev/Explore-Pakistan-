@@ -1,7 +1,7 @@
 import { ConciergeProviderError } from './aiProvider.js';
 
 // Real Groq-backed provider.
-export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }) {
+export function createGroqProvider({ apiKey, model, fallbackModel = null, timeoutMs, maxOutputTokens }) {
   if (!apiKey) throw new Error('createGroqProvider requires apiKey');
   if (!model) throw new Error('createGroqProvider requires model');
 
@@ -24,19 +24,32 @@ export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }
 
       const fullMessages = [{ role: 'system', content: instructions }, ...messages];
 
+      // One call, or two when the main model is rate limited and a fallback model is configured: never a loop.
+      const request = (useModel) => groq.chat.completions.create({
+        model: useModel,
+        messages: fullMessages,
+        max_completion_tokens: maxOutputTokens,
+        // The last call offers no tools at all: with tool_choice "none" the model can still emit a call, which Groq rejects.
+        ...(tools?.length && !finalCall ? { tools } : {}),
+        ...(/^openai\/gpt-oss-/.test(useModel) ? { reasoning_effort: "low", include_reasoning: false } : {}),
+      }, { signal });
+
       let response;
       try {
-        // max_completion_tokens bounds the cost/size of every call server- side — never a client-controlled value.
-        response = await groq.chat.completions.create({
-          model,
-          messages: fullMessages,
-          max_completion_tokens: maxOutputTokens,
-          ...(tools?.length ? { tools, ...(finalCall ? { tool_choice: "none" } : {}) } : {}),
-          ...(/^openai\/gpt-oss-/.test(model) ? { reasoning_effort: "low", include_reasoning: false } : {}),
-        }, { signal });
+        try {
+          response = await request(model);
+        } catch (first) {
+          const throttled = first?.status === 429 || first?.status === 413;
+          if (!throttled || !fallbackModel || fallbackModel === model || signal?.aborted) throw first;
+          response = await request(fallbackModel);
+        }
       } catch (err) {
         // Checked by HTTP status first, not only by SDK class
         const status = err?.status;
+        const providerCode = err?.error?.error?.code || err?.error?.code || null;
+        if (status === 400 && providerCode === 'tool_use_failed') {
+          throw new ConciergeProviderError('The travel assistant is temporarily unavailable.', { status: 503, category: 'tool_use_failed', cause: err, providerStatus: status, providerCode });
+        }
         if (err instanceof APIUserAbortError || signal?.aborted) {
           throw new ConciergeProviderError('The request was cancelled.', { status: 499, category: 'aborted', cause: err });
         }
@@ -58,7 +71,7 @@ export function createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }
         if (err instanceof InternalServerError) {
           throw new ConciergeProviderError('The travel assistant is temporarily unavailable.', { status: 503, category: 'unavailable', cause: err });
         }
-        throw new ConciergeProviderError('The travel assistant is temporarily unavailable.', { status: 503, category: 'unknown', cause: err });
+        throw new ConciergeProviderError('The travel assistant is temporarily unavailable.', { status: 503, category: 'unknown', cause: err, providerStatus: status ?? null, providerCode });
       }
 
       const assistantMessage = response?.choices?.[0]?.message;

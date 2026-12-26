@@ -14,7 +14,9 @@ export function getAiProvider() {
     const model = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
     const timeoutMs = Number(process.env.GROQ_TIMEOUT_MS) || 30_000;
     const maxOutputTokens = Number(process.env.GROQ_MAX_OUTPUT_TOKENS) || 600;
-    provider = apiKey ? createGroqProvider({ apiKey, model, timeoutMs, maxOutputTokens }) : createUnconfiguredProvider();
+    // A second model with its own rate limit takes a call the first is throttled on.
+    const fallbackModel = process.env.GROQ_FALLBACK_MODEL ?? 'openai/gpt-oss-20b';
+    provider = apiKey ? createGroqProvider({ apiKey, model, fallbackModel, timeoutMs, maxOutputTokens }) : createUnconfiguredProvider();
     if (provider.name === 'unconfigured' && env.isProduction) {
       console.warn('[concierge] WARNING: running in production without Groq configured — the AI concierge endpoint is disabled.');
     }

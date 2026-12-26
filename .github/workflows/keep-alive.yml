@@ -17,4 +17,4 @@ jobs:
       - name: Ping API health endpoint
         run: curl -fsS --max-time 20 https://explore-pakistan-api-staging.onrender.com/api/v1/health/live
       - name: Ping frontend's proxied health endpoint
-        run: curl -fsS --max-time 20 https://explore-pakistan-staging.vercel.app/api/v1/health/ready
+        run: curl -fsS --max-time 20 https://explore-pakistan-app.vercel.app/api/v1/health/ready

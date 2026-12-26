@@ -22,7 +22,12 @@ async function callProvider(provider, args) {
       : 'The travel assistant is busy right now.';
     throw new ConciergeProviderError(message, { status: 503, category: budget.category });
   }
-  return provider.generateReply(args);
+  try {
+    return await provider.generateReply(args);
+  } catch (err) {
+    if (!(err instanceof ConciergeProviderError) || err.category !== 'tool_use_failed' || args.retried) throw err;
+    return callProvider(provider, { ...args, retried: true });
+  }
 }
 
 // Stateless from the backend's perspective — `history` is request-scoped context the client supplied

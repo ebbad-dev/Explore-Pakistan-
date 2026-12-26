@@ -82,13 +82,6 @@ export const VERIFICATION_METHOD_LABEL = {
   other: 'Other',
 };
 
-export const CURRENT_STATUS_LABEL = {
-  current: 'Current',
-  expired: 'Expired',
-  unknown: 'Unknown',
-  not_applicable: 'Not applicable',
-};
-
 export function toOptions(map) {
   return Object.entries(map).map(([id, v]) => ({ id, label: typeof v === 'string' ? v : v.label }));
 }

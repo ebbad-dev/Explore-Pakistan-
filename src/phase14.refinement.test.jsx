@@ -1,4 +1,3 @@
-import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
@@ -136,7 +135,6 @@ describe('Phase 14.1 not found and motion', () => {
 
   it('gates the hero accent on motion preference and sizes the video control for touch', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/style.css'), 'utf8');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.hero__title::after \{ animation:/);
     expect(css).toMatch(/\.hero \.hero__video-toggle \{ width: 44px; height: 44px; \}/);
   });
 });

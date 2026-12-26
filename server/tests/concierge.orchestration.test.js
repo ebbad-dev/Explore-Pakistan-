@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
 import { startTestDb, stopTestDb, clearTestDb } from './dbTestHelper.js';
 import { createApp } from '../src/app.js';

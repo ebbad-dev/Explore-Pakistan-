@@ -1,8 +1,7 @@
 # Database schema
 
 MongoDB via Mongoose. Collections as of Phase 6: `destinations`, `packages` (both from
-earlier phases, migrated from the frontend's static data — see `docs/PROJECT_AUDIT.md`
-§13), `users` + `sessions` (Phase 5), and `trips` + `favorites` (Phase 6). Field
+earlier phases, migrated from the frontend's static data), `users` + `sessions` (Phase 5), and `trips` + `favorites` (Phase 6). Field
 definitions below are the schemas' own source of truth
 (`server/src/modules/*/*.model.js`) — read those files directly for anything this
 document doesn't cover.
@@ -64,7 +63,7 @@ Predates Phase 5 — migrated from `src/data/packages.js`. Key fields: `slug` (u
 `https://`), `priceAmount`/`currency`/`priceBasis`/`priceQualifier`, `priceVerifiedAt`,
 `duration` (`minDays`/`maxDays`, validated), `inclusions`/`exclusions`/`caveats`,
 `membershipEligibility` (enum array), `availabilityStatus`, `bookingMode` (always
-`'inquiry-only'` — no fake instant-book/payment, see `docs/PROJECT_AUDIT.md` §14),
+`'inquiry-only'` — no fake instant-book/payment),
 `isPublished`. Indexes: `destinationSlugs`, `isPublished`, `priceAmount`.
 
 ## `trips` (`server/src/modules/trips/trip.model.js`) — Phase 6
