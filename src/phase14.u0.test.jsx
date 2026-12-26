@@ -140,18 +140,16 @@ describe('U0 rendered public pages', () => {
     expect(map.querySelectorAll('.schematic-map__route-line').length).toBeGreaterThan(0);
   });
 
-  it('does not attribute the video to the poster photographer or location and restores the caption on video failure', async () => {
+  it('never plays a background video: the poster keeps its alt text and caption', async () => {
     window.matchMedia.mockImplementation((media) => ({
       media, matches: false, onchange: null,
       addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
     }));
     const { container } = await renderAt('/');
-    await waitFor(() => expect(container.querySelector('.hero__video')).toBeTruthy());
-    expect(container.querySelector('.hero__coords')).toBeNull();
-    expect(container.querySelector('.hero__poster').getAttribute('alt')).toBe('');
-    fireEvent.error(container.querySelector('.hero__video'));
-    await waitFor(() => expect(container.querySelector('.hero__coords').textContent.trim()).toBe(MEDIA.extras['home-hero'].caption));
+    await waitFor(() => expect(container.querySelector('.hero__poster')).toBeTruthy());
+    expect(container.querySelector('video')).toBeNull();
     expect(container.querySelector('.hero__poster').getAttribute('alt')).toBe(MEDIA.extras['home-hero'].alt);
+    expect(container.querySelector('.hero__coords').textContent.trim()).toBe(MEDIA.extras['home-hero'].caption);
     expect(network).not.toHaveBeenCalled();
   });
 

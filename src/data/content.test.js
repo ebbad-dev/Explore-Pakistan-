@@ -102,8 +102,8 @@ describe('CURATED_ROUTES', () => {
 });
 
 describe('HERO_MEDIA', () => {
-  it('has a video and approved poster provenance, and no recorded soundtrack (the journey sound is synthesised)', () => {
-    expect(HERO_MEDIA.video).toMatch(/^https:\/\//);
+  it('has approved poster provenance, no background video and no recorded soundtrack (the journey sound is synthesised)', () => {
+    expect(HERO_MEDIA.video).toBeUndefined();
     expect(HERO_MEDIA.audio).toBeUndefined();
     const poster = MEDIA.extras['home-hero'];
     expect(poster.approved).toBe(true);

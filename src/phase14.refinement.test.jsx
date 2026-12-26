@@ -133,8 +133,8 @@ describe('Phase 14.1 not found and motion', () => {
     expect(section.textContent).not.toMatch(/secret-trail|abc/);
   });
 
-  it('gates the hero accent on motion preference and sizes the video control for touch', () => {
+  it('keeps no background-video control in the stylesheet', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/style.css'), 'utf8');
-    expect(css).toMatch(/\.hero \.hero__video-toggle \{ width: 44px; height: 44px; \}/);
+    expect(css).not.toMatch(/hero__video/);
   });
 });

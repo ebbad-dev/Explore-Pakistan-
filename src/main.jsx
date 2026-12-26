@@ -12,11 +12,11 @@ import {
   AnimatePresence, MotionConfig, motion, useReducedMotion, useScroll, useTransform,
 } from 'framer-motion';
 import {
-  AlertCircle, ArrowDown, ArrowRight, ArrowUp, Backpack, BadgeCheck, Bike, BookOpen, Bookmark,
+  AlertCircle, ArrowDown, ArrowRight, ArrowUp, Backpack, BadgeCheck, BedDouble, Bike, BookOpen, Bookmark, Bus, Ticket, UtensilsCrossed,
   BookmarkCheck, Calendar, Camera, Car, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   Briefcase, Clock, Coins, Compass, Copy, Crown, ExternalLink, Eye, EyeOff, Footprints, Gem, Heart, HelpCircle,
   Info, Landmark, Layers, LayoutGrid, Leaf, List, Loader2, Lock, LogOut, Mail, Map as MapIcon, MapPin, MapPinned, Mic,
-  Bell, Menu, Mountain, Navigation, Pause, Pencil, Play, Plus, Printer, RotateCcw,
+  Bell, Menu, Mountain, Navigation, Pencil, Plus, Printer, RotateCcw,
   Route as RouteIcon, Scale, Search, Send, Share2, Shield, SlidersHorizontal, Square, Star, TrainFront, Trash2, User, Users, Utensils, Volume2, VolumeX, Wallet, X,
 } from 'lucide-react';
 
@@ -64,7 +64,7 @@ import { PRICE_BASIS_LABEL, EMPTY_FILTERS, FILTER_KEYS, DEFAULT_BUDGET, getDesti
 import { TRANSPORT_MODES, getTransportMode, estimateTripTransport } from './utils/transport.js';
 import { storage, isStringArray, isObject, validTrips, validCollections } from './utils/storage.js';
 import { usePersistentState } from './hooks/usePersistentState.js';
-import { destinationMedia, extraMedia, allCreditedMedia, hasLicenceUrl } from './utils/media.js';
+import { destinationMedia, extraMedia, partnerMedia, allCreditedMedia, hasLicenceUrl } from './utils/media.js';
 import { hydrateAppData } from './services/api/hydrateAppData.js';
 import * as authApi from './services/api/auth.js';
 import * as tripsApi from './services/api/trips.js';
@@ -600,6 +600,17 @@ function AppProvider({ children }) {
     }
   }, []);
 
+  // Signing in or out swaps the whole page, so the new one always opens at its top, wherever the button was.
+  const signedInNow = Boolean(authUser);
+  const lastSignedIn = useRef(signedInNow);
+  useLayoutEffect(() => {
+    if (lastSignedIn.current === signedInNow) return;
+    lastSignedIn.current = signedInNow;
+    const top = () => { window.__lenis?.scrollTo(0, { immediate: true, force: true }); window.scrollTo(0, 0); };
+    top();
+    requestAnimationFrame(top);
+  }, [signedInNow]);
+
   const updateAuthProfile = useCallback(async (patch) => {
     const user = await authApi.updateMe(patch);
     setAuthUser(user);
@@ -884,9 +895,9 @@ function AppProvider({ children }) {
     notify(on ? 'Story removed from your reading list' : 'Story saved to your reading list', on ? {} : { action: { label: 'View saved', to: '/saved' } });
   }, [storyBookmarks, setStoryBookmarks, notify]);
 
-  // The journey sound (utils/rideSound.js): synthesised, opt-in, following the homepage ride.
-  const [ambientPlaying, setAmbientPlaying] = useState(rideSound.on);
-  useEffect(() => rideSound.subscribe(setAmbientPlaying), []);
+  // The journey sound (utils/rideSound.js): synthesised, on by default, following the homepage ride.
+  const [ambientSound, setAmbientSound] = useState(rideSound.status);
+  useEffect(() => rideSound.subscribe(setAmbientSound), []);
   const toggleAmbient = useCallback(() => { rideSound.toggle(); }, []);
   useEffect(() => () => rideSound.stop(), []);
 
@@ -896,7 +907,7 @@ function AppProvider({ children }) {
     collections, createCollection, renameCollection, deleteCollection, toggleInCollection, setCollectionPicker,
     profile, authStatus, signIn, signOut, updateAuthProfile,
     preferences, setPreferences, plan, membershipData, refreshMembership, packing, setPacking, storyBookmarks, toggleStoryBookmark,
-    conversation, setConversation, conciergeOpen, setConciergeOpen, ambientPlaying, toggleAmbient, notify, storageAvailable: storage.available,
+    conversation, setConversation, conciergeOpen, setConciergeOpen, ambientSound, toggleAmbient, notify, storageAvailable: storage.available,
     importPrompt, importBusy, runGuestImport, skipGuestImport, guestImportHasFailedItems,
     guestTripsCount: localTrips.length, guestFavoritesCount: localFavoritesRaw.length,
   };
@@ -2085,58 +2096,12 @@ function SupplierEnquiryForm({ supplier, sourceTripId, sourceDestinationSlug, on
 }
 
 // Hero media
-function HeroMedia({ videoOk, setVideoOk, ride = false, controlHost = null }) {
+function HeroMedia() {
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
-  const compact = useMediaQuery(COMPACT_QUERY, true);
-  const saveData = useSaveData();
-  // While the Indus ride runs, the 3D line is the motion: the video would only download behind it.
-  const eligible = isSupportedHeroVideo(HERO_MEDIA.video) && !compact && !saveData && !reduce && !ride;
-  const [playing, setPlaying] = useState(false);
-  const videoRef = useRef(null);
-  const mediaRef = useRef(null);
-  const userPausedRef = useRef(false);
-  const autoPausedRef = useRef(false);
   const { scrollY } = useScroll();
   const y = useTransform(scrollY, [0, 900], [0, reduce ? 0 : 90]);
-  useEffect(() => {
-    setPlaying(false);
-    setVideoOk(eligible);
-  }, [eligible, setVideoOk]);
-  // Pause while offscreen or tab hidden. Resume only a pause WE made and only if the user never paused.
-  useEffect(() => {
-    const root = mediaRef.current;
-    const v = videoRef.current;
-    if (!videoOk || !root || !v) return undefined;
-    let inView = false;
-    const sync = () => {
-      if (!inView || document.hidden) {
-        if (!v.paused) { autoPausedRef.current = true; v.pause(); }
-        return;
-      }
-      if (autoPausedRef.current && !userPausedRef.current) { autoPausedRef.current = false; v.play().catch(() => {}); }
-    };
-    const io = 'IntersectionObserver' in window
-      ? new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; sync(); }, { threshold: 0 })
-      : null;
-    if (!io) inView = true;
-    io?.observe(root);
-    const guardPlay = () => { if (!inView || document.hidden) { autoPausedRef.current = true; v.pause(); } };
-    v.addEventListener('play', guardPlay);
-    document.addEventListener('visibilitychange', sync);
-    return () => {
-      io?.disconnect();
-      v.removeEventListener('play', guardPlay);
-      document.removeEventListener('visibilitychange', sync);
-    };
-  }, [videoOk]);
-  const toggle = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) { userPausedRef.current = false; autoPausedRef.current = false; v.play().catch(() => {}); }
-    else { userPausedRef.current = true; v.pause(); }
-  };
   return (
-    <div className="hero__media" ref={mediaRef}>
+    <div className="hero__media">
       <motion.div className="hero__parallax" style={{ y }}>
         {HERO_MEDIA.poster && (
           <picture>
@@ -2147,7 +2112,7 @@ function HeroMedia({ videoOk, setVideoOk, ride = false, controlHost = null }) {
             sizes="100vw"
             width={HERO_MEDIA.posterWidth}
             height={HERO_MEDIA.posterHeight}
-            alt={videoOk ? '' : HERO_MEDIA.posterAlt}
+            alt={HERO_MEDIA.posterAlt}
             className="hero__poster"
             fetchpriority="high"
             onLoad={(e) => { e.currentTarget.style.display = ''; }}
@@ -2155,22 +2120,15 @@ function HeroMedia({ videoOk, setVideoOk, ride = false, controlHost = null }) {
           />
           </picture>
         )}
-        {videoOk && <video ref={videoRef} className="hero__video" src={HERO_MEDIA.video} poster={HERO_MEDIA.poster || undefined} autoPlay muted loop playsInline preload="metadata" aria-hidden="true" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => { setPlaying(false); setVideoOk(false); }} />}
       </motion.div>
-      {/* The window is inert scenery, so the pause control lives on the platform, where it can take focus. */}
-      {videoOk && controlHost && createPortal(
-        <button type="button" className="hero__video-toggle" onClick={toggle} aria-label={playing ? 'Pause background video' : 'Play background video'}>
-          {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-        </button>,
-        controlHost,
-      )}
       <ContourArt className="hero__contours" tone="dark" />
     </div>
   );
 }
 
 const INDUS_SEGMENTS = buildTimeline(INDUS_LINE);
-const RIDE_QUERY = '(min-width: 900px) and (min-height: 560px)';
+// Phones and tablets ride too; only a screen too small to frame the board gets the still.
+const RIDE_QUERY = '(min-width: 320px) and (min-height: 360px)';
 const formatHeight = (m) => Math.round(m).toLocaleString('en-PK');
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 // The dive through the O: the whole station board scales out from the O's centre
@@ -2186,7 +2144,7 @@ function canRenderWebGL() {
   } catch { return false; }
 }
 
-/** The Indus ride runs on wide, motion-capable, non-save-data screens; everyone else gets the still board. */
+/** The Indus ride runs wherever motion is welcome and data is not being saved; everyone else gets the still board. */
 function useIndusGate() {
   const wide = useMediaQuery(RIDE_QUERY);
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -2220,16 +2178,14 @@ function StationCaption({ stop, catalogReady, onBoard }) {
 
 function Hero({ catalogReady, onBoard }) {
   const landing = typeof onBoard === 'function';
-  const [videoOk, setVideoOk] = useState(false);
   const navigate = useNavigate();
-  const { setConciergeOpen, ambientPlaying, toggleAmbient } = useApp();
+  const { setConciergeOpen, ambientSound, toggleAmbient } = useApp();
   const [q, setQ] = useState('');
   const gate = useIndusGate();
-  // Known before the first paint, so the hero video never starts downloading behind a ride that will cover it.
+  // Known before the first paint, so the poster never flashes in behind a ride that will cover it.
   const [webglOk] = useState(canRenderWebGL);
   const [ride, setRide] = useState(() => gate && webglOk);
   const [active, setActive] = useState(0);
-  const [controlHost, setControlHost] = useState(null);
   const rootRef = useRef(null);
   const stageRef = useRef(null);
   const sceneRef = useRef(null);
@@ -2255,7 +2211,7 @@ function Hero({ catalogReady, onBoard }) {
   }, []);
   const cueRef = useRef(null);
   const cueInsideRef = useRef(false);
-  // The window is pure scenery: nothing inside it (such as the video control) may take focus.
+  // The window is pure scenery: nothing inside it may take focus.
   useEffect(() => { if (windowRef.current) windowRef.current.inert = true; }, []);
   const submit = (e) => {
     e.preventDefault();
@@ -2454,6 +2410,7 @@ function Hero({ catalogReady, onBoard }) {
         sceneRef.current?.classList.add('is-ready');
         mountedYet = true;
         report();
+        rideSound.arm();
         window.setTimeout(() => { frac = 1; report(); }, 6000);
       } catch (err) {
         if (err?.name === 'AbortError' || disposed) return; // left before it was built: nothing to show
@@ -2508,7 +2465,7 @@ function Hero({ catalogReady, onBoard }) {
     <section className={cx('hero station', ride && 'station--ride')} aria-labelledby="hero-title" ref={rootRef}>
       <div className="station__stage" ref={stageRef}>
         <div className="station__window" aria-hidden="true" ref={windowRef}>
-          <HeroMedia videoOk={videoOk} setVideoOk={setVideoOk} ride={ride} controlHost={controlHost} />
+          <HeroMedia />
           {ride && <div className="station__scene" ref={sceneRef} />}
         </div>
         <span className="station__ring" aria-hidden="true" ref={ringRef} />
@@ -2540,7 +2497,7 @@ function Hero({ catalogReady, onBoard }) {
         <div className="station__platform" ref={platformRef}>
           <div className="station__intro">
             <p className="hero__lead">Ride the Indus from the Arabian Sea to the Khunjerab Pass. Every stop shows its real height and what tours there honestly cost, with the source.</p>
-            {!ride && !videoOk && HERO_MEDIA.poster && HERO_MEDIA.posterCaption && (
+            {!ride && HERO_MEDIA.poster && HERO_MEDIA.posterCaption && (
               <p className="hero__coords"><MapPin size={14} aria-hidden="true" /> {HERO_MEDIA.posterCaption}</p>
             )}
             <div className="hero__ctas">
@@ -2552,7 +2509,6 @@ function Hero({ catalogReady, onBoard }) {
                 <button type="button" className="btn btn-platform" disabled={!catalogReady} onClick={() => setConciergeOpen(true)}><Compass size={16} aria-hidden="true" /> Plan with the concierge</button>
               </>}
             </div>
-            <div className="station__media-control" ref={setControlHost} />
           </div>
           {!landing && <div className="station__counter">
             <form className="hero-search" role="search" onSubmit={submit}>
@@ -2573,9 +2529,10 @@ function Hero({ catalogReady, onBoard }) {
                 <span>Height above mean sea level</span>
                 <strong><span ref={heightRef}>0</span> m</strong>
               </div>
-              <button type="button" className={cx('ride-sound', ambientPlaying && 'is-on')} onClick={toggleAmbient} aria-pressed={ambientPlaying}>
-                {ambientPlaying ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
-                <span>{ambientPlaying ? 'Journey sound on' : 'Journey sound off'}</span>
+              <button type="button" className={cx('ride-sound', ambientSound === 'on' && 'is-on', ambientSound === 'armed' && 'is-armed')} onClick={toggleAmbient} aria-pressed={ambientSound === 'on'}>
+                {ambientSound === 'off' ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+                <span className="ride-sound__long">{ambientSound === 'on' ? 'Journey sound on' : ambientSound === 'armed' ? 'Tap for journey sound' : 'Journey sound off'}</span>
+                <span className="ride-sound__short">{ambientSound === 'on' ? 'Sound on' : ambientSound === 'armed' ? 'Tap for sound' : 'Sound off'}</span>
               </button>
             </div>
             <StationCaption key={INDUS_LINE[active].id} stop={INDUS_LINE[active]} catalogReady={catalogReady} onBoard={onBoard} />
@@ -2714,7 +2671,6 @@ const SWIPE_AXIS_RATIO = 1.5;
 const SWIPE_CLICK_GUARD_MS = 400;
 const U2_FOCUSABLE = 'a[href], button:not([disabled])';
 
-export function isSupportedHeroVideo(value) { return value === 'https://videos.pexels.com/video-files/29278952/12628629_3840_2160_30fps.mp4' || (typeof value === 'string' && /^\/(?!\/)[a-zA-Z0-9/_-]+\.(mp4|webm)$/.test(value)); }
 
 function albumFlagOn() {
   const v = String(import.meta.env.VITE_FLAG_ALBUM ?? '').trim().toLowerCase();
@@ -3075,15 +3031,7 @@ function HomeCatalog() {
             </div>
           </div>
           <div className="col-lg-7">
-            <ol className="journey-line" aria-label="Example itinerary">
-              {[['islamabad', 'Start in the capital'], ['naran-kaghan', 'Lakes of the Kaghan Valley'], ['fairy-meadows', 'Under Nanga Parbat'], ['hunza', 'Forts and orchards']].map(([id, note], i) => (
-                <li key={id}>
-                  <span className="journey-line__day">Day {i * 2 + 1}</span>
-                  <Link to={`/destinations/${id}`}>{getDestination(id).name}</Link>
-                  <span className="muted">{note}</span>
-                </li>
-              ))}
-            </ol>
+            <JourneyLine stops={[['islamabad', 'Start in the capital'], ['naran-kaghan', 'Lakes of the Kaghan Valley'], ['fairy-meadows', 'Under Nanga Parbat'], ['hunza', 'Forts and orchards']]} />
           </div>
         </div>
       </section>
@@ -6312,7 +6260,12 @@ const PARTNER_PARTNERSHIP_LABEL = {
   partnered: 'Partnered with Explore Pakistan',
 };
 
+// Shown on a listing with no photo of its own, in the place of one.
+const PARTNER_TYPE_ICON = { tour_operator: Compass, accommodation: BedDouble, restaurant: UtensilsCrossed, travel_agency: Ticket, transport: Bus, local_guide: Footprints, other: Landmark };
+
 function PartnerCard({ supplier: s }) {
+  const photo = partnerMedia(s.canonicalName);
+  const TypeIcon = PARTNER_TYPE_ICON[s.businessType] || Landmark;
   const phones = [...(s.publicContactMethods?.phone || []), ...(s.publicContactMethods?.whatsapp || [])];
   const [enquiryOpen, setEnquiryOpen] = useState(false);
   const headingId = useId();
@@ -6324,7 +6277,21 @@ function PartnerCard({ supplier: s }) {
     ? 'No website, phone or WhatsApp number listed publicly.'
     : 'No public contact details listed yet.';
   return (
-    <article className='partner-card' aria-labelledby={headingId}>
+    <article className={cx('partner-card', photo && 'partner-card--photo')} aria-labelledby={headingId}>
+      {photo ? (
+        <figure className='partner-card__media'>
+          <MediaImage image={photo} sizes='(max-width: 991.98px) 100vw, 300px' />
+          <figcaption className='partner-card__caption'>
+            <span className='partner-card__caption-text'>{photo.caption}</span>
+            <MediaCredit image={photo} compact />
+          </figcaption>
+        </figure>
+      ) : (
+        <div className='partner-card__media partner-card__board' aria-hidden='true'>
+          <TypeIcon size={38} strokeWidth={1.6} />
+          <span>{PARTNER_BUSINESS_TYPE_LABEL[s.businessType] || s.businessType}</span>
+        </div>
+      )}
       <div className='partner-card__head'>
         <div className='partner-card__who'>
           <h3 id={headingId} className='partner-card__name'>{s.canonicalName}</h3>
@@ -7159,6 +7126,58 @@ function Landing() {
         </div>
       </>
     )}</AppDataGate>
+  );
+}
+
+/** The example itinerary as a line the train runs down: each day's stop fills as it arrives, then the trip starts over. */
+function JourneyLine({ stops }) {
+  const ref = useRef(null);
+  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const last = stops.length - 1;
+  const [at, setAt] = useState(last);
+  const [rail, setRail] = useState(null); // the first stop's centre and each stop's distance below it (px)
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const items = [...el.children];
+      if (!items.length) return;
+      const centre = (li) => li.offsetTop + (parseFloat(getComputedStyle(li, '::before').top) || 20) + 8;
+      const c0 = centre(items[0]);
+      setRail({ top: c0, at: items.map((li) => centre(li) - c0) });
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [stops.length]);
+  useEffect(() => {
+    const el = ref.current;
+    if (reduce || !el || typeof IntersectionObserver !== 'function') { setAt(last); return undefined; }
+    let timer = 0; let i = -1;
+    const tick = () => {
+      i = i >= last ? -1 : i + 1;
+      setAt(i);
+      timer = window.setTimeout(tick, i === last ? 2800 : i < 0 ? 800 : 1250);
+    };
+    const io = new IntersectionObserver(([entry]) => {
+      window.clearTimeout(timer);
+      if (entry.isIntersecting) { i = -1; setAt(-1); timer = window.setTimeout(tick, 500); }
+    }, { threshold: 0.45 });
+    io.observe(el);
+    return () => { io.disconnect(); window.clearTimeout(timer); };
+  }, [reduce, last]);
+  const style = rail ? { '--rail-top': `${rail.top}px`, '--rail-run': `${at < 0 ? 0 : rail.at[at]}px` } : undefined;
+  return (
+    <ol ref={ref} className={cx('journey-line', rail && 'journey-line--live', at < 0 && 'is-clearing')} style={style} aria-label="Example itinerary">
+      {stops.map(([id, note], i) => (
+        <li key={id} className={cx(i <= at && 'is-reached', i === at && 'is-here')}>
+          <span className="journey-line__day">Day {i * 2 + 1}</span>
+          <Link to={`/destinations/${id}`}>{getDestination(id).name}</Link>
+          <span className="muted">{note}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -8649,6 +8668,20 @@ const SPLASH_BRIEF_MS = 1400;
 const SPLASH_MAX_MS = 32000;
 const SPLASH_CLOSE_MS = 900;
 const SPLASH_WORDS = [['Explore', false], ['Pakistan', true]];
+// Contour rings round the ranges (Karakoram, Hindu Kush, Sulaiman, Kirthar), clipped to the border: relief, not a flat outline.
+const SPLASH_RELIEF = [[75.6, 35.9, 9, 4.2], [71.9, 36.1, 6, 2.6], [69.6, 30.6, 5, 2.4], [67.4, 27.2, 4, 1.9]].flatMap(([lng, lat, rings, reach], r) => {
+  const [cx0, cy0] = atlasXY(lng, lat);
+  const unit = reach * ATLAS_S * ATLAS_K;
+  return Array.from({ length: rings }, (_, k) => {
+    const rad = unit * ((k + 1) / rings);
+    const pts = Array.from({ length: 56 }, (__, j) => {
+      const t = (j / 56) * Math.PI * 2;
+      const wob = 1 + 0.13 * Math.sin(3 * t + r * 1.7 + k * 0.35) + 0.07 * Math.sin(5 * t + r * 2.3 - k * 0.5);
+      return `${j ? 'L' : 'M'}${(cx0 + Math.cos(t) * rad * wob * 1.15).toFixed(1)} ${(cy0 + Math.sin(t) * rad * wob * 0.85).toFixed(1)}`;
+    });
+    return `${pts.join(' ')} Z`;
+  });
+});
 
 function readSplashSkip(pathname) {
   if ((pathname !== '/' && pathname !== '/ride') || typeof window === 'undefined') return true;
@@ -8728,9 +8761,19 @@ function SplashScreen({ waitForRide = true }) {
       ref={hostRef}
       style={style}
     >
-      {/* Pakistan's outline draws itself as the ride boards: crisp vector, no canvas. */}
+      <div className="splash__halo" aria-hidden="true" />
+      {/* Pakistan's outline traces itself as the ride boards, its relief developing underneath: crisp vector, no canvas. */}
       <svg className="splash__map" viewBox={`0 0 ${ATLAS_W} ${ATLAS_H}`} aria-hidden="true" style={{ '--draw': Math.max(0.04, pct / 100) }}>
-        <path className="splash__map-land" d={ATLAS_BORDER_D} />
+        <defs>
+          <clipPath id="splash-land"><path d={ATLAS_BORDER_D} /></clipPath>
+          <linearGradient id="splash-fill" x1="0" y1="0" x2="0.35" y2="1">
+            <stop offset="0" stopColor="#F2C200" stopOpacity=".12" />
+            <stop offset="1" stopColor="#F2C200" stopOpacity=".03" />
+          </linearGradient>
+        </defs>
+        <path className="splash__map-land" d={ATLAS_BORDER_D} fill="url(#splash-fill)" />
+        <g className="splash__relief" clipPath="url(#splash-land)">{SPLASH_RELIEF.map((d, i) => <path key={i} d={d} />)}</g>
+        <path className="splash__map-glow" d={ATLAS_BORDER_D} pathLength="1" />
         <path className="splash__map-line" d={ATLAS_BORDER_D} pathLength="1" />
       </svg>
       <div className="splash__mark" aria-hidden="true">
@@ -8756,7 +8799,7 @@ function SplashScreen({ waitForRide = true }) {
           transition={{ duration: waitForRide ? 0.45 : 1.1, ease: 'easeOut' }}
         />
       </div>
-      <p className="splash__caption" role="status">{pct >= 100 ? 'All aboard' : `Boarding ${pct}%`} <span aria-hidden="true">— tap or press Esc to skip</span></p>
+      <p className="splash__caption" role="status">{pct >= 100 ? 'All aboard' : `Boarding ${pct}%`} <span aria-hidden="true" className="splash__skip-keys">— tap or press Esc to skip</span><span aria-hidden="true" className="splash__skip-touch">— tap to skip</span></p>
     </div>
   );
 }
@@ -8773,7 +8816,7 @@ export function App() {
   );
 }
 
-// A visitor about to ride (the front page, wide screen, motion on, not known to be signed in) starts the ride's downloads
+// A visitor about to ride (the front page, motion on, not known to be signed in) starts the ride's downloads
 // while the session is still being checked, instead of after.
 const SESSION_HINT_KEY = 'session:hint';
 function warmRide() {
@@ -8789,4 +8832,6 @@ function warmRide() {
 
 // Guarded so this module can be imported in tests without changing production behavior — index.html always provides #root.
 const rootEl = document.getElementById('root');
+// Every visit opens at the top: a long ride page is never restored half-way down on reload or after signing in.
+if (rootEl && 'scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
 if (rootEl) { warmRide(); createRoot(rootEl).render(<App />); }

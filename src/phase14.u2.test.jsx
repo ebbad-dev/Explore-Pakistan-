@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { App, FeaturedAlbum, FeaturedAlbumBoundary, isSupportedHeroVideo } from './main.jsx';
+import { App, FeaturedAlbum, FeaturedAlbumBoundary } from './main.jsx';
 import { hydrateAppData } from './services/api/hydrateAppData.js';
 import { getCurrentUser } from './services/api/auth.js';
 import { getDestination } from './utils/domain.js';
@@ -13,11 +13,6 @@ vi.mock('./services/api/auth.js', () => ({ getCurrentUser: vi.fn() }));
 const motionLib = vi.hoisted(() => ({ gsap: { registerPlugin: vi.fn(), context: vi.fn(), timeline: vi.fn() }, ScrollTrigger: {}, revert: vi.fn() }));
 vi.mock('gsap', () => ({ gsap: motionLib.gsap }));
 vi.mock('gsap/ScrollTrigger', () => ({ ScrollTrigger: motionLib.ScrollTrigger }));
-// Force a video to be configured so the offscreen-pause path is reachable. Real config is checked below via importActual.
-vi.mock('./data/content.js', async (importOriginal) => {
-  const real = await importOriginal();
-  return { ...real, HERO_MEDIA: { ...real.HERO_MEDIA, video: '/__u2-test-hero.mp4' } };
-});
 
 if (!window.PointerEvent) {
   window.PointerEvent = class extends MouseEvent {
@@ -221,56 +216,12 @@ describe('album flag defaults', () => {
   });
 });
 
-describe('hero video', () => {
-  it('pauses offscreen/hidden, resumes only its own pause, honours user pause, cleans up', async () => {
-    const observers = [];
-    class IO { constructor(cb) { this.cb = cb; this.observe = vi.fn(); this.unobserve = vi.fn(); this.disconnect = vi.fn(); observers.push(this); } takeRecords() { return []; } }
-    vi.stubGlobal('IntersectionObserver', IO);
-    const proto = HTMLMediaElement.prototype;
-    const saved = { paused: Object.getOwnPropertyDescriptor(proto, 'paused'), play: proto.play, pause: proto.pause };
-    Object.defineProperty(proto, 'paused', { configurable: true, get() { return this.__p ?? true; } });
-    const play = vi.fn(function () { this.__p = false; this.dispatchEvent(new Event('play')); return Promise.resolve(); });
-    proto.play = play;
-    proto.pause = vi.fn(function () { this.__p = true; this.dispatchEvent(new Event('pause')); });
-    const removeSpy = vi.spyOn(document, 'removeEventListener');
-    try {
-      const { unmount } = open();
-      const video = await waitFor(() => { const v = document.querySelector('.hero__video'); expect(v).toBeTruthy(); return v; });
-      const io = observers.find((o) => o.observe.mock.calls.some(([n]) => n?.classList?.contains('hero__media')));
-      expect(io).toBeTruthy();
-      act(() => io.cb([{ isIntersecting: true }]));
-      await act(async () => { await video.play(); });
-      act(() => io.cb([{ isIntersecting: false }])); expect(video.paused).toBe(true);
-      act(() => io.cb([{ isIntersecting: true }])); expect(video.paused).toBe(false);
-      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
-      act(() => { document.dispatchEvent(new Event('visibilitychange')); }); expect(video.paused).toBe(true);
-      delete document.hidden;
-      act(() => { document.dispatchEvent(new Event('visibilitychange')); }); expect(video.paused).toBe(false);
-      fireEvent.click(screen.getByRole('button', { name: 'Pause background video' })); // user pause
-      expect(video.paused).toBe(true);
-      play.mockClear();
-      act(() => io.cb([{ isIntersecting: false }])); act(() => io.cb([{ isIntersecting: true }]));
-      expect(play).not.toHaveBeenCalled();
-      unmount();
-      expect(io.disconnect).toHaveBeenCalled();
-      expect(removeSpy).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
-    } finally {
-      if (saved.paused) Object.defineProperty(proto, 'paused', saved.paused); else delete proto.paused;
-      proto.play = saved.play; proto.pause = saved.pause;
-    }
-  });
-});
-
 describe('media and CSS contracts', () => {
-  it('preserves the existing hero video, drops the recorded bird loop, rejects unapproved remote sources', async () => {
+  it('ships no background video and no recorded bird loop', async () => {
     const { HERO_MEDIA: real } = await vi.importActual('./data/content.js');
-    expect(real.video).toBe('https://videos.pexels.com/video-files/29278952/12628629_3840_2160_30fps.mp4');
+    expect(real.video).toBeUndefined();
     expect(real.audio).toBeUndefined(); // the journey sound is synthesised (utils/rideSound.js)
     expect(real.poster).toBeTruthy();
-    expect(isSupportedHeroVideo(real.video)).toBe(true);
-    expect(isSupportedHeroVideo('/__u2-test-hero.mp4')).toBe(true);
-    expect(isSupportedHeroVideo('https://example.invalid/video.mp4')).toBe(false);
-    expect(isSupportedHeroVideo('//example.invalid/video.mp4')).toBe(false);
   });
   const css = readFileSync(resolve(process.cwd(), 'src/style.css'), 'utf8');
   const u2 = css.slice(css.indexOf('/* U2:BEGIN'), css.indexOf('/* U2:END */'));

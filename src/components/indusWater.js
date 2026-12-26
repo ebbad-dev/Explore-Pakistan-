@@ -5,7 +5,9 @@ import { CLOUD_COVER_GLSL } from './indusClouds.js';
 
 const SCALE = 0.004; // metres to scene km, at the landmarks' 4x
 export const BOAT_COUNT = 4;
-export const BOAT_LENGTH = 11 * SCALE;
+// The boats are drawn half as large again as the landmarks' 4x, so they read from the drone's height over the lake.
+const BOAT_SCALE = SCALE * 1.5;
+export const BOAT_LENGTH = 11 * BOAT_SCALE;
 
 // Direct sunlight scaled by the baked mountain shade and the cloud above (tSun, set in the shader).
 const LIGHTS_WITH_SUN = THREE.ShaderChunk.lights_fragment_begin.replace(
@@ -255,7 +257,7 @@ export function buildBoat({ hull = 0xe9e4d8, band = 0xb0322a, canopy = 0xd8a21e,
   parts.push(boxAt(0.6, 0.38, 0.02, L / 2 - 1.1 - 0.32, top(0.9) + 0.7, 0, 0x115740));
   const g = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)), false);
   parts.forEach((p) => p.dispose());
-  g.scale(SCALE, SCALE, SCALE);
+  g.scale(BOAT_SCALE, BOAT_SCALE, BOAT_SCALE);
   return g;
 }
 

@@ -1116,25 +1116,28 @@ function pakistanFlagTexture() {
   return tex;
 }
 
-// Cloth in the wind: travelling waves that grow from the hoist to the fly
+// Cloth in a high-pass wind: travelling waves that grow from the hoist to the fly, gusting, with a quick flutter at
+// the free end; it droops a little only in the lulls.
 const FLAG_WAVE = /* glsl */`
   uniform float uTime;
   uniform float uFlagL;
   vec3 flagWave( vec3 p, out vec3 n ) {
     float fx = clamp( p.x / uFlagL, 0.0, 1.0 );
-    float gust = 0.75 + 0.25 * sin( uTime * 0.53 ) + 0.1 * sin( uTime * 1.37 );
-    float amp = uFlagL * 0.075 * pow( fx, 1.15 ) * gust;
-    float damp = uFlagL * 0.075 * 1.15 * pow( max( fx, 1e-3 ), 0.15 ) * gust / uFlagL;
-    float k1 = 6.2831 / ( uFlagL * 0.55 ); float k2 = k1 * 2.3;
-    float p1 = p.x * k1 - uTime * 4.6 + p.y * 0.22 * k1;
-    float p2 = p.x * k2 - uTime * 7.9 - p.y * 0.4 * k1;
-    float w = sin( p1 ) + 0.32 * sin( p2 );
-    float dwdx = cos( p1 ) * k1 + 0.32 * cos( p2 ) * k2;
-    float dwdy = cos( p1 ) * 0.22 * k1 - 0.32 * cos( p2 ) * 0.4 * k1;
+    float gust = 0.82 + 0.18 * sin( uTime * 0.53 ) + 0.12 * sin( uTime * 1.37 + 1.3 );
+    float amp = uFlagL * 0.105 * pow( fx, 1.1 ) * gust;
+    float damp = uFlagL * 0.105 * 1.1 * pow( max( fx, 1e-3 ), 0.1 ) * gust / uFlagL;
+    float k1 = 6.2831 / ( uFlagL * 0.5 ); float k2 = k1 * 2.1; float k3 = k1 * 4.4;
+    float p1 = p.x * k1 - uTime * 5.4 + p.y * 0.22 * k1;
+    float p2 = p.x * k2 - uTime * 9.1 - p.y * 0.4 * k1;
+    float p3 = p.x * k3 - uTime * 15.0 + p.y * 0.6 * k1;
+    float fl = 0.14 * fx * fx;
+    float w = sin( p1 ) + 0.34 * sin( p2 ) + fl * sin( p3 );
+    float dwdx = cos( p1 ) * k1 + 0.34 * cos( p2 ) * k2 + fl * cos( p3 ) * k3;
+    float dwdy = cos( p1 ) * 0.22 * k1 - 0.34 * cos( p2 ) * 0.4 * k1 + fl * cos( p3 ) * 0.6 * k1;
     vec3 q = p;
     q.z += amp * w;
-    q.x -= amp * 0.18 * abs( w ); // the cloth bunches as it folds
-    q.y -= uFlagL * 0.035 * fx * fx * ( 1.1 - gust );
+    q.x -= amp * 0.2 * abs( w ); // the cloth bunches as it folds
+    q.y -= uFlagL * 0.03 * fx * fx * max( 0.0, 1.06 - gust );
     n = normalize( vec3( -( damp * w + amp * dwdx ), -amp * dwdy, 1.0 ) );
     return q;
   }
@@ -1159,14 +1162,14 @@ function flagMaterial(material, time, length) {
 
 function pakistanFlag(k, time) {
   const g = new THREE.Group();
-  const L = 13.5; const H = L / 1.5; const poleH = 30;
+  const L = 20; const H = L / 1.5; const poleH = 36;
   // A tapered steel pole with a gilded finial.
-  const pole = k.mesh(new THREE.CylinderGeometry(0.2, 0.34, poleH, 14), 0xd9dcdf, { metalness: 0.75, roughness: 0.32 });
+  const pole = k.mesh(new THREE.CylinderGeometry(0.24, 0.42, poleH, 16), 0xd9dcdf, { metalness: 0.75, roughness: 0.32 });
   pole.position.y = poleH / 2;
   const cap = k.mesh(new THREE.SphereGeometry(0.62, 16, 12), C.gold, METAL);
   cap.position.y = poleH + 0.5;
   const tex = pakistanFlagTexture();
-  const cloth = new THREE.PlaneGeometry(L, H, 36, 24);
+  const cloth = new THREE.PlaneGeometry(L, H, 72, 44);
   cloth.translate(L / 2, 0, 0);
   const mat = flagMaterial(new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.88, metalness: 0 }), time, L);
   const flag = new THREE.Mesh(k.geo(cloth), k.keepMat(mat));

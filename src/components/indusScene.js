@@ -34,7 +34,7 @@ const SHOTS = {
   'fairy-meadows': { heading: 172, turn: 0, dist: 3.6, pitch: 12, eye: { dist: 1.05, h: 0.05, aim: 0.03, orbit: 30, lift: 15 } }, // Nanga Parbat
   hunza: { heading: 38, turn: 35, dist: 3.6, pitch: 13, eye: { dist: 1.2, h: 0.07, aim: 0.09, orbit: 30, lift: 4 } }, // Baltit under Ultar Sar
   // The gate straddles the highway, which runs about 73/253 degrees through the pass: its axis is laid along the road
-  khunjerab: { heading: 30, turn: -43, dist: 4.4, pitch: 13, eye: { dist: 1.5, h: 0.06, aim: 0.12, orbit: 30, lift: 6 } },
+  khunjerab: { heading: 30, turn: -43, dist: 4.4, pitch: 13, eye: { dist: 1.2, h: 0.035, aim: 0.18, orbit: 34, lift: 5 } }, // low, so the gate and its flag stand up against the peaks
 };
 // Attabad Lake, formed by the 2010 landslide: its axis up the Hunza valley and a surface level that floods the pre-lake
 const ATTABAD = { level: 2425, halfKm: 1.2, axis: [[36.299, 74.834], [36.31, 74.849], [36.322, 74.866], [36.336, 74.869], [36.35, 74.861], [36.366, 74.858], [36.384, 74.869], [36.402, 74.877]] };
@@ -171,9 +171,25 @@ function noiseTexture() {
   return tex;
 }
 
+// A phone's screen cannot show more than 2,048 texels across a texture, and its GPU shares the phone's memory:
+// there the largest terrain images are drawn at that size. Desktops keep every image at full size.
+const PHONE = typeof window !== 'undefined' && Math.min(window.screen?.width || 1e4, window.screen?.height || 1e4) < 600;
+const LOW_MEMORY = typeof navigator !== 'undefined' && (navigator.deviceMemory || 8) <= 3;
+const TEX_CAP = LOW_MEMORY ? 1536 : PHONE ? 2048 : Infinity;
+
 // Every terrain image is decoded off the main thread, so its upload is a plain copy.
 async function loadDataTexture(url, renderer, colorSpace = THREE.NoColorSpace) {
-  const bmp = await createImageBitmap(await fetchBlob(url), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' });
+  let bmp = await createImageBitmap(await fetchBlob(url), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' });
+  const cap = Math.min(TEX_CAP, renderer.capabilities.maxTextureSize || 4096);
+  const big = Math.max(bmp.width, bmp.height);
+  if (big > cap) {
+    try {
+      const k = cap / big;
+      const small = await createImageBitmap(bmp, { resizeWidth: Math.round(bmp.width * k), resizeHeight: Math.round(bmp.height * k), resizeQuality: 'high' });
+      bmp.close?.();
+      bmp = small;
+    } catch { /* drawn at full size */ }
+  }
   const tex = new THREE.Texture(bmp);
   tex.flipY = false;
   tex.colorSpace = colorSpace;
@@ -390,6 +406,15 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         // Sun-lit snow is white with a little warmth, its shaded side faintly blue; the grain only ripples it.
         vec3 snowCol = mix( vec3( 0.9, 0.93, 0.97 ), vec3( 0.97, 0.97, 0.95 ), smoothstep( 0.2, 0.7, dot( tN, normalize( uSunW ) ) ) );
         col = mix( col, snowCol * ( 0.96 + nC.r * 0.05 ), snow );
+        // Within a few kilometres the photograph is stretched over many pixels: a fifth, 16 m grain (it too repeats on
+        // the 10 km grid) carries the surface there, broken rock and scree on bare ground, wind-crust on snow.
+        float closeE = 1.0 - smoothstep( 1.2, 4.5, length( vViewPosition ) );
+        if ( closeE > 0.001 ) {
+          vec4 nE = texture2D( uNoise, R1 * wp * 61.0 );
+          float roughGround = clamp( bare + cliff, 0.0, 1.0 ) * ( 1.0 - snow );
+          col *= 1.0 + ( ( nE.a - 0.5 ) * 0.22 + ( nD.a - 0.5 ) * 0.12 ) * roughGround * closeE;
+          col *= 1.0 + ( nE.r - 0.5 ) * 0.07 * snow * closeE;
+        }
         // Forest canopy: clumps and gaps.
         float canopy = smoothstep( 0.25, 0.75, nC.r ) * 0.6 + nD.r * 0.4;
         col = mix( col, col * ( 0.55 + canopy * 0.8 ), forest * ( 1.0 - cliff ) * mix( 1.0, 0.55, satK ) );
@@ -648,17 +673,22 @@ const CLOUD_FRAG = /* glsl */`
   }
 `;
 
-function drawBoard(stop) {
+// Drawn at twice the size it was laid out in, so the lettering stays crisp when the camera stops close to it.
+function drawBoard(stop, maxAniso = 8) {
+  const S = PHONE || LOW_MEMORY ? 1.5 : 2;
   const canvas = document.createElement('canvas');
-  canvas.width = 1024; canvas.height = 400;
+  canvas.width = 1024 * S; canvas.height = 400 * S;
   const g = canvas.getContext('2d');
+  g.scale(S, S);
   g.fillStyle = '#111'; g.fillRect(0, 0, 1024, 400);
   g.fillStyle = BOARD; g.fillRect(22, 22, 980, 356);
   g.fillStyle = '#111';
   g.textAlign = 'center';
   g.direction = 'rtl';
   g.font = '600 72px "Noto Nastaliq Urdu", serif';
+  if ('wordSpacing' in g) g.wordSpacing = '22px'; // Nastaliq words cascade into each other without it
   g.fillText(stop.urdu, 512, 128);
+  if ('wordSpacing' in g) g.wordSpacing = '0px';
   g.direction = 'ltr';
   g.font = '900 136px "Big Shoulders Display", sans-serif';
   g.fillText(stop.name.toUpperCase(), 512, 278, 940);
@@ -666,7 +696,7 @@ function drawBoard(stop) {
   g.fillText(`HEIGHT ABOVE MEAN SEA LEVEL  ${stop.heightM.toLocaleString('en-PK')} M`, 512, 352, 900);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = maxAniso;
   return tex;
 }
 
@@ -690,8 +720,15 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   // Between the long stretches of building, hand the main thread back for a moment
   const breathe = () => new Promise((r) => { setTimeout(r, 0); });
   // Shaders compile on the browser's own threads, so each finished stretch starts compiling while the next is built.
-  const precompile = () => { renderer.compileAsync(scene, camera).catch(() => {}); };
-  const stage = async (f) => { step(f); precompile(); await breathe(); checkAbort(); };
+  // Each material gets its cloud shadows before its first compile, so no program is compiled twice.
+  const shadeClouds = () => scene.traverse((o) => {
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    ms.forEach((m) => { if (m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) addCloudShadows(m, shared.clouds, atmos.uSun); });
+  });
+  const precompile = () => { shadeClouds(); renderer.compileAsync(scene, camera).catch(() => {}); };
+  // Named marks on the page's performance timeline, so the build can be timed on any device.
+  const mark = (n) => { try { performance.mark(`ep:${n}`); } catch { /* no timeline */ } };
+  const stage = async (f) => { mark(`stage ${f}`); step(f); precompile(); await breathe(); checkAbort(); };
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -722,6 +759,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     })),
   ]);
   keep(baseTex);
+  mark('data');
   const B = manifest.bounds;
   const baseM = gridSampler(baseGrid, B);
   const patches = patchData.map(({ meta, grid, tex, cls }) => ({ ...meta, tex: keep(tex), sample: gridSampler(grid, meta.bounds), cls }));
@@ -1161,9 +1199,31 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     });
     const speed = 0.024; // scene km a second: about 22 km/h, at the models' 4x
     const tp = new THREE.Vector3();
+    // Each time the camera comes down onto the lake the boats are set out ahead of it on the channel, three going up the
+    // lake as it does and one coming down, so the low run always passes over them; then they simply run at their speed.
+    const SAMPLES = 800;
+    const lanePts = loop.getSpacedPoints(SAMPLES);
+    const half = SAMPLES / 2; // the up-lake lane is the loop's first half, the way back its second
+    const nearestU = (x, z, from, to) => {
+      let best = from; let bd = Infinity;
+      for (let i = from; i < to; i += 1) { const d = (lanePts[i].x - x) ** 2 + (lanePts[i].z - z) ** 2; if (d < bd) { bd = d; best = i; } }
+      return { u: best / SAMPLES, d: Math.sqrt(bd) };
+    };
+    const base = Array.from({ length: BOAT_COUNT }, (_, k) => k / BOAT_COUNT);
+    let staged = false;
     tickers.push((t) => {
+      const cp = camera.position;
+      const over = nearestU(cp.x, cp.z, 0, half);
+      const onLake = over.d < 1.4 && cp.y - y < 1.8;
+      if (onLake && !staged) {
+        staged = true;
+        const run = (t * speed) / loopLen;
+        for (let k = 0; k < BOAT_COUNT - 1; k += 1) base[k] = over.u + (0.9 + 1.25 * k) / loopLen - run;
+        const ahead = lanePts[Math.min(half - 1, Math.round((over.u + 2.4 / loopLen) * SAMPLES))];
+        base[BOAT_COUNT - 1] = nearestU(ahead.x, ahead.z, half, SAMPLES).u - run;
+      } else if (!onLake && over.d > 3) staged = false;
       boats.forEach((m, k) => {
-        const u = (((t * speed) / loopLen + k / BOAT_COUNT) % 1 + 1) % 1;
+        const u = (((t * speed) / loopLen + base[k]) % 1 + 1) % 1;
         loop.getPointAt(u, m.position);
         loop.getTangentAt(u, tp);
         const l = Math.hypot(tp.x, tp.z) || 1; const fx = tp.x / l; const fz = tp.z / l;
@@ -1243,7 +1303,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     // The board stands to the left of the landmark, a little beyond its centre
     const bx = x - right.x * 0.36 + fwd.x * 0.22; const bz = z - right.z * 0.36 + fwd.z * 0.22;
     const group = new THREE.Group();
-    const face = new THREE.Mesh(faceGeo, keep(new THREE.MeshBasicMaterial({ map: keep(drawBoard(s)), toneMapped: false })));
+    const face = new THREE.Mesh(faceGeo, keep(new THREE.MeshBasicMaterial({ map: keep(drawBoard(s, renderer.capabilities.getMaxAnisotropy())), toneMapped: false })));
     face.position.set(0, 1.05, 0.021);
     const back = new THREE.Mesh(backGeo, blackMat); back.position.set(0, 1.05, 0);
     const legL = new THREE.Mesh(legGeo, blackMat); legL.scale.y = 0.8; legL.position.set(-0.5, 0.4, 0);
@@ -1453,14 +1513,18 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const clearOfCamera = (x, z, r) => camPts.every((c) => Math.hypot(c.x - x, c.z - z) > r);
     const latlng = (x, z) => [-z / KM_LAT + LAT0, x / KM_LNG + LNG0];
     const pools = { conifer: [], broad: [], poplar: [], house: [], tower: [] };
+    // The cheap tests run first and the land is read only for points that pass them; the draws from rnd() are unchanged.
+    const treeless = TREELESS.has(st.stop.id);
     for (let k = 0; k < 9000; k += 1) {
       const a = rnd() * Math.PI * 2; const d = Math.sqrt(rnd()) * 4.6;
+      if (treeless) continue;
       const x = sx + Math.cos(a) * d; const z = sz + Math.sin(a) * d;
+      if (!free(x, z, 0.42) || !clearOfCamera(x, z, 0.2) || roads.near(x, z).d < 0.022) continue;
+      if (inView(x, z) && (Math.abs(Math.hypot(x - sx, z - sz) - eye.dist) < 0.35 || rnd() < 0.6)) continue;
       const [lat, lng] = latlng(x, z);
       const c = classAt(lat, lng);
+      if (c !== 3 && c !== 4) continue;
       const m = metresAt(lat, lng);
-      if (!free(x, z, 0.42) || !clearOfCamera(x, z, 0.2) || TREELESS.has(st.stop.id) || roads.near(x, z).d < 0.022) continue;
-      if (inView(x, z) && (Math.abs(Math.hypot(x - sx, z - sz) - eye.dist) < 0.35 || rnd() < 0.6)) continue;
       if (c === 3 && ORCHARDS.has(st.stop.id)) { if (rnd() < 0.55) (rnd() < 0.6 ? pools.poplar : pools.broad).push([x, z]); } else if (c === 3 && rnd() < 0.85) (m > 1400 ? pools.conifer : pools.broad).push([x, z]);
       else if (c === 4 && PINES.has(st.stop.id)) { if (rnd() < 0.3) pools.conifer.push([x, z]); } else if (c === 4 && rnd() < (m > 1500 ? 0.5 : 0.22)) (m > 1500 ? pools.poplar : pools.broad).push([x, z]);
     }
@@ -1472,9 +1536,10 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       for (let k = 0; k < town.n * 10 && pools.house.length + pools.tower.length < town.n; k += 1) {
         const a = rnd() * Math.PI * 2; const d = 0.5 + Math.pow(rnd(), 0.8) * town.r;
         const x = sx + Math.cos(a) * d; const z = sz + Math.sin(a) * d;
+        if (!free(x, z, 0.5, 0.1) || !clearOfCamera(x, z, 0.38)) continue;
         const [lat, lng] = latlng(x, z);
         const c = classAt(lat, lng);
-        if (c === 0 || c === 1 || c === 2 || c === 3 || !free(x, z, 0.5, 0.1) || !clearOfCamera(x, z, 0.38)) continue;
+        if (c === 0 || c === 1 || c === 2 || c === 3) continue;
         // In front of the walk-round only low roofs, and none right under the camera.
         const low = inView(x, z);
         if (low && Math.hypot(x - sx, z - sz) > eye.dist - 0.4) continue;
@@ -1696,9 +1761,11 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     return { pos: c.pos.clone(), look: c.look.clone() };
   };
   // The landmark sits a little left of centre, so the caption on the right never covers it.
+  // On a wide screen the place sits left of centre, clear of the plate on the right; held upright, it is centred.
+  let thirds = 1;
   const aimAt = (st, dir, d, aim) => {
     const right = new THREE.Vector3(-dir.z, 0, dir.x);
-    const t = st.ground.clone().addScaledVector(right, 0.16 * d);
+    const t = st.ground.clone().addScaledVector(right, 0.16 * d * thirds);
     t.y = st.ground.y + aim;
     return t;
   };
@@ -1782,7 +1849,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     if (!st.stop.flyLow || k >= stations.length - 1) return;
     // The low run is the lake: from the landslide dam up to Hussaini, plus a little road beyond.
     const fStart = Math.max(stopIdx[k] + 2, lakeStart);
-    const fEnd = Math.min(stopIdx[k + 1] - 2, lakeEnd + 8);
+    const fEnd = Math.min(stopIdx[k + 1] - 2, lakeEnd + 2); // past the lake the valley bends: the climb starts here
     const N = 260;
     const centre = [];
     for (let n = 0; n <= N; n += 1) {
@@ -1799,12 +1866,13 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     }
     gauss(centre, (v) => v.x, (v, a) => { v.x = a; }, 4, 6);
     gauss(centre, (v) => v.z, (v, a) => { v.z = a; }, 4, 6);
-    const cam = centre.map((c) => new THREE.Vector3(c.x, heightAt(c.x, c.z) + 0.85, c.z));
-    // Clear the ground in every direction around the camera, then smooth the climb and dip.
+    // A drone's height over the water: the lake, both walls of the gorge and the boats on it all in the frame.
+    const cam = centre.map((c) => new THREE.Vector3(c.x, heightAt(c.x, c.z) + 1.35, c.z));
+    // Clear the ground well round the camera, so no slope fills the frame close up; then smooth the climb and dip.
     cam.forEach((c) => {
       let need = 0;
       for (let a = 0; a < 8; a += 1) {
-        for (const r of [0, 0.25, 0.5]) need = Math.max(need, heightAt(c.x + Math.cos(a * 0.785) * r, c.z + Math.sin(a * 0.785) * r) + 0.2 - c.y);
+        for (const r of [0, 0.35, 0.7, 1.1]) need = Math.max(need, heightAt(c.x + Math.cos(a * 0.785) * r, c.z + Math.sin(a * 0.785) * r) + 0.45 - c.y);
       }
       c.y += Math.max(0, need);
     });
@@ -1823,11 +1891,12 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const ys2 = cam.map((c) => c.y);
     cam.forEach((c, i) => { let m = 0; for (let j = Math.max(0, i - 14); j <= Math.min(cam.length - 1, i + 14); j += 1) m = Math.max(m, ys2[j]); c.y = m; });
     gauss(cam, (v) => v.y, (v, a) => { v.y = a; }, 3, 10);
-    // Look where you will be a few kilometres on, tipped down towards the water.
+    // Look down the lake a few kilometres on, tipped towards the water; near the end it holds on the lake's head
+    // rather than running on into the bend of the valley.
     const look = cam.map((c, n) => {
-      const j = Math.min(cam.length - 1, n + 32);
-      const ahead = j - n < 32 ? cam[j].clone().addScaledVector(new THREE.Vector3().subVectors(cam[j], cam[Math.max(0, j - 4)]).normalize(), (32 - (j - n)) * 0.12) : cam[j].clone();
-      ahead.y -= 0.35;
+      const j = Math.min(cam.length - 1, n + 28);
+      const ahead = centre[j].clone();
+      ahead.y = heightAt(ahead.x, ahead.z) + 0.15 + (n + 28 - j) * 0.045; // levels out towards the horizon as the lake ends
       return ahead;
     });
     gauss(look, (v) => v.x, (v, a) => { v.x = a; }, 3, 6);
@@ -2113,8 +2182,11 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       const fi = i0 + (i1 - i0) * rf;
       progressRoute = fi;
       const ground = routeAt(fi);
-      const alt = (deck.cruiseY - ground.y) * smooth(LOW_Q, 0.86, q);
+      // The climb out starts from the low run's own height, so the camera never sinks towards the slopes on the way up.
+      const lowTop = Math.max(0.5, lp.cam[lp.N].y - ground.y);
+      const alt = lowTop + (deck.cruiseY - ground.y - lowTop) * smooth(LOW_Q, 0.8, q); // straight up, clear of the open ridges
       look = routeAt(fi + 60 + 200 * smooth(LOW_Q, 0.86, q));
+      look.y = Math.max(look.y, ground.y + alt * 0.75); // out over the ridges towards the peaks, not down into the slope ahead
       const backPt = routeAt(fi - 40);
       const behind = new THREE.Vector3(backPt.x - ground.x, 0, backPt.z - ground.z).normalize().multiplyScalar(alt * 0.5);
       pos = new THREE.Vector3(ground.x + behind.x, ground.y + alt, ground.z + behind.z);
@@ -2257,14 +2329,16 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     renderer.setSize(w, h, false);
     lineMat.resolution.set(w, h);
     camera.aspect = w / h;
+    const framing = THREE.MathUtils.clamp((camera.aspect - 0.8) / 0.8, 0, 1);
+    if (Math.abs(framing - thirds) > 0.01) { thirds = framing; poseCache.clear(); }
+    // A portrait screen keeps more of the landscape across: a taller lens, up to half as wide again.
+    const widen = THREE.MathUtils.clamp(Math.sqrt(1.6 / camera.aspect), 1, 1.5);
+    camera.fov = 2 * Math.atan(Math.tan((45 * deg) / 2) * widen) / deg;
     camera.updateProjectionMatrix();
     render();
   };
   // Compile every shader before the first frame, one group at a time and off the main thread
-  scene.traverse((o) => {
-    const ms = Array.isArray(o.material) ? o.material : [o.material];
-    ms.forEach((m) => { if (m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) addCloudShadows(m, shared.clouds, atmos.uSun); });
-  });
+  shadeClouds();
   place(0);
   // What the haze hides is not drawn.
   const hazeItems = [];
@@ -2307,12 +2381,32 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     for (const [mesh, ...orders] of groundOrders) if (mesh.geometry !== orders[s]) mesh.geometry = orders[s];
   }
   // All at once, so the browser's compiler threads all have work; progress counts groups as they finish.
+  mark('built');
   const groups = scene.children.slice();
   let compiled = 0;
-  await Promise.all(groups.map((g) => renderer.compileAsync(g, camera, scene).catch(() => {}).then(() => {
-    compiled += 1;
-    if (!signal?.aborted) step(0.2 + 0.7 * (compiled / groups.length));
-  })));
+  // While the GPU's compiler threads work, every texture is put on the GPU: the main thread is otherwise idle then.
+  const uploadAll = async () => {
+    const found = new Set();
+    const add = (v) => { if (v?.isTexture && v.image) found.add(v); };
+    disposables.forEach(add);
+    scene.traverse((o) => {
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      ms.forEach((m) => { Object.values(m).forEach(add); if (m.uniforms) Object.values(m.uniforms).forEach((u) => add(u?.value)); });
+    });
+    for (const t of found) {
+      try { renderer.initTexture(t); } catch { /* uploaded at first use instead */ }
+      await breathe();
+      checkAbort();
+    }
+  };
+  await Promise.all([
+    uploadAll(),
+    ...groups.map((g) => renderer.compileAsync(g, camera, scene).catch(() => {}).then(() => {
+      compiled += 1;
+      if (!signal?.aborted) step(0.2 + 0.7 * (compiled / groups.length));
+    })),
+  ]);
+  mark('compiled');
   // Warm-up, before the ride opens: each part of the world is drawn once, whole and unculled
   {
     const saved = [];
@@ -2326,6 +2420,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     }
     saved.forEach(([o, v, f]) => { o.visible = v; o.frustumCulled = f; });
   }
+  mark('warm');
   step(1);
   container.appendChild(renderer.domElement);
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
@@ -2334,27 +2429,21 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   render();
 
   // Resolution follows the frame rate: a slower GPU draws fewer pixels rather than drop frames.
+  // It never draws fewer pixels than the screen shows, so the boards, stone and snow stay sharp; it starts at full
+  // resolution and only the frame rate measured while really moving may lower it.
   const basePR = renderer.getPixelRatio();
-  const MIN_SCALE = Math.min(1, 0.62 / basePR);
+  const MIN_SCALE = Math.min(1, 1 / basePR);
   let prScale = 1;
   const setScale = (k) => {
     const next = THREE.MathUtils.clamp(k, MIN_SCALE, 1);
     if (Math.abs(next - prScale) < 0.02) return false;
     prScale = next;
     renderer.setPixelRatio(basePR * prScale);
+    renderer.domElement.dataset.pixelRatio = (basePR * prScale).toFixed(2);
     if (width && height) renderer.setSize(width, height, false);
     return true;
   };
-  {
-    const gl = renderer.getContext();
-    const px = new Uint8Array(4);
-    const timed = () => { const t0 = performance.now(); render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t0; };
-    try {
-      timed();
-      const ms = Math.min(timed(), timed());
-      if (ms > 14) setScale(Math.sqrt(12 / ms));
-    } catch { /* a lost context simply keeps full resolution */ }
-  }
+  renderer.domElement.dataset.pixelRatio = basePR.toFixed(2);
   // A new scale is a new drawing buffer, which stalls a frame, so it is applied when the camera comes to rest
   let ema = 0; let measured = 0; let lastMoving = -1; let calm = 0; let offerEvery = 240; let offered = false;
   let pending = 0; let restSince = 0;

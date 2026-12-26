@@ -7,6 +7,25 @@ let graph = null;
 let timer = 0;
 let on = false;
 const listeners = new Set();
+// On by default: the visitor's choice is remembered. Browsers only start audio after a real tap, click or key.
+const PREF = 'ep:journey-sound';
+let wanted = (() => { try { return window.localStorage.getItem(PREF) !== 'off'; } catch { return true; } })();
+const remember = (v) => { wanted = v; try { window.localStorage.setItem(PREF, v ? 'on' : 'off'); } catch { /* private mode */ } };
+let armed = false;
+const GESTURES = ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'];
+const status = () => (on ? 'on' : wanted ? 'armed' : 'off');
+const notify = () => listeners.forEach((f) => f(status()));
+function onGesture(e) {
+  if (e.target?.closest?.('.ride-sound')) return; // the switch handles its own click
+  if (navigator.userActivation && !navigator.userActivation.isActive) return; // Escape, a hotkey, a touch still down
+  disarm();
+  if (wanted && !on) rideSound.start();
+}
+function disarm() {
+  if (!armed) return;
+  armed = false;
+  GESTURES.forEach((t) => window.removeEventListener(t, onGesture, true));
+}
 // Where the ride is: phase, the stop index, the leg's fraction f, the height in metres
 const ride = { phase: 'none', index: -1, f: 0, heightM: 0, p: 0, leg: 'rail' };
 let lastP = 0; let speed = 0; let lastTick = 0; let arrivedAt = -1; let nextClack = 0; let clackCount = 0;
@@ -146,10 +165,23 @@ function onVisibility() {
 
 export const rideSound = {
   get on() { return on; },
-  /** Turns the sound on or off; call from a click (browsers only start audio on a gesture). */
+  /** 'on' playing, 'armed' waiting for the visitor's first gesture, 'off' turned off by the visitor. */
+  get status() { return status(); },
+  /** The visitor's switch: remembered for later visits. Call from a click. */
   async toggle() {
-    if (on) { this.stop(); return false; }
+    disarm();
+    if (on) { remember(false); this.stop(); return false; }
+    remember(true);
     return this.start();
+  },
+  /** The ride is showing: play now if the page has had a gesture, else at the first one. */
+  arm() {
+    if (!wanted || on) return;
+    if (navigator.userActivation?.hasBeenActive) { this.start(); return; }
+    if (armed) return;
+    armed = true;
+    GESTURES.forEach((t) => window.addEventListener(t, onGesture, { capture: true, passive: true }));
+    notify();
   },
   async start() {
     try {
@@ -161,15 +193,16 @@ export const rideSound = {
       graph.master.gain.setTargetAtTime(0.85, ctx.currentTime, 0.5);
       if (!timer) timer = window.setInterval(tick, 50);
       tick();
-      listeners.forEach((f) => f(on));
+      notify();
       return true;
     } catch {
       return false;
     }
   },
   stop() {
+    disarm();
     on = false;
-    listeners.forEach((f) => f(on));
+    notify();
     if (!ctx) return;
     graph.master.gain.cancelScheduledValues(ctx.currentTime);
     graph.master.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
