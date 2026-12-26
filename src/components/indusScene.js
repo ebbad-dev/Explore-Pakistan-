@@ -689,7 +689,9 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   const step = (f) => { checkAbort(); built = Math.max(built, f); report(); };
   // Between the long stretches of building, hand the main thread back for a moment
   const breathe = () => new Promise((r) => { setTimeout(r, 0); });
-  const stage = async (f) => { step(f); await breathe(); checkAbort(); };
+  // Shaders compile on the browser's own threads, so each finished stretch starts compiling while the next is built.
+  const precompile = () => { renderer.compileAsync(scene, camera).catch(() => {}); };
+  const stage = async (f) => { step(f); precompile(); await breathe(); checkAbort(); };
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -697,6 +699,8 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Reading each shader's log waits for its compile to finish; the shipped shaders are checked in development.
+  if (import.meta.env?.PROD) renderer.debug.checkShaderErrors = false;
   renderer.domElement.className = 'indus-canvas';
   renderer.domElement.setAttribute('aria-hidden', 'true');
 
