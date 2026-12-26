@@ -312,7 +312,7 @@ export function cascadeMaterial({ shared, local, length }) {
 export function mistTexture() {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 64;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true }); // survives a GPU reset (see drawBoard in indusScene)
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grad.addColorStop(0, 'rgba(255,255,255,0.9)');
   grad.addColorStop(0.45, 'rgba(255,255,255,0.35)');

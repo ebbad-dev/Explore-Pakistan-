@@ -688,7 +688,9 @@ function drawBoard(stop, maxAniso = 8) {
   const S = PHONE || LOW_MEMORY ? 1.5 : 2;
   const canvas = document.createElement('canvas');
   canvas.width = 1024 * S; canvas.height = 400 * S;
-  const g = canvas.getContext('2d');
+  // Kept in ordinary memory, as every canvas the ride draws a texture on: a GPU-backed canvas is wiped if the GPU
+  // resets, and three.js would re-upload it blank (a black board) when the WebGL context comes back.
+  const g = canvas.getContext('2d', { willReadFrequently: true });
   g.scale(S, S);
   g.fillStyle = '#111'; g.fillRect(0, 0, 1024, 400);
   g.fillStyle = BOARD; g.fillRect(22, 22, 980, 356);
@@ -889,13 +891,13 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   const waterMask = (cls) => {
     const src = document.createElement('canvas');
     src.width = cls.w; src.height = cls.h;
-    const sg = src.getContext('2d');
+    const sg = src.getContext('2d', { willReadFrequently: true });
     const img = sg.createImageData(cls.w, cls.h);
     for (let i = 0; i < cls.w * cls.h; i += 1) { img.data[i * 4 + 3] = cls.d[i * 4] === 0 ? 255 : 0; }
     sg.putImageData(img, 0, 0);
     const out = document.createElement('canvas');
     out.width = cls.w * 2; out.height = cls.h * 2;
-    const og = out.getContext('2d');
+    const og = out.getContext('2d', { willReadFrequently: true }); // survives a GPU reset (see drawBoard)
     og.filter = 'blur(1.6px)';
     og.drawImage(src, 0, 0, out.width, out.height);
     const tex = new THREE.CanvasTexture(out);

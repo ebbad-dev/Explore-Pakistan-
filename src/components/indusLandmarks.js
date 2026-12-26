@@ -104,7 +104,7 @@ function flightGeos(width, rise, n, tread, y0, cheek = 0) {
 // A lattice (jali) or grille: bars over a dark ground, tiling every `cell` metres.
 function latticeTexture(bg, bar, hi) {
   const N = 256; const c = document.createElement('canvas'); c.width = N; c.height = N;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true }); // survives a GPU reset (see drawBoard in indusScene)
   g.fillStyle = bg; g.fillRect(0, 0, N, N);
   g.lineCap = 'square';
   const stroke = (w, col, f) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); f(); g.stroke(); };
@@ -1090,7 +1090,7 @@ const FLAG_GREEN = '#01411c';
 function pakistanFlagTexture() {
   const H = 1024; const L = 1536; const u = H / 20;
   const c = document.createElement('canvas'); c.width = L; c.height = H;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true }); // survives a GPU reset (see drawBoard in indusScene)
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, L, H);
   g.fillStyle = FLAG_GREEN; g.fillRect(7.5 * u, 0, 22.5 * u, H);
   const dl = Math.hypot(22.5, 20); const ux = 22.5 / dl; const uy = -20 / dl; // up the diagonal (canvas y runs down)

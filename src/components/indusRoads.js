@@ -189,7 +189,7 @@ export function buildRoads({ stations, toXZ, heightAt, classAt, latlng, keep, ma
       const P0 = W0 / side;
       const cv = document.createElement('canvas');
       cv.width = W0; cv.height = W0;
-      const g = cv.getContext('2d');
+      const g = cv.getContext('2d', { willReadFrequently: true }); // survives a GPU reset (see drawBoard in indusScene)
       g.lineCap = 'round'; g.lineJoin = 'round';
       const px = ([x, z]) => [(x - minX0) * P0, (z - minZ0) * P0];
       stParks.forEach((p) => {
