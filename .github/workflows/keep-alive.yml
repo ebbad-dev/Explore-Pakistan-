@@ -1,20 +1,23 @@
 name: Keep staging backend warm
 
-# The Render free plan spins the API down after inactivity; the first
-# real visitor can then hit the frontend's 15s data-load timeout. This
-# just pings the public health endpoints often enough that it never
-# goes idle. No secrets or write access needed.
+# The Render free plan spins the API down after 15 minutes without traffic, and
+# the next visitor then waits while it wakes. This pings the health endpoints
+# so it stays up. GitHub runs schedules on a best-effort basis (often late, and
+# fewer runs at the top of the hour), so the minutes are off-peak and each ping
+# keeps retrying long enough to wake a sleeping instance instead of failing.
+# No secrets or write access needed.
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '4,14,24,34,44,54 * * * *'
   workflow_dispatch: {}
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - name: Ping API health endpoint
-        run: curl -fsS --max-time 20 https://explore-pakistan-api-staging.onrender.com/api/v1/health/live
+        run: curl -fsS --retry 8 --retry-delay 10 --retry-all-errors --max-time 60 https://explore-pakistan-api-staging.onrender.com/api/v1/health/ready
       - name: Ping frontend's proxied health endpoint
-        run: curl -fsS --max-time 20 https://explore-pakistan-staging.vercel.app/api/v1/health/ready
+        run: curl -fsS --retry 3 --retry-delay 10 --retry-all-errors --max-time 30 https://explore-pakistan-app.vercel.app/api/v1/health/ready
