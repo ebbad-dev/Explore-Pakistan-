@@ -64,19 +64,19 @@ describe('ensureOwnerAdmin', () => {
   beforeEach(async () => { await clearTestDb(); });
 
   it('creates a verified admin once and never overwrites its password', async () => {
-    const env = { OWNER_ADMIN_EMAIL: 'Owner@Example.com', OWNER_ADMIN_PASSWORD: 'a-long-owner-password' };
+    const env = { OWNER_ADMIN_EMAIL: 'Owner@Example.com', OWNER_ADMIN_PASSWORD: 'owner-pass-2026' };
     expect((await ensureOwnerAdmin({ env, log: quiet })).status).toBe('created');
     const user = await User.findOne({ email: 'owner@example.com' }).select('+passwordHash');
     expect(user.role).toBe('admin');
     expect(user.emailVerified).toBe(true);
     const hash = user.passwordHash;
-    expect((await ensureOwnerAdmin({ env: { ...env, OWNER_ADMIN_PASSWORD: 'a-different-password' }, log: quiet })).status).toBe('exists');
+    expect((await ensureOwnerAdmin({ env: { ...env, OWNER_ADMIN_PASSWORD: 'different-pass-9' }, log: quiet })).status).toBe('exists');
     expect((await User.findOne({ email: 'owner@example.com' }).select('+passwordHash')).passwordHash).toBe(hash);
   });
 
   it('does nothing without an email, and refuses a short password', async () => {
     expect((await ensureOwnerAdmin({ env: {}, log: quiet })).status).toBe('skipped');
-    expect((await ensureOwnerAdmin({ env: { OWNER_ADMIN_EMAIL: 'o@example.com', OWNER_ADMIN_PASSWORD: 'short' }, log: quiet })).status).toBe('weak-password');
+    expect((await ensureOwnerAdmin({ env: { OWNER_ADMIN_EMAIL: 'o@example.com', OWNER_ADMIN_PASSWORD: 'nodigits' }, log: quiet })).status).toBe('weak-password');
     expect(await User.countDocuments()).toBe(0);
   });
 });

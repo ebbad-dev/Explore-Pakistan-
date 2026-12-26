@@ -61,7 +61,7 @@ export function StoryFormPage() {
       destinationSlugs: Array.isArray(form.destinationSlugs)
         ? form.destinationSlugs
         : String(form.destinationSlugs).split(',').map((s) => s.trim()).filter(Boolean),
-      sections: form.sections.filter((s) => s.heading.trim() || s.body.trim()),
+      sections: form.sections.filter((s) => s.heading.trim() || s.body.trim()).map(({ heading, body }) => ({ heading, body })),
     };
     try {
       if (isNew) {

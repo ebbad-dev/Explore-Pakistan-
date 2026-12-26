@@ -8418,9 +8418,9 @@ function AppDataGate({ children }) {
 // Splits the public site from the admin area by URL, without changing any of the existing public <Route> elements below.
 function AppShell() {
   const { pathname } = useLocation();
-  const { profile, authStatus } = useApp();
+  const { profile, authStatus, signOut } = useApp();
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-    return <><RouteMeta pathname={pathname} /><RoutedErrorBoundary><Suspense fallback={<main role="status" aria-live="polite" className="page container-narrow">Loading administration…</main>}><AdminApp profile={profile} /></Suspense></RoutedErrorBoundary></>;
+    return <><RouteMeta pathname={pathname} /><RoutedErrorBoundary><Suspense fallback={<main role="status" aria-live="polite" className="page container-narrow">Loading administration…</main>}><AdminApp profile={profile} onSignOut={signOut} /></Suspense></RoutedErrorBoundary></>;
   }
   // Everything sits behind sign-in, except the links in verification and reset emails and the credits.
   const open = !authGateOn() || GATE_OPEN_PATHS.includes(pathname);

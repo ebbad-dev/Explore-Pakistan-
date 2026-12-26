@@ -40,6 +40,9 @@ const BLANK = {
   membershipEligibility: [], availabilityStatus: 'not-verified', isPublished: true,
 };
 
+// Only the editable fields go back to the API: a loaded record also carries _id, __v and timestamps, which it rejects.
+const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj?.[k] !== undefined).map((k) => [k, obj[k]]));
+
 export function PackageFormPage() {
   const { id } = useParams();
   const isNew = !id || id === 'new';
@@ -76,7 +79,8 @@ export function PackageFormPage() {
     setSaving(true);
     setErrors([]);
     const payload = {
-      ...form,
+      ...pick(form, Object.keys(BLANK)),
+      operator: pick(form.operator, ['name', 'sourceUrl']),
       destinationSlugs: Array.isArray(form.destinationSlugs)
         ? form.destinationSlugs
         : String(form.destinationSlugs).split(',').map((s) => s.trim()).filter(Boolean),

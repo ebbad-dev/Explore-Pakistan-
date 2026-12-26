@@ -16,8 +16,9 @@ export async function ensureOwnerAdmin({ env = process.env, log = console } = {}
     log.info?.(`[owner] promoted ${email} to admin`);
     return { status: 'promoted' };
   }
-  if (password.length < 12) {
-    log.warn?.('[owner] OWNER_ADMIN_PASSWORD must be at least 12 characters; no account created');
+  // Same rule as sign-up: at least 8 characters, with a letter and a number.
+  if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+    log.warn?.('[owner] OWNER_ADMIN_PASSWORD needs 8+ characters with a letter and a number; no account created');
     return { status: 'weak-password' };
   }
   const passwordHash = await argon2.hash(password, { type: argon2.argon2id });

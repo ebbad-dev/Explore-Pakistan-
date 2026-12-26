@@ -18,6 +18,10 @@ const BLANK = {
   images: [], featured: false, isPublished: true,
 };
 
+// Only the editable fields go back to the API: a loaded record also carries _id, __v and timestamps, which it rejects.
+const IMAGE_KEYS = ['url', 'alt', 'order', 'provider', 'providerPublicId', 'licenseUrl', 'credit'];
+const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj?.[k] !== undefined).map((k) => [k, obj[k]]));
+
 export function DestinationFormPage() {
   const { id } = useParams();
   const isNew = !id || id === 'new';
@@ -73,7 +77,8 @@ export function DestinationFormPage() {
     setSaving(true);
     setErrors([]);
     const payload = {
-      ...form,
+      ...pick(form, Object.keys(BLANK)),
+      images: (form.images || []).map((img) => pick(img, IMAGE_KEYS)),
       coordinates: { lat: Number(form.coordinates.lat), lng: Number(form.coordinates.lng) },
       estimatedDuration: { minDays: Number(form.estimatedDuration.minDays), maxDays: Number(form.estimatedDuration.maxDays) },
       relatedDestinationSlugs: Array.isArray(form.relatedDestinationSlugs)

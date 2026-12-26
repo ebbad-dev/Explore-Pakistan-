@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigationType } from 'react-router-dom';
-import { BookOpen, Briefcase, CreditCard, ExternalLink, History, LayoutGrid, MapPin, Menu, Package, Send, Star, Users, X } from 'lucide-react';
+import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { BookOpen, Briefcase, CreditCard, ExternalLink, History, LayoutGrid, LogOut, MapPin, Menu, Package, Send, Star, Users, X } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext.jsx';
 import { ToastRegion } from '../components/Toast.jsx';
 
@@ -42,8 +42,10 @@ const NAV_GROUPS = [
 ];
 
 export function AdminLayout({ children }) {
-  const { profile, toasts, dismissToast } = useAdmin();
+  const { profile, toasts, dismissToast, onSignOut } = useAdmin();
   const [navOpen, setNavOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const navigate = useNavigate();
   const { pathname, key } = useLocation();
   const navigationType = useNavigationType();
   const sidebarRef = useRef(null);
@@ -103,6 +105,12 @@ export function AdminLayout({ children }) {
     }
   }, [key, navigationType, navOpen]);
 
+  const signOut = async () => {
+    if (!onSignOut || signingOut) return;
+    setSigningOut(true);
+    try { await onSignOut(); } finally { navigate('/', { replace: true }); }
+  };
+
   const closeFromLink = () => {
     if (!navOpen) return;
     focusMainOnClose.current = true;
@@ -160,6 +168,12 @@ export function AdminLayout({ children }) {
             <span className="admin-topbar-name" title={profile.name}>{profile.name}</span>
             <span className="admin-role-pill">Admin</span>
             {profile.email === 'admin@explorepakistan.example' && <span className="admin-demo-pill" title="Public demo account: changes are switched off as a safeguard">Demo · view only</span>}
+            {onSignOut && (
+              <button type="button" className="admin-signout" onClick={signOut} disabled={signingOut} aria-label="Sign out">
+                <LogOut size={16} aria-hidden="true" />
+                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+              </button>
+            )}
           </div>
         </header>
         <main ref={mainRef} className="admin-content" tabIndex={-1}>{children}</main>

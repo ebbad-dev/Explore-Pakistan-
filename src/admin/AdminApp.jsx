@@ -52,7 +52,7 @@ function RequireAdmin({ profile, children }) {
 }
 
 // Rendered directly by src/main.jsx's AppShell, so the <Routes> below match against the full browser pathname rather than
-export function AdminApp({ profile }) {
+export function AdminApp({ profile, onSignOut }) {
   const { toasts, notify, dismissToast } = useToasts();
   // The public demo admin is read-only: say so plainly whenever the server refuses a change.
   useEffect(() => {
@@ -62,7 +62,7 @@ export function AdminApp({ profile }) {
   }, [notify]);
 
   return (
-    <AdminContext.Provider value={{ profile, notify, toasts, dismissToast }}>
+    <AdminContext.Provider value={{ profile, notify, toasts, dismissToast, onSignOut }}>
       <RequireAdmin profile={profile}>
         <AdminLayout>
           <Routes>

@@ -333,3 +333,10 @@
 /* Demo admin guardrail */
 .admin-toast-guard { background: var(--board-ink, #111); color: #fff; border-left-color: var(--board, #f2c200); max-width: 30rem; }
 .admin-demo-pill { display: inline-flex; align-items: center; padding: .2rem .55rem; background: var(--board, #f2c200); color: var(--board-ink, #111); font: 800 .72rem/1 var(--font-display, sans-serif); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+
+/* Sign out sits with the account, in the same plate language as the role pill. */
+.admin-shell .admin-signout { display: inline-flex; flex-shrink: 0; align-items: center; gap: .35rem; min-height: 2.25rem; padding: .2rem .7rem; border: 2px solid var(--board-ink, #111); border-radius: 0; background: transparent; color: var(--board-ink, #111); font-family: var(--font-display); font-weight: 800; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.admin-shell .admin-signout:hover:not(:disabled) { background: var(--board-ink, #111); color: var(--board, #f2c200); }
+.admin-shell .admin-signout:focus-visible { outline: 3px solid var(--board, #f2c200); outline-offset: 2px; }
+.admin-shell .admin-signout:disabled { opacity: .6; cursor: progress; }
+@media (max-width: 560px) { .admin-shell .admin-signout span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
