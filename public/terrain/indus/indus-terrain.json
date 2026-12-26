@@ -206,5 +206,75 @@
   "sat": {
     "file": "indus-sat.webp",
     "attribution": "Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0"
+  },
+  "north": {
+    "file": "north-height.png",
+    "stops": [
+      "islamabad",
+      "fairy-meadows",
+      "hunza",
+      "khunjerab"
+    ],
+    "reachKm": 45.0,
+    "line": [
+      [
+        73.0372,
+        33.7295
+      ],
+      [
+        73.21,
+        34.15
+      ],
+      [
+        72.87,
+        34.93
+      ],
+      [
+        74.1,
+        35.42
+      ],
+      [
+        74.45,
+        35.47
+      ],
+      [
+        74.6,
+        35.33
+      ],
+      [
+        74.31,
+        35.92
+      ],
+      [
+        74.765,
+        36.35
+      ],
+      [
+        74.89,
+        36.47
+      ],
+      [
+        74.82,
+        36.69
+      ],
+      [
+        75.43,
+        36.85
+      ],
+      [
+        76.51,
+        35.88
+      ]
+    ],
+    "col": 306,
+    "row": 62,
+    "cols": 203,
+    "rows": 221,
+    "bounds": {
+      "minLng": 72.37249508840864,
+      "maxLng": 76.6,
+      "minLat": 33.29783653846154,
+      "maxLat": 37.28221153846154
+    }
   }
 }

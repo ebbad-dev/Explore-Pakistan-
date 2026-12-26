@@ -9,6 +9,8 @@ import { buildRoads, ROADS } from './indusRoads.js';
 import { facadeMaterial } from './indusMaterials.js';
 import { CLOUD_COVER_GLSL, CLOUD_WIND, bakeCloudCover, makeCloudUniforms, setCloudCover, addCloudShadows, makeCloudLayer } from './indusClouds.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SUN_DIR, installAir, skyMaterial, foliageMaterial } from './indusAir.js';
+import { makeGlow } from './indusGlow.js';
 import { lakeMaterial, buildBoat, cascadeMaterial, mistTexture, smoothXZ, BOAT_COUNT } from './indusWater.js';
 
 const ASSETS = '/terrain/indus/';
@@ -85,8 +87,9 @@ function fetchBlob(url) {
   const ready = takeEarly(url);
   return ready ? ready.catch(fresh) : fresh();
 }
+// The list of files is always checked with the server: a copy cached from an older release would not name the newer files.
 const fetchManifest = () => {
-  const fresh = () => fetch(`${ASSETS}indus-terrain.json`).then((r) => r.json());
+  const fresh = () => fetch(`${ASSETS}indus-terrain.json`, { cache: 'no-cache' }).then((r) => r.json());
   const ready = takeEarly('manifest');
   return ready ? ready.catch(fresh) : fresh();
 };
@@ -94,7 +97,7 @@ const fetchManifest = () => {
 /** Starts the downloads the ride waits on first (the manifest, base and patch terrain, the opening imagery), before it mounts. */
 export function prefetchIndus() {
   if (early.size || typeof fetch !== 'function' || headStart()) return;
-  const manifest = quiet(fetch(`${ASSETS}indus-terrain.json`).then((r) => r.json()));
+  const manifest = quiet(fetch(`${ASSETS}indus-terrain.json`, { cache: 'no-cache' }).then((r) => r.json()));
   early.set('manifest', manifest);
   manifest.then((m) => {
     const files = [m.height?.file, m.cover?.file, ...(m.patches || []).flatMap((p) => [p.heightFile, p.cover, p.classMap]), m.sat?.file];
@@ -324,14 +327,21 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
             if ( vWorldP.x > r.x && vWorldP.x < r.z && vWorldP.z > r.y && vWorldP.z < r.w ) discard;
           }
         #endif
-        vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+        // Well inside a station patch its own maps cover the country's completely, so the country's are not read there.
+        float wide = 1.0;
+        #ifdef PATCH
+          wide = step( vEdge * uPatchSatOn, 0.998 );
+        #endif
+        vec4 sampledDiffuseColor = vec4( 1.0 );
+        if ( wide > 0.5 ) sampledDiffuseColor = texture2D( map, vMapUv );
         #ifdef PATCH
           sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, texture2D( uPatch, vUvPatch ).rgb, vEdge );
         #endif
         vec3 cover = sampledDiffuseColor.rgb;
         // The ground's true colour, from the Sentinel-2 mosaic (the station's own 20 m image inside a patch),
         // with the sea depth in its alpha. The land-cover palette stays the map of what each place is.
-        vec4 satB = texture2D( uSat, vMapUv );
+        vec4 satB = vec4( 0.0 );
+        if ( wide > 0.5 ) satB = texture2D( uSat, vMapUv );
         vec3 albedo = mix( cover, satB.rgb, uSatOn );
         float seaD = ( 1.0 - satB.a ) * uSatOn; // alpha is stored inverted: opaque land
         float satK = uSatOn;
@@ -357,7 +367,8 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         vec4 dWide = texture2D( uDetail, vMapUv );
         tN = normalize( mix( tN, dWide.xyz * 2.0 - 1.0, 0.85 ) );
         float cav = dWide.a;
-        vec2 baked = texture2D( uLight, vMapUv ).rg;
+        vec2 baked = vec2( 1.0 );
+        if ( wide > 0.5 ) baked = texture2D( uLight, vMapUv ).rg;
         #ifdef PATCH
           vec4 dNear = texture2D( uPatchDetail, vUvPatch );
           vec3 nNear = dNear.xyz * 2.0 - 1.0;
@@ -372,17 +383,6 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
           baked = max( baked, vec2( padK * 0.95 ) );
         #endif
 
-        // What the cover is, read from its painted colour.
-        float minc = min( cover.r, min( cover.g, cover.b ) );
-        float snow = smoothstep( 0.62, 0.78, minc ) * land;
-        // With the imagery in, snow is where the photograph is white, high enough up to be snow and not salt.
-        float minS = min( albedo.r, min( albedo.g, albedo.b ) );
-        snow = mix( snow, smoothstep( 0.44, 0.56, minS ) * smoothstep( 2000.0, 3000.0, vMetres ) * land, satK );
-        float green = smoothstep( 0.03, 0.09, cover.g - max( cover.r, cover.b ) ) * land;
-        float forest = green * ( 1.0 - smoothstep( 0.24, 0.36, cover.g ) );
-        float crops = green - forest;
-        float bare = clamp( land - snow - green, 0.0, 1.0 );
-
         // Grain at four scales, each turned so the tiles never line up. Scales and (rational) rotations are
         // chosen so that every layer repeats exactly on a 10 km grid: each patch measures from its own
         // origin on that grid (for precision far from the map centre) yet matches the wide map at its edge.
@@ -392,17 +392,30 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         const mat2 R3 = mat2( -0.470588, 0.882353, -0.882353, -0.470588 );
         vec4 nA = texture2D( uNoise, wp * 0.3 );
         vec4 nB = texture2D( uNoise, R1 * wp * 2.0 );
-        vec4 nC = texture2D( uNoise, R2 * wp * 6.5 );
-        vec4 nD = texture2D( uNoise, R3 * wp * 25.5 );
+        float vdist = length( vViewPosition );
+        // Far off, a pixel is wider than the fine layers' whole repeat and they come to their average: not read there at all.
+        vec4 nC = vec4( 0.5 ); vec4 nD = vec4( 0.5 );
+        if ( vdist < 110.0 ) nC = texture2D( uNoise, R2 * wp * 6.5 );
+        if ( vdist < 28.0 ) nD = texture2D( uNoise, R3 * wp * 25.5 );
         float macro = nA.a - 0.5;
+        // The 500 m layer would show its repeat from high up: it fades out over the first ~10 km of view.
+        float midK = 1.0 - smoothstep( 3.0, 12.0, vdist );
+
+        // What the cover is, read from its painted colour.
+        float minc = min( cover.r, min( cover.g, cover.b ) );
+        float snow = smoothstep( 0.62, 0.78, minc ) * land;
+        // With the imagery in, snow is where the photograph is white, high enough up to be snow and not salt.
+        float minS = min( albedo.r, min( albedo.g, albedo.b ) );
+        snow = mix( snow, smoothstep( 0.42, 0.58, minS + ( nA.r - 0.5 ) * 0.22 + ( nB.r - 0.5 ) * 0.16 * midK ) * smoothstep( 2500.0, 3700.0, vMetres + ( nA.r - 0.5 ) * 700.0 ) * land, satK );
+        float green = smoothstep( 0.03, 0.09, cover.g - max( cover.r, cover.b ) ) * land;
+        float forest = green * ( 1.0 - smoothstep( 0.24, 0.36, cover.g ) );
+        float crops = green - forest;
+        float bare = clamp( land - snow - green, 0.0, 1.0 );
 
         vec3 col = albedo;
         // Painted cover needs all the grain it can get; the photograph has its own, and from high up the
         // grain's few-kilometre repeat would show through it, so there it adds only the finest layer.
         float grainK = 1.0 - 0.8 * satK;
-        // The 500 m layer would show its repeat from high up: it fades out over the first ~10 km of view.
-        float vdist = length( vViewPosition );
-        float midK = 1.0 - smoothstep( 3.0, 12.0, vdist );
         col *= 1.0 + ( macro * 0.24 + ( nB.a - 0.5 ) * 0.16 * midK ) * grainK + ( nD.a - 0.5 ) * 0.1;
         col *= mix( vec3( 1.0 ), mix( vec3( 0.97, 1.0, 1.04 ), vec3( 1.05, 1.0, 0.92 ), clamp( 0.5 + macro * 1.6, 0.0, 1.0 ) ), grainK );
 
@@ -418,6 +431,27 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
 
         // Bare rock where the ground is too steep to hold soil, snow or trees, banded with strata.
         float slope = 1.0 - tN.y;
+        // Ribs and gullies down every steep face, the way water and avalanches cut them: the grain laid on the face itself,
+        // drawn out downhill, in two sizes (some 400 m and 200 m across). Ribs stand bare; gullies lie dark and hold snow.
+        // (Outside the stations the relief is measured over ~650 m and slopes come out gentler, so there it starts sooner.)
+        float fineK = 0.0;
+        #ifdef PATCH
+          fineK = vEdge;
+        #endif
+        float steep = smoothstep( mix( 0.02, 0.1, fineK ), mix( 0.2, 0.34, fineK ), slope ) * land * smoothstep( 300.0, 900.0, vMetres );
+        float rib = 0.5; vec2 ribG = vec2( 0.0 );
+        if ( steep > 0.02 && vdist < 130.0 ) {
+          float kx = smoothstep( 0.3, 0.7, tN.z * tN.z / max( tN.x * tN.x + tN.z * tN.z, 1e-4 ) );
+          // They lean, branch and die out as they fall, never straight as combed hair.
+          float lean = vWorldP.y * 0.07 + ( nB.r - 0.5 ) * 0.09 + ( nC.r - 0.5 ) * 0.025;
+          vec2 ux = vec2( wp.x * 0.6 + lean, vWorldP.y * 0.115 ); vec2 uz = vec2( wp.y * 0.6 - lean, vWorldP.y * 0.115 + 0.37 );
+          steep *= 0.35 + 0.95 * smoothstep( 0.3, 0.7, nA.a * 0.6 + nB.a * 0.4 );
+          vec4 r1 = mix( texture2D( uNoise, uz ), texture2D( uNoise, ux ), kx );
+          vec4 r2 = mix( texture2D( uNoise, uz * vec2( 2.0, 3.0 ) + 0.21 ), texture2D( uNoise, ux * vec2( 2.0, 3.0 ) + 0.21 ), kx );
+          rib = mix( r1.r, r2.r, 0.38 );
+          float tilt = ( r1.g - 0.5 ) + ( r2.g - 0.5 ) * 0.7;
+          ribG = vec2( tilt * kx, tilt * ( 1.0 - kx ) ) * steep;
+        }
         float strata = sin( vMetres * 0.021 + ( nB.r - 0.5 ) * 7.0 + ( nC.r - 0.5 ) * 2.5 );
         float cliff = smoothstep( 0.36, 0.6, slope + ( nC.r - 0.5 ) * 0.2 ) * land * step( 40.0, vMetres );
         vec3 rock = mix( vec3( 0.24, 0.19, 0.15 ), vec3( 0.29, 0.28, 0.27 ), smoothstep( 2200.0, 5200.0, vMetres + macro * 800.0 ) );
@@ -431,7 +465,7 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         // hold, whatever the summer photograph shows (its north faces sit in shadow and read as grey rock).
         float high = smoothstep( 4200.0, 6200.0, vMetres );
         float hold0 = mix( 0.4, 0.62, high );
-        float holds = 1.0 - smoothstep( hold0, hold0 + 0.2, slope + ( nC.r - 0.5 ) * 0.06 );
+        float holds = 1.0 - smoothstep( hold0, hold0 + 0.2, slope + ( nC.r - 0.5 ) * 0.06 + ( rib - 0.5 ) * 0.7 * steep );
         snow = max( snow * holds, smoothstep( 4300.0, 5000.0, vMetres + ( mix( nA.r, nB.r, midK * 0.6 ) - 0.5 ) * 900.0 ) * holds * land );
         // Snow or rock, not a grey wash between them; far off, where one pixel spans many snow patches, the
         // edge stays soft (sharpened there it breaks into halftone dots).
@@ -500,6 +534,7 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         #endif
         // Gullies darker, ridges lighter (only faintly under snow, which fills the gullies).
         col *= 1.0 + ( cav - 0.5 ) * mix( 0.55, 0.32, satK ) * land * ( 1.0 - 0.75 * snow );
+        col *= 1.0 + ( rib - 0.5 ) * 0.95 * steep * ( 1.0 - 0.7 * snow );
 
         // Fine relief from the grain, strongest on rock, faint on snow and fields.
         float bumpK = land * clamp( 0.3 + 0.65 * bare * mix( 0.45, 1.0, smoothstep( 0.04, 0.3, slope ) ) + 0.4 * forest - 0.2 * crops - 0.3 * snow + 0.5 * cliff, 0.0, 1.2 ) * ( 1.0 - 0.85 * roadA );
@@ -508,6 +543,7 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         float aC = closeC * ( 0.45 + nB.a * 1.1 );
         float aD = closeD * ( 0.45 + nA.r * 1.1 );
         vec2 g = ( ( nC.gb - 0.5 ) * R2 * aC * 1.3 + ( nD.gb - 0.5 ) * R3 * aD ) * 1.6 * bumpK;
+        g += ribG * 1.9 * ( 1.0 - 0.45 * snow );
         tN = normalize( tN - vec3( g.x, 0.0, g.y ) );
 
         float tSun = baked.r;
@@ -575,7 +611,7 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
         reflectedLight.indirectDiffuse *= mix( tSky, max( tSky, 0.8 ), snow * 0.7 );
         // Light bounced off the sunlit slopes opposite fills the shaded side of a valley: warm off rock and
         // soil, cool and bright off snow (a shaded snow face reads blue-white, never beige).
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * mix( vec3( 0.34, 0.27, 0.2 ), vec3( 0.3, 0.37, 0.5 ), snow ) * ( 1.0 - tSun ) * ( 1.15 - baked.g ) * land;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * mix( vec3( 0.34, 0.27, 0.2 ), vec3( 0.36, 0.38, 0.42 ), snow ) * ( 1.0 - tSun ) * ( 1.15 - baked.g ) * land;
         #include <aomap_fragment>
       `)
       .replace('#include <opaque_fragment>', `
@@ -605,36 +641,6 @@ function terrainMaterial(keep, map, patchTex, waterTex, shared, local) {
   mat.userData.cloudShadows = true; // its own, above
   return keep(mat);
 }
-
-const SKY_VERT = /* glsl */`
-  varying vec3 vWorld;
-  void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorld = wp.xyz;
-    gl_Position = projectionMatrix * viewMatrix * wp;
-    gl_Position.z = gl_Position.w * 0.99999; // always at the far plane
-  }
-`;
-const SKY_FRAG = /* glsl */`
-  uniform vec3 uSun;
-  uniform vec3 uHorizon;
-  uniform vec3 uZenith;
-  uniform vec3 uSunGlow;
-  varying vec3 vWorld;
-  void main() {
-    vec3 dir = normalize(vWorld - cameraPosition);
-    float e = dir.y;
-    vec3 col = mix(uHorizon, uZenith, pow(clamp(e, 0.0, 1.0), 0.55));
-    // Below the horizon the sky is exactly the fog colour, so the far edge of the map dissolves.
-    if (e < 0.0) col = uHorizon;
-    float s = max(dot(dir, uSun), 0.0);
-    col += uSunGlow * (pow(s, 8.0) * 0.35 + pow(s, 64.0) * 0.6);
-    col += vec3(1.0, 0.95, 0.85) * smoothstep(0.9993, 0.9997, s) * 6.0;
-    gl_FragColor = vec4(col, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`;
 
 // Cloud puffs: camera-facing quads.
 const PUFF = 7;
@@ -764,11 +770,12 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   // Named marks on the page's performance timeline, so the build can be timed on any device.
   const mark = (n) => { try { performance.mark(`ep:${n}`); } catch { /* no timeline */ } };
   const stage = async (f) => { mark(`stage ${f}`); step(f); precompile(); await breathe(); checkAbort(); };
+  installAir();
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  renderer.toneMapping = THREE.CustomToneMapping; // the film curve in indusAir.js
+  renderer.toneMappingExposure = 0.68;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Reading each shader's log waits for its compile to finish; the shipped shaders are checked in development.
@@ -781,8 +788,9 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
 
   // ---- Data ----
   const manifest = await track(fetchManifest());
-  const [baseGrid, baseTex, patchData] = await Promise.all([
+  const [baseGrid, northGrid, baseTex, patchData] = await Promise.all([
     track(loadHeightPng(ASSETS + manifest.height.file, manifest.heightOffset)),
+    track(loadHeightPng(ASSETS + manifest.north.file, manifest.heightOffset)),
     track(loadDataTexture(ASSETS + manifest.cover.file, renderer, THREE.SRGBColorSpace)),
     Promise.all(manifest.patches.map(async (p) => {
       const [grid, tex, cls] = await Promise.all([
@@ -797,7 +805,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   mark('data');
   const B = manifest.bounds;
   const baseM = gridSampler(baseGrid, B);
-  const patches = patchData.map(({ meta, grid, tex, cls }) => ({ ...meta, tex: keep(tex), sample: gridSampler(grid, meta.bounds), cls }));
+  const patches = patchData.map(({ meta, grid, tex, cls }) => ({ ...meta, tex: keep(tex), sample: gridSampler(grid, meta.bounds), heights: grid, cls }));
   // Land-cover class at a point inside a patch (see manifest.classes), or -1 outside every patch.
   const classAt = (lat, lng) => {
     for (const p of patches) {
@@ -817,13 +825,45 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const ey = Math.min(lat - b.minLat, b.maxLat - lat) * KM_LAT;
     return Math.min(ex, ey) / 24;
   };
-  const naturalAt = (lat, lng) => {
+  // The mountains along the northern flight, at ~650 m where the country grid has 2 km: ridges, not blocks, on their skylines.
+  // They fade back to the grid at the outer rim and along each patch's edge, so the pieces of ground still meet.
+  const NORTH = manifest.north;
+  const northM = gridSampler(northGrid, NORTH.bounds);
+  const northPatches = patches.filter((p) => NORTH.stops.includes(p.id));
+  const legs = NORTH.line.slice(1).map(([lng, lat], i) => {
+    const ax = NORTH.line[i][0] * KM_LNG; const ay = NORTH.line[i][1] * KM_LAT; const dx = lng * KM_LNG - ax; const dy = lat * KM_LAT - ay;
+    return { ax, ay, dx, dy, inv: 1 / (dx * dx + dy * dy) };
+  });
+  const offFlight = (lat, lng) => { // km from the line between the stops
+    const x = lng * KM_LNG; const y = lat * KM_LAT; let best = Infinity;
+    for (let i = 0; i < legs.length; i += 1) {
+      const s = legs[i]; const px = x - s.ax; const py = y - s.ay;
+      const t = Math.min(1, Math.max(0, (px * s.dx + py * s.dy) * s.inv));
+      const ex = px - s.dx * t; const ey = py - s.dy * t; const d = ex * ex + ey * ey;
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  };
+  const edgeKm = (p, lat, lng) => { // km to a patch's edge, from either side of it
+    const b = p.bounds;
+    const ex = Math.max(b.minLng - lng, lng - b.maxLng) * KM_LNG; const ey = Math.max(b.minLat - lat, lat - b.maxLat) * KM_LAT;
+    return Math.abs(ex > 0 && ey > 0 ? Math.hypot(ex, ey) : Math.max(ex, ey));
+  };
+  const groundM = (lat, lng) => {
     const base = baseM(lat, lng);
+    const nb = NORTH.bounds;
+    if (lat < nb.minLat || lat > nb.maxLat || lng < nb.minLng || lng > nb.maxLng) return base;
+    let k = 1 - smooth(NORTH.reachKm - 9, NORTH.reachKm - 0.5, offFlight(lat, lng));
+    for (const p of northPatches) if (k > 0) k *= smooth(0, 1.6, edgeKm(p, lat, lng));
+    return k > 0 ? base + (northM(lat, lng) - base) * k : base;
+  };
+  const naturalAt = (lat, lng) => {
     for (const p of patches) {
       const e = edgeOf(p, lat, lng);
-      if (e > 0) return base + (p.sample(lat, lng) - base) * smooth(0, 0.22, e);
+      if (e >= 0.22) return p.sample(lat, lng);
+      if (e > 0) { const base = groundM(lat, lng); return base + (p.sample(lat, lng) - base) * smooth(0, 0.22, e); }
     }
-    return base;
+    return groundM(lat, lng);
   };
   // Where a landmark stands on open ground its site is levelled, as a real one is
   const pads = stops.filter((s) => SITE_PADS[s.id]).map((s) => {
@@ -853,20 +893,17 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, 1, 0.12, 6000);
   // Low sun from the south-east: long shadows that model every ridge.
-  const sunDir = new THREE.Vector3(0.6, 0.5, 0.62).normalize();
+  const sunDir = SUN_DIR.clone();
   const atmos = {
     uSun: { value: sunDir },
     uHorizon: { value: new THREE.Color(0xbfd3e6) },
-    uSunGlow: { value: new THREE.Color(0xffd9a8) },
-    uFogDensity: { value: 0.0042 },
-    uFogFalloff: { value: 0.16 },
   };
-  const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(4000, 48, 24)), keep(new THREE.ShaderMaterial({
-    vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false,
-    uniforms: { uSun: atmos.uSun, uHorizon: atmos.uHorizon, uSunGlow: atmos.uSunGlow, uZenith: { value: new THREE.Color(0x2f6db5) } },
-  })));
+  const time = { value: 0 };
+  const noise = { value: keep(noiseTexture()) };
+  const cirrus = { value: 1 };
+  const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(4000, 48, 24)), keep(skyMaterial({ horizon: atmos.uHorizon, noise, time, cirrus })));
   sky.frustumCulled = false;
-  sky.renderOrder = -1;
+  sky.renderOrder = 10; // after the solid world, so only the sky that shows is ever painted
   scene.add(sky);
   // Cool sky fill, warm sun: shade turns blue, sunlit faces glow.
   scene.add(new THREE.HemisphereLight(0xb4cbe6, 0xb59f7c, 1.2));
@@ -877,17 +914,16 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   Object.assign(sunLight.shadow.camera, { left: -5.5, right: 5.5, top: 5.5, bottom: -5.5, near: 1, far: 90 });
   sunLight.shadow.bias = -0.0004;
   sunLight.shadow.normalBias = 0.012;
-  let shadowSpan = 5.5;
+  let shadowSpan = 5.5; let shadowAge = 1e3; const shadowAt = new THREE.Vector3();
   scene.add(sunLight, sunLight.target);
   scene.fog = new THREE.Fog(atmos.uHorizon.value.clone(), 20, 400);
 
-  const time = { value: 0 };
   // Baked light and relief stream in after the first frame
   const white = keep(flatTexture(255, 255, 255, 255));
   const flatUp = keep(flatTexture(128, 255, 128, 128));
   const noSat = keep(flatTexture(0, 0, 0, 0));
   const shared = {
-    time, sun: atmos.uSun, noise: { value: keep(noiseTexture()) },
+    time, sun: atmos.uSun, noise,
     light: { value: white }, detail: { value: flatUp },
     sat: { value: noSat }, satOn: { value: 0 },
     // The coastal cloud layer (filled in once its field is baked, below): its shadows fall on the ground.
@@ -996,6 +1032,20 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       cellKind[j * (GW - 1) + i] = kind;
     }
   }
+  // The finer ground along the northern flight takes these cells over: 3 where a cell is clear of every patch, 4 where it
+  // crosses an edge. It is drawn in tiles, so only those in view cost anything.
+  const FINE = 3; const FINE_TILE = 16;
+  const fineCells = new Map();
+  for (let j = NORTH.row; j < NORTH.row + NORTH.rows - 1; j += 1) {
+    for (let i = NORTH.col; i < NORTH.col + NORTH.cols - 1; i += 1) {
+      const c = j * (GW - 1) + i;
+      if (cellKind[c] > 1 || offFlight(latOf(j + 0.5), lngOf(i + 0.5)) > NORTH.reachKm) continue;
+      cellKind[c] = cellKind[c] === 1 ? 4 : 3;
+      const tile = `${Math.floor(i / FINE_TILE)},${Math.floor(j / FINE_TILE)}`;
+      if (!fineCells.has(tile)) fineCells.set(tile, []);
+      fineCells.get(tile).push(i, j);
+    }
+  }
   const tileIndex = (i0, j0, i1, j1, s) => {
     const out = [];
     for (let j = j0; j < j1; j += s) {
@@ -1035,6 +1085,63 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       baseTiles.push({ mesh, fine: [fine, fineS], coarse: [coarse, coarseS], box });
     }
   }
+  const fineTiles = [];
+  const addFineGround = (edgeMat) => {
+    const cols = NORTH.cols * FINE + 1; const rows = NORTH.rows * FINE + 1;
+    const latAt = (gj) => latOf(NORTH.row + gj / FINE); const lngAt = (gi) => lngOf(NORTH.col + gi / FINE);
+    const seen = new Float32Array(cols * rows).fill(NaN);
+    const yAt = (gi, gj) => {
+      const k = Math.min(rows - 1, Math.max(0, gj)) * cols + Math.min(cols - 1, Math.max(0, gi));
+      if (Number.isNaN(seen[k])) seen[k] = Math.max(0, groundM(latAt(gj), lngAt(gi))) * V;
+      return seen[k];
+    };
+    const [x0, z0] = toXZ(latAt(0), lngAt(0)); const [x1, z1] = toXZ(latAt(1), lngAt(1));
+    const stepX = x1 - x0; const stepZ = z1 - z0;
+    const ids = new Int32Array(cols * rows); const owner = new Int32Array(cols * rows); let tileNo = 0;
+    const all = new THREE.Group();
+    scene.add(all);
+    fineCells.forEach((cells) => {
+      tileNo += 1;
+      const P = []; const N = []; const UV = [];
+      const vert = (gi, gj) => {
+        const key = gj * cols + gi;
+        let id = ids[key];
+        if (owner[key] !== tileNo) {
+          id = P.length / 3; ids[key] = id; owner[key] = tileNo;
+          const lat = latAt(gj); const lng = lngAt(gi);
+          P.push(x0 + gi * stepX, yAt(gi, gj), z0 + gj * stepZ);
+          const nx = (yAt(gi - 1, gj) - yAt(gi + 1, gj)) / (2 * stepX); const nz = (yAt(gi, gj - 1) - yAt(gi, gj + 1)) / (2 * stepZ);
+          const l = Math.sqrt(nx * nx + 1 + nz * nz); N.push(nx / l, 1 / l, nz / l);
+          UV.push((lng - B.minLng) / (B.maxLng - B.minLng), (lat - B.minLat) / (B.maxLat - B.minLat));
+        }
+        return id;
+      };
+      const clear = []; const crossing = [];
+      for (let k = 0; k < cells.length; k += 2) {
+        const out = cellKind[cells[k + 1] * (GW - 1) + cells[k]] === 4 ? crossing : clear;
+        for (let v = 0; v < FINE; v += 1) for (let u = 0; u < FINE; u += 1) {
+          const gi = (cells[k] - NORTH.col) * FINE + u; const gj = (cells[k + 1] - NORTH.row) * FINE + v;
+          const a = vert(gi, gj); const b = vert(gi + 1, gj); const c = vert(gi, gj + 1); const d = vert(gi + 1, gj + 1);
+          // Split along the shorter diagonal, so a ridge runs along an edge instead of being notched by it.
+          if (Math.abs(P[a * 3 + 1] - P[d * 3 + 1]) < Math.abs(P[b * 3 + 1] - P[c * 3 + 1])) out.push(a, c, d, a, d, b); else out.push(a, c, b, b, c, d);
+        }
+      }
+      const g = keep(new THREE.BufferGeometry());
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+      g.setIndex([...clear, ...crossing]);
+      if (clear.length) g.addGroup(0, clear.length, 0);
+      if (crossing.length) g.addGroup(clear.length, crossing.length, 1);
+      g.computeBoundingBox(); g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, [baseMat, edgeMat]);
+      mesh.receiveShadow = true;
+      mesh.castShadow = false;
+      mesh.userData.ground = true;
+      all.add(mesh);
+      fineTiles.push({ mesh, box: g.boundingBox });
+    });
+  };
   {
     const idx = [];
     for (let j = 0; j < GH - 1; j += 1) {
@@ -1062,6 +1169,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       edge.frustumCulled = false;
       edge.userData.ground = true;
       scene.add(edge);
+      addFineGround(edgeMat);
     }
   }
 
@@ -1215,7 +1323,15 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const foot = fallPath[fallPath.length - 1];
     const fallU = { value: new THREE.Vector3(foot.x, foot.z, 0.05) };
     const north = axis[axis.length - 1];
+    // The gorge's heights above the water, for the lake to trace its reflections through: the land already loaded, as a small texture.
+    const { data: land, w: MW, h: MH } = hp.heights;
+    const mirror = new Uint16Array(MW * MH);
+    for (let j = 0; j < MH; j += 1) for (let i = 0; i < MW; i += 1) mirror[j * MW + i] = THREE.DataUtils.toHalfFloat((land[(MH - 1 - j) * MW + i] - ATTABAD.level) * V);
+    const mirrorTex = keep(new THREE.DataTexture(mirror, MW, MH, THREE.RedFormat, THREE.HalfFloatType));
+    mirrorTex.unpackAlignment = 2; // an odd number of two-byte texels to a row
+    mirrorTex.minFilter = THREE.LinearFilter; mirrorTex.magFilter = THREE.LinearFilter; mirrorTex.needsUpdate = true;
     const lake = new THREE.Mesh(g, keep(lakeMaterial({
+      mirror: mirrorTex,
       shared, local: hz, patchKm, boats: boatU, fall: fallU,
       inflow: new THREE.Vector3(north.x, north.z, 1.6),
       flow: new THREE.Vector2(axis[0].x - north.x, axis[0].z - north.z).normalize(),
@@ -1467,8 +1583,9 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     return g.toNonIndexed ? g : g;
   };
   const prep = (g) => { const ng = g.index ? g.toNonIndexed() : g; ng.deleteAttribute('uv'); return ng; };
-  const trunkGeo = () => paint(prep(new THREE.CylinderGeometry(0.05, 0.08, 0.34, 5).translate(0, 0.17, 0)), 0x6b4a2f);
-  // Faceted crowns, lighter towards the top, like a carved wooden model.
+  const leafy = (g, k) => { g.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)); return g; };
+  const trunkGeo = () => leafy(paint(prep(new THREE.CylinderGeometry(0.05, 0.08, 0.34, 5).translate(0, 0.17, 0)), 0x6b4a2f), 0);
+  // Crowns, lighter towards the top; their leaves are drawn in the shader (see foliageMaterial).
   const shade = (g, lo, hi) => {
     const a = new THREE.Color(lo); const b = new THREE.Color(hi);
     const p2 = g.attributes.position; const arr = new Float32Array(p2.count * 3);
@@ -1482,22 +1599,28 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     return g;
   };
-  const crown = (g, lo = 0xb9c4b0, hi = 0xffffff) => shade(prep(g), lo, hi);
+  const crown = (g, lo = 0x9aa892, hi = 0xffffff) => leafy(shade(prep(g), lo, hi), 1);
+  // A round clump, lit as the sphere it stands for whatever its facets.
+  const clump = (r, detail) => {
+    const g = new THREE.IcosahedronGeometry(r, detail); const p = g.attributes.position; const n = g.attributes.normal; const q = new THREE.Vector3();
+    for (let i = 0; i < p.count; i += 1) { q.fromBufferAttribute(p, i).normalize(); n.setXYZ(i, q.x, q.y, q.z); }
+    return g;
+  };
   const coniferGeo = keep(mergeGeometries([
     trunkGeo(),
-    crown(new THREE.ConeGeometry(0.44, 0.5, 7).translate(0, 0.46, 0)),
-    crown(new THREE.ConeGeometry(0.34, 0.46, 7).translate(0.02, 0.76, 0)),
-    crown(new THREE.ConeGeometry(0.22, 0.42, 6).translate(0, 1.04, 0.01)),
+    // Boughs in five tiers, narrowing to a spire.
+    ...[[0.4, 0.34, 0.4], [0.34, 0.33, 0.58], [0.27, 0.32, 0.77], [0.2, 0.3, 0.96], [0.12, 0.32, 1.17]].map(([r, h, at], i) => crown(new THREE.ConeGeometry(r, h, 8, 1).rotateY(i * 0.7).translate(i % 2 ? 0.012 : -0.012, at, 0))),
   ]));
   const broadGeo = keep(mergeGeometries([
     trunkGeo(),
-    crown(new THREE.IcosahedronGeometry(0.36, 0).translate(0, 0.66, 0)),
-    crown(new THREE.IcosahedronGeometry(0.27, 0).translate(0.2, 0.56, 0.08)),
-    crown(new THREE.IcosahedronGeometry(0.25, 0).translate(-0.17, 0.6, -0.1)),
+    crown(clump(0.36, 1).translate(0, 0.68, 0)),
+    crown(clump(0.28, 0).translate(0.21, 0.56, 0.08)),
+    crown(clump(0.26, 0).translate(-0.19, 0.6, -0.1)),
+    crown(clump(0.22, 0).translate(0.02, 0.55, 0.24)),
   ]));
   const poplarGeo = keep(mergeGeometries([
     trunkGeo(),
-    crown(new THREE.IcosahedronGeometry(0.2, 1).scale(1, 3.4, 1).translate(0, 1.0, 0)),
+    crown(clump(0.2, 1).scale(1, 3.4, 1).translate(0, 1.0, 0)),
   ]));
   // Flat-roofed houses with a parapet, a stair room and the black water tanks every Pakistani roof carries; their windows
   const DARK = 0x2b2b2a;
@@ -1517,7 +1640,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     part(0.4, 0.12, 0.4, 0, 1, 0, 0xd8d2c6),
     tank(-0.3, 0.3), tank(-0.12, 0.32), tank(0.3, -0.3),
   ]));
-  const vegMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const vegMat = keep(foliageMaterial(shared.noise));
   const townMat = keep(facadeMaterial());
   const TOWNS = {
     karachi: { r: 2.5, n: 2400, palette: [0xf3eee4, 0xe8dfcc, 0xdccdb1, 0xf6f4ef, 0xd9c3a0], tall: 0.07 },
@@ -1649,8 +1772,9 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     stationCtrl.push(new THREE.Vector3(x, 0, z));
     ctrl.push(new THREE.Vector3(x, 0, z));
   });
-  const flat = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal').getSpacedPoints(4000);
-  const routePts = flat.map((p) => new THREE.Vector3(p.x, heightAt(p.x, p.z) + 0.06, p.z));
+  const ROUTE_N = 4000;
+  const routeCurve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal');
+  const routePts = routeCurve.getSpacedPoints(ROUTE_N).map((p) => new THREE.Vector3(p.x, heightAt(p.x, p.z) + 0.06, p.z));
   const nearestIndex = (target) => {
     let best = 0; let bd = Infinity;
     routePts.forEach((p, i) => { const d = (p.x - target.x) ** 2 + (p.z - target.z) ** 2; if (d < bd) { bd = d; best = i; } });
@@ -1658,11 +1782,32 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   };
   const stopIdx = stationCtrl.map(nearestIndex);
   const lineGeo = keep(new LineGeometry());
-  // The drawn line sinks into the ground as it reaches each site, so it never runs through a building.
-  lineGeo.setPositions(routePts.flatMap((p) => {
+  // The drawn line sinks into the ground as it reaches each site, so it never runs through a building. In the mountains it
+  // clears the ground to every side of it, not only the point below, or a ridge between two points would cut it.
+  const over = (p) => (p.y < 1500 * V ? p.y : Math.max(p.y, ...[[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].map(([x, z]) => heightAt(p.x + x, p.z + z) + 0.05)));
+  // Up there it also takes four steps for each one on the plains, and rounds off, so it bends over a shoulder instead of folding.
+  const drawn = []; const drawnFrom = [];
+  routePts.forEach((p, i) => {
+    drawnFrom.push(drawn.length);
+    drawn.push(p);
+    const next = routePts[i + 1];
+    if (!next || Math.max(p.y, next.y) < 1500 * V) return;
+    for (let j = 1; j < 4; j += 1) {
+      const q = routeCurve.getPointAt((i + j / 4) / ROUTE_N);
+      drawn.push(new THREE.Vector3(q.x, heightAt(q.x, q.z) + 0.06, q.z));
+    }
+  });
+  const lifted = drawn.map(over);
+  lineGeo.setPositions(drawn.flatMap((p, i) => {
+    let y = p.y;
+    if (y >= 1500 * V) {
+      let sum = 0; let n = 0;
+      for (let k = Math.max(0, i - 4); k <= Math.min(drawn.length - 1, i + 4); k += 1) { sum += lifted[k]; n += 1; }
+      y = Math.max(y, sum / n);
+    }
     let dip = 0;
     stations.forEach((st) => { if (st.landmark) dip = Math.max(dip, 1 - smooth(0, 0.3, st.siteDist(p.x, p.z))); });
-    return [p.x, p.y - dip * 0.16, p.z];
+    return [p.x, p.y + (y - p.y) * (1 - dip) - dip * 0.16, p.z];
   }));
   const lineMat = keep(new LineMaterial({ color: new THREE.Color(BOARD), linewidth: 3.5, worldUnits: false, toneMapped: false, transparent: true, opacity: 0.95 }));
   const line = new Line2(lineGeo, lineMat);
@@ -2374,7 +2519,17 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     sunLight.target.updateMatrixWorld();
     // The shadow map covers only as much ground as the shot needs
     const span = Math.round(THREE.MathUtils.clamp(camera.position.distanceTo(focus) * 1.35, 2.2, 5.5) * 10) / 10;
-    if (span !== shadowSpan) {
+    // Nearly everything that casts a shadow stands still, so the map is redrawn when the shot moves off it, and now and
+    // then for what does move (the boats, the flag), rather than on every frame.
+    const still = s.phase === 'dwell' && s.index < stations.length - 1;
+    shadowAge += 1;
+    const respan = Math.abs(span - shadowSpan) > 0.4 || (span !== shadowSpan && shadowAge > 20);
+    if (respan || shadowAge > (still ? 30 : 5) || shadowAt.distanceTo(focus) > shadowSpan * 0.06) {
+      shadowAge = 0; shadowAt.copy(focus);
+      renderer.shadowMap.needsUpdate = true;
+    }
+    cirrus.value = 1 - smooth(6, 40, camera.position.y); // seen from under it, never from orbit
+    if (respan) {
       shadowSpan = span;
       const sc = sunLight.shadow.camera;
       sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span;
@@ -2383,9 +2538,10 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     }
 
     // The bright line is drawn only as far as you have travelled; the dashed line shows the rest.
-    const shown = Math.max(1, Math.round(progressRoute));
+    const reached = Math.min(segCount, Math.max(0, progressRoute)); const at = Math.min(segCount - 1, Math.floor(reached));
+    const shown = Math.max(1, Math.round(drawnFrom[at] + (reached - at) * (drawnFrom[at + 1] - drawnFrom[at])));
     lineMat.dashed = false;
-    line.geometry.instanceCount = Math.min(segCount, shown);
+    line.geometry.instanceCount = shown;
     aheadMat.opacity = s.phase === 'travel' ? 0.5 : 0.2;
     line.visible = s.phase !== 'dwell' || s.f < SWOOP;
     ahead.visible = line.visible;
@@ -2414,6 +2570,9 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     if (Math.abs(goal - current) < 0.00002) current = goal;
     place(current);
     hazeCull();
+    // Close to the ground the lens starts drawing closer in, or a tall phone screen sees through the ground at its feet.
+    const nearer = THREE.MathUtils.clamp((camera.position.y - heightAt(camera.position.x, camera.position.z)) * 0.5, 0.025, 0.12);
+    if (Math.abs(nearer - camera.near) > camera.near * 0.04) { camera.near = nearer; camera.updateProjectionMatrix(); }
     // The optical centre follows the board's O while it is a small window, then returns to the middle.
     const k = aperture.k;
     const offX = (width / 2 - aperture.x) * k + lens.x * (1 - k); const offY = (height / 2 - aperture.y) * k + lens.y * (1 - k);
@@ -2424,7 +2583,9 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       camera.clearViewOffset();
     }
     renderer.render(scene, camera);
+    glow?.apply(performance.now());
   };
+  let glow = null;
   const resize = () => {
     const w = container.clientWidth; const h = container.clientHeight;
     if (!w || !h || (w === width && h === height)) return;
@@ -2472,7 +2633,8 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     const eye = camera.position;
     for (const it of hazeItems) {
       hazeSphere.copy(it.local).applyMatrix4(it.o.matrixWorld);
-      const hide = eye.distanceTo(hazeSphere.center) - hazeSphere.radius > far;
+      // Nor what stands on the ground from so high that a whole building is less than a pixel.
+      const hide = eye.distanceTo(hazeSphere.center) - hazeSphere.radius > Math.min(far, 260);
       if (hide === it.hidden) continue;
       it.hidden = hide;
       if (hide) it.o.layers.disableAll(); else it.o.layers.set(0);
@@ -2483,6 +2645,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       const g = (t.box.distanceToPoint(eye) > far ? t.coarse : t.fine)[s];
       if (t.mesh.geometry !== g) t.mesh.geometry = g;
     }
+    for (const t of fineTiles) t.mesh.visible = t.box.distanceToPoint(eye) <= far;
     for (const [mesh, ...orders] of groundOrders) if (mesh.geometry !== orders[s]) mesh.geometry = orders[s];
   }
   // All at once, so the browser's compiler threads all have work; progress counts groups as they finish.
@@ -2525,6 +2688,8 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     }
     saved.forEach(([o, v, f]) => { o.visible = v; o.frustumCulled = f; });
   }
+  renderer.shadowMap.autoUpdate = false; // from here the ride says when (see place)
+  shadowAge = 1e3;
   mark('warm');
   step(1);
   container.appendChild(renderer.domElement);
@@ -2561,6 +2726,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     if (measured < 20) return;
     if (ema > 21) {
       if (offered) { offerEvery = Math.min(offerEvery * 2, 3600); offered = false; }
+      if (glow?.on && prScale <= MIN_SCALE + 0.02 && ema > 24) glow.on = false; // a GPU with nothing left to give
       const k = prScale * Math.max(0.78, Math.sqrt(15.5 / ema));
       pending = pending ? Math.min(pending, k) : k;
       if (ema > 30 && setScale(pending)) { pending = 0; measured = 0; }
@@ -2607,6 +2773,14 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
   };
   window.addEventListener('pointermove', onPointer, { passive: true });
   let disposed = false;
+  // The glow is not part of the wait: its three small shaders compile in the background once the ride is open.
+  const glowTimer = window.setTimeout(async () => {
+    if (disposed) return;
+    const g = makeGlow(renderer);
+    try { await g.prepare(); } catch { g.dispose(); return; }
+    if (disposed) { g.dispose(); return; }
+    glow = g; kick(1);
+  }, 1600);
   lateLoads.forEach((p) => p.then(() => { if (!disposed) kick(1); }));
 
   return {
@@ -2631,6 +2805,8 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
     },
     dispose() {
       disposed = true;
+      window.clearTimeout(glowTimer);
+      glow?.dispose();
       Promise.all(lateLoads).then(() => disposables.forEach((d) => d.dispose?.()));
       cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', onPointer);

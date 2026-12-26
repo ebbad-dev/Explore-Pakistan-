@@ -15,11 +15,11 @@
           if (p === "/" && localStorage.getItem("explorePakistan:v1:session:hint") === "true") return;
           var A = "/terrain/indus/", early = new Map();
           var blob = function (u) { return fetch(u, { priority: "low" }).then(function (r) { if (!r.ok) throw new Error("terrain " + r.status); return r.blob(); }); };
-          var m = fetch(A + "indus-terrain.json").then(function (r) { return r.json(); });
+          var m = fetch(A + "indus-terrain.json", { cache: "no-cache" }).then(function (r) { return r.json(); });
           m.catch(function () {});
           early.set("manifest", m);
           m.then(function (j) {
-            var files = [j.height && j.height.file, j.cover && j.cover.file];
+            var files = [j.height && j.height.file, j.north && j.north.file, j.cover && j.cover.file];
             (j.patches || []).forEach(function (q) { files.push(q.heightFile, q.cover, q.classMap); });
             files.push(j.sat && j.sat.file);
             files.forEach(function (f) { if (f && !early.has(A + f)) { var b = blob(A + f); b.catch(function () {}); early.set(A + f, b); } });

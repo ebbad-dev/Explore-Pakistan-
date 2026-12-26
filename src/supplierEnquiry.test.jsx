@@ -1,5 +1,11 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react';
+import { addDaysIso } from './utils/format.js';
+import { todayIso } from './utils/season.js';
+
+// The forms refuse a date that has gone, so these stay ahead of whatever day the tests run on.
+const FIRST_DAY = addDaysIso(todayIso(), 40);
+const LAST_DAY = addDaysIso(FIRST_DAY, 5);
 
 vi.mock('./services/api/hydrateAppData.js', () => ({
   hydrateAppData: () => Promise.resolve({ destinationCount: 0, packageCount: 0 }),
@@ -76,8 +82,8 @@ describe('Supplier enquiry form (from /partners)', () => {
     // The pre-submit form itself never claims a booking.
     expect(within(dialog).getByText(/not an instant booking/i)).toBeTruthy();
 
-    fireEvent.change(within(dialog).getByLabelText('Start date'), { target: { value: '2026-07-01' } });
-    fireEvent.change(within(dialog).getByLabelText('End date'), { target: { value: '2026-07-06' } });
+    fireEvent.change(within(dialog).getByLabelText('Start date'), { target: { value: FIRST_DAY } });
+    fireEvent.change(within(dialog).getByLabelText('End date'), { target: { value: LAST_DAY } });
     fireEvent.change(within(dialog).getByLabelText(/What do you need from this supplier/), { target: { value: 'A 3-day guided trek for 2 people.' } });
     fireEvent.click(within(dialog).getByText('Send enquiry'));
 
@@ -105,8 +111,8 @@ describe('Supplier enquiry form (from /partners)', () => {
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dialog).getByText(/Send an enquiry to Adventure Hunza Tours/)).toBeTruthy());
 
-    fireEvent.change(within(dialog).getByLabelText('Start date'), { target: { value: '2026-07-01' } });
-    fireEvent.change(within(dialog).getByLabelText('End date'), { target: { value: '2026-07-06' } });
+    fireEvent.change(within(dialog).getByLabelText('Start date'), { target: { value: FIRST_DAY } });
+    fireEvent.change(within(dialog).getByLabelText('End date'), { target: { value: LAST_DAY } });
     fireEvent.click(within(dialog).getByText('Send enquiry'));
 
     expect(createSupplierEnquiryMock).not.toHaveBeenCalled();

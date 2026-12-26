@@ -1,7 +1,10 @@
 // Surface detail for the scene's buildings, drawn in the shader so it stays sharp at any distance: - archDetail
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SKY_MIRROR } from './indusAir.js';
 
+// How much of a mirror each surface carries over its body: glazed tile and polished marble a clear coat, stone hardly any.
+const ARCH_GLOSS = { marble: 0.75, tile: 1, copper: 0.8, plaza: 0.3, musalla: 0.35, paving: 0.12, concrete: 0.1, sandstone: 0.1, plaster: 0.06, timber: 0.12 };
 export const ARCH_KINDS = {
   marble: 1, sandstone: 2, brick: 3, plaster: 4, concrete: 5, timber: 6, copper: 7, rock: 8, paving: 9, tile: 10, grass: 11, shingle: 12,
   plaza: 13, musalla: 14, ground: 15,
@@ -283,6 +286,7 @@ function bakeArchNoise() {
 // Gives a landmark material its kind of surface.
 export function archDetail(material, kind, frame, ground) {
   const id = ARCH_KINDS[kind];
+  const gloss = ARCH_GLOSS[kind] || 0;
   if (!id) return material;
   if (!ARCH_NOISE_TEX.value) ARCH_NOISE_TEX.value = bakeArchNoise();
   material.onBeforeCompile = (shader) => {
@@ -304,11 +308,25 @@ export function archDetail(material, kind, frame, ground) {
           vArchN = mat3( uArchFrame ) * ( mat3( modelMatrix ) * an3 );
         }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#define ARCH_KIND ${id}\n#include <common>\nuniform float uArchGround;\nuniform sampler2D uArchNoise;\nvarying vec3 vArchP;\nvarying vec3 vArchN;\n${ARCH_NOISE}\n${ARCH_SURFACE}`)
+      .replace('#include <common>', `#define ARCH_KIND ${id}\n#include <common>\nuniform float uArchGround;\nuniform sampler2D uArchNoise;\nvarying vec3 vArchP;\nvarying vec3 vArchN;\n${gloss ? SKY_MIRROR : ''}\n${ARCH_NOISE}\n${ARCH_SURFACE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${ARCH_FRAG}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + archRough, 0.04, 1.0 );');
+    if (gloss) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        {
+          // The clear coat: the sky (and the ground, from below) by the angle you see it at, and the sun's own spark in it.
+          vec3 cv = normalize( vViewPosition );
+          vec3 cr = ( vec4( reflect( -cv, normal ), 0.0 ) * viewMatrix ).xyz;
+          float cf = 0.04 + 0.96 * pow( 1.0 - clamp( dot( cv, normal ), 0.0, 1.0 ), 5.0 );
+          float sunlit = smoothstep( 0.05, 0.3, dot( reflectedLight.directDiffuse, vec3( 0.34 ) ) );
+          float coat = ${gloss.toFixed(2)} * ( 1.0 - clamp( archRough * 3.0, 0.0, 0.6 ) );
+          outgoingLight = mix( outgoingLight, skyMirror( cr ), cf * coat * 0.8 );
+          outgoingLight += vec3( 1.0, 0.92, 0.78 ) * coatGlint( cr, 220.0 ) * coat * sunlit * 1.6;
+        }
+        #include <opaque_fragment>`);
+    }
   };
-  material.customProgramCacheKey = () => `arch-${id}`;
+  material.customProgramCacheKey = () => `arch2-${id}`;
   return material;
 }
 
@@ -499,6 +517,7 @@ const FACADE_FRAG = /* glsl */`
       // Unresolved: the facade's average, so the town never flickers from altitude.
       vec3 avg = mix( wall, vFacade > 1.5 ? vec3( 0.25, 0.31, 0.37 ) : vec3( 0.2, 0.2, 0.21 ), ( vFacade > 1.5 ? 0.42 : 0.14 ) * ( 1.0 - blank ) );
       col = mix( avg, col, resolved );
+      facGlass = max( glassMix, ( 1.0 - resolved ) * ( vFacade > 1.5 ? 0.35 : 0.0 ) );
       // Weather: rain streaks from the parapet, damp at the foot.
       float rain = archNoiseF( vec2( u01 * width * 1.1, v * 0.05 ) ) * archNoiseF( vec2( u01 * width * 0.23 + vFacSeed * 9.0, v * 0.13 ) );
       col *= 1.0 - rain * 0.2;
@@ -513,6 +532,8 @@ const FACADE_FRAG = /* glsl */`
 `;
 
 const FACADE_HELPERS = /* glsl */`
+  float facGlass = 0.0; // how much of this pixel is window glass
+  ${SKY_MIRROR}
   float archHashF( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
   float archNoiseF( vec2 p ) {
     vec2 i = floor( p ); vec2 f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
@@ -552,8 +573,17 @@ export function facadeMaterial() {
       .replace('#include <common>', `#include <common>
         varying float vFacade; varying vec3 vFacL; varying vec3 vFacS; varying vec3 vFacN; varying float vFacSeed;
         ${FACADE_HELPERS}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${FACADE_FRAG}`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${FACADE_FRAG}`)
+      .replace('#include <opaque_fragment>', `
+        if ( facGlass > 0.01 ) {
+          vec3 cv = normalize( vViewPosition );
+          vec3 cr = ( vec4( reflect( -cv, normal ), 0.0 ) * viewMatrix ).xyz;
+          float cf = 0.12 + 0.88 * pow( 1.0 - clamp( dot( cv, normal ), 0.0, 1.0 ), 5.0 );
+          outgoingLight = mix( outgoingLight, skyMirror( cr ), facGlass * clamp( cf * 1.6, 0.0, 0.9 ) );
+          outgoingLight += vec3( 1.0, 0.9, 0.72 ) * coatGlint( cr, 90.0 ) * facGlass * 2.0;
+        }
+        #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'town-facade';
+  m.customProgramCacheKey = () => 'town-facade-2';
   return m;
 }

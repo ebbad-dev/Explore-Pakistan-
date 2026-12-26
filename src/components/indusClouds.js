@@ -1,5 +1,6 @@
 // The cloud layer over the Karachi coast: fair-weather cumulus at a fixed height, as it really lies on a sunny day there.
 import * as THREE from 'three';
+import './indusAir.js'; // first: it edits the light chunk used below
 
 // Wind, in scene units (km) per second: towards the north-east (+x east, -z north), about 12 m/s.
 export const CLOUD_WIND = new THREE.Vector2(0.011, -0.005);

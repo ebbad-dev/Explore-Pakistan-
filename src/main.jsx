@@ -26,6 +26,8 @@ import AtlasPreview from './components/AtlasPreview.jsx';
 import AgentFilm from './components/AgentFilm.jsx';
 import { InkText } from './components/InkText.jsx';
 import { StationGuide, GUIDE_EVENT } from './components/StationGuide.jsx';
+import { TripCalendar } from './components/TripCalendar.jsx';
+import { bestMonthsOf, sharedBestMonths, todayIso } from './utils/season.js';
 import { DocumentCentre } from './account/DocumentCentre.jsx';
 import { PdfDownloadButton } from './components/PdfDownloadButton.jsx';
 // Reviewed, locally bundled destination photography.
@@ -434,6 +436,18 @@ function Field({ label, error, hint, children, id }) {
       {error && <p className="field__error" id={`${fieldId}-err`}><AlertCircle size={14} aria-hidden="true" /> {error}</p>}
     </div>
   );
+}
+
+// The calendar beside a form's date boxes: marks the best months of the places being visited.
+function PlaceCalendar({ placeIds = [], ...rest }) {
+  const places = placeIds.map(getDestination).filter(Boolean);
+  const best = sharedBestMonths(places);
+  const one = places.length === 1 ? places[0] : null;
+  let note = '';
+  if (one) note = best.length ? one.bestMonths : one.bestMonths && `Season: ${one.bestMonths}`;
+  else if (best.length) note = places.map((d) => d.name).join(', ');
+  else if (places.some((d) => bestMonthsOf(d).length)) note = 'No single month is best for every place on this trip.';
+  return <TripCalendar best={best} place={one?.name || ''} note={note} {...rest} />;
 }
 
 function NumberInput({ value, onChange, min = 0, step = 1, ...rest }) {
@@ -1912,6 +1926,7 @@ function BookingInquiryForm({ pkg }) {
     e.preventDefault();
     const err = {};
     if (!form.startDate) err.startDate = 'Choose a start date.';
+    else if (form.startDate < todayIso()) err.startDate = 'That date has passed. Choose one from today on.';
     if (!form.endDate) err.endDate = 'Choose an end date.';
     if (form.startDate && form.endDate && form.startDate > form.endDate) err.endDate = 'End date must be on or after the start date.';
     if (!Number(form.travelerCount) || Number(form.travelerCount) < 1) err.travelerCount = 'Enter at least 1 traveler.';
@@ -1962,6 +1977,7 @@ function BookingInquiryForm({ pkg }) {
           </Field>
         </div>
       </div>
+      <PlaceCalendar placeIds={pkg.destinationIds || []} length={pkg.durationDays?.[1] || 0} hint={pkg.durationDays?.[1] > pkg.durationDays?.[0] ? `This tour runs ${durationLabel(pkg.durationDays)}. For a shorter one, change the end date.` : ''} start={form.startDate} end={form.endDate} onChange={({ start, end }) => { setForm((f) => ({ ...f, startDate: start, endDate: end })); setErrors(({ startDate, endDate, ...others }) => others); }} />
       <Field label="Number of travelers" error={errors.travelerCount}>
         <input type="number" min={1} max={50} value={form.travelerCount} onChange={set('travelerCount')} />
       </Field>
@@ -2034,6 +2050,7 @@ function SupplierEnquiryForm({ supplier, sourceTripId, sourceDestinationSlug, on
     e.preventDefault();
     const err = {};
     if (!form.startDate) err.startDate = 'Choose a start date.';
+    else if (form.startDate < todayIso()) err.startDate = 'That date has passed. Choose one from today on.';
     if (!form.endDate) err.endDate = 'Choose an end date.';
     if (form.startDate && form.endDate && form.startDate > form.endDate) err.endDate = 'End date must be on or after the start date.';
     if (!Number(form.travelerCount) || Number(form.travelerCount) < 1) err.travelerCount = 'Enter at least 1 traveler.';
@@ -2088,6 +2105,7 @@ function SupplierEnquiryForm({ supplier, sourceTripId, sourceDestinationSlug, on
           </Field>
         </div>
       </div>
+      <PlaceCalendar placeIds={sourceDestinationSlug ? [sourceDestinationSlug] : []} length={0} start={form.startDate} end={form.endDate} onChange={({ start, end }) => { setForm((f) => ({ ...f, startDate: start, endDate: end })); setErrors(({ startDate, endDate, ...others }) => others); }} />
       <Field label="Number of travelers" error={errors.travelerCount}>
         <input type="number" min={1} max={50} value={form.travelerCount} onChange={set('travelerCount')} />
       </Field>
@@ -5326,7 +5344,8 @@ function TripEditor({ tripId }) {
                 {CATEGORIES.slice(0, 9).map((c) => <ToggleChip key={c.id} pressed={trip.interests.includes(c.id)} onClick={() => update((t) => ({ interests: t.interests.includes(c.id) ? t.interests.filter((x) => x !== c.id) : [...t.interests, c.id] }))}>{c.label}</ToggleChip>)}
               </div></fieldset>
             </div>
-            <div className="col-12"><Field label="Trip notes"><textarea className="form-control" rows={2} value={trip.notes} onChange={(e) => update({ notes: e.target.value })} placeholder="Ideas, contacts, things to book…" /></Field></div>
+            <div className="col-lg-6"><PlaceCalendar label="Trip start date" placeIds={tripDestinationIds(trip)} start={trip.startDate} length={trip.days.length} onChange={({ start }) => update({ startDate: start })} /></div>
+            <div className="col-lg-6"><Field label="Trip notes"><textarea className="form-control" rows={6} value={trip.notes} onChange={(e) => update({ notes: e.target.value })} placeholder="Ideas, contacts, things to book…" /></Field></div>
           </div>
         </details>
 

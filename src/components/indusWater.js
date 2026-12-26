@@ -1,5 +1,6 @@
 // Water for the Indus line's Attabad Lake: the lake surface itself, the wooden boats that ferry visitors across it
 import * as THREE from 'three';
+import './indusAir.js'; // first: it edits the light chunk used below
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLOUD_COVER_GLSL } from './indusClouds.js';
 
@@ -16,7 +17,7 @@ const LIGHTS_WITH_SUN = THREE.ShaderChunk.lights_fragment_begin.replace(
 );
 
 // The lake's material.
-export function lakeMaterial({ shared, local, patchKm, boats, fall, inflow, flow }) {
+export function lakeMaterial({ shared, local, patchKm, boats, fall, inflow, flow, mirror }) {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -27,6 +28,7 @@ export function lakeMaterial({ shared, local, patchKm, boats, fall, inflow, flow
       uSat: local.sat,
       uSatOn: local.satOn,
       uPatchKm: { value: patchKm },
+      uMirror: { value: mirror },
       uBoats: boats,
       uFall: fall,
       uInflow: { value: inflow },
@@ -53,6 +55,7 @@ export function lakeMaterial({ shared, local, patchKm, boats, fall, inflow, flow
         uniform sampler2D uSat;
         uniform float uSatOn;
         uniform vec2 uPatchKm;
+        uniform highp sampler2D uMirror;
         uniform vec4 uBoats[ ${BOAT_COUNT} ];
         uniform vec3 uFall;
         uniform vec3 uInflow;
@@ -150,21 +153,33 @@ export function lakeMaterial({ shared, local, patchKm, boats, fall, inflow, flow
         float rough = smoothstep( 0.002, 0.05, px );
         vec3 rw = reflect( -vd, tN );
         rw.y = abs( rw.y );
-        float fres = 0.02 + 0.98 * pow( 1.0 - clamp( dot( vd, tN ), 0.0, 1.0 ), 5.0 );
-        // What the water mirrors: low rays meet the gorge walls (their colour from the imagery about where
-        // the ray would reach them, in their own shade), steep rays clear the rim and find the sky.
-        vec2 hd = rw.xz / max( length( rw.xz ), 1e-4 );
-        float reach = clamp( 0.16 / max( rw.y, 0.05 ), 0.12, 1.4 );
-        vec2 ruv = vPUv + vec2( hd.x, -hd.y ) * reach / uPatchKm;
-        vec3 wall = mix( vec3( 0.2, 0.17, 0.12 ), texture2D( uSat, ruv ).rgb, uSatOn ) * ( 0.45 + 0.55 * texture2D( uLight, ruv ).r );
-        vec3 skyC = mix( vec3( 0.72, 0.8, 0.87 ), vec3( 0.5, 0.64, 0.8 ), clamp( ( rw.y - 0.3 ) * 1.4, 0.0, 1.0 ) );
+        // The mirrored picture lies calmer than the glitter: ripples stretch and break it without scattering it.
+        vec3 mw = reflect( -vd, normalize( mix( vec3( 0.0, 1.0, 0.0 ), tN, 0.26 ) ) );
+        mw.y = max( abs( mw.y ), 0.015 ); mw = normalize( mw );
+        float fres = 0.02 + 0.98 * pow( 1.0 - clamp( dot( vd, normalize( mix( vec3( 0.0, 1.0, 0.0 ), tN, 0.55 ) ) ), 0.0, 1.0 ), 5.0 );
+        // What the water mirrors: the ray is followed up the gorge through the land's own heights until it meets a
+        // wall (coloured by the imagery there, in its own shade) or clears the rim and finds the sky.
+        vec2 go = vec2( mw.x, -mw.z ) / uPatchKm;
+        float rt = 0.02 + 0.012 * fn2; float rp = 0.0; float met = 0.0;
+        for ( int i = 0; i < 17; i ++ ) {
+          if ( textureLod( uMirror, vPUv + go * rt, 0.0 ).r > mw.y * rt ) { met = 1.0; break; }
+          rp = rt; rt *= 1.4;
+        }
+        for ( int i = 0; i < 4; i ++ ) {
+          float m = ( rp + rt ) * 0.5;
+          if ( textureLod( uMirror, vPUv + go * m, 0.0 ).r > mw.y * m ) rt = m; else rp = m;
+        }
+        vec2 ruv = vPUv + go * rt;
+        vec3 wall = mix( vec3( 0.2, 0.17, 0.12 ), textureLod( uSat, ruv, 1.0 ).rgb, uSatOn ) * ( 0.55 + 0.85 * textureLod( uLight, ruv, 0.0 ).r );
+        vec3 skyC = mix( vec3( 0.66, 0.74, 0.82 ), vec3( 0.32, 0.48, 0.72 ), smoothstep( 0.02, 0.7, mw.y ) );
         #ifdef USE_FOG
-          skyC = mix( skyC, fogColor, 0.3 );
+          skyC = mix( skyC, fogColor, 0.2 );
         #endif
-        vec3 refl = mix( wall, skyC, smoothstep( 0.2, 0.55, rw.y ) );
+        // The flour-milky water lends its own colour to what it mirrors, so a dark slope never prints black on it.
+        vec3 refl = mix( skyC, mix( mix( wall, wc * 0.8, 0.3 ), skyC, smoothstep( 1.5, 9.0, rt ) * 0.45 ), met );
         float clear = 1.0 - foamA;
         // The milky water scatters so much light back that the mirror never takes it over entirely.
-        outgoingLight = mix( outgoingLight, refl, clamp( fres, 0.0, 1.0 ) * clear * 0.6 );
+        outgoingLight = mix( outgoingLight, refl, clamp( fres * 0.85 + 0.05, 0.0, 0.54 ) * clear );
         // The sun's glitter: tight sparks up close that twinkle as the ripples turn, a broad soft sheen far
         // off; brighter where a gust has roughened the water.
         float sp = pow( max( dot( rw, sunW ), 0.0 ), mix( 420.0, 30.0, rough ) ) * mix( 3.4, 0.55, rough );
@@ -172,7 +187,7 @@ export function lakeMaterial({ shared, local, patchKm, boats, fall, inflow, flow
         outgoingLight += vec3( 1.0, 0.95, 0.82 ) * sp * sparkle * tSun * clear * mix( 0.55, 1.0, gust );
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'indus-lake-1';
+  mat.customProgramCacheKey = () => 'indus-lake-2';
   mat.userData.cloudShadows = true; // its own, above
   return mat;
 }
