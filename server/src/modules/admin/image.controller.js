@@ -3,6 +3,8 @@ import { fileTypeFromBuffer } from 'file-type';
 import { getImageProvider } from '../../services/images/index.js';
 import { ImageUploadError } from '../../services/images/imageProvider.js';
 import { Destination } from '../destinations/destination.model.js';
+import { Story } from '../stories/story.model.js';
+import { escapeRegex } from '../../utils/escapeRegex.js';
 import { ApiError, asyncHandler } from '../../middleware/errorHandler.js';
 import { ok } from '../../utils/apiResponse.js';
 import { recordAuditLog } from './auditLog.service.js';
@@ -64,6 +66,10 @@ export const deleteImage = asyncHandler(async (req, res) => {
   const refCount = await Destination.countDocuments({ 'images.providerPublicId': publicId });
   if (refCount > 0) {
     throw new ApiError(409, 'This image is still attached to a destination — remove it there first.', [{ refCount }]);
+  }
+  const storyCount = await Story.countDocuments({ 'coverImage.url': { $regex: escapeRegex(publicId) } });
+  if (storyCount > 0) {
+    throw new ApiError(409, 'This image is still the cover of a story — change it there first.', [{ refCount: storyCount }]);
   }
 
   try {

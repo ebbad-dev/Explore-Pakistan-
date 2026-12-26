@@ -78,16 +78,22 @@ export const checkout = asyncHandler(async (req, res) => {
   const provider = getPaymentProvider();
   const orderRef = generateOrderRef();
 
-  const payment = await Payment.create({
-    userId: req.user._id,
-    planId: plan.id,
-    provider: provider.name,
-    amount: plan.pricePkr,
-    currency: 'PKR',
-    status: 'pending',
-    orderRef,
-    idempotencyKey,
-  });
+  let payment;
+  try {
+    payment = await Payment.create({
+      userId: req.user._id,
+      planId: plan.id,
+      provider: provider.name,
+      amount: plan.pricePkr,
+      currency: 'PKR',
+      status: 'pending',
+      orderRef,
+      idempotencyKey,
+    });
+  } catch (err) {
+    if (err.code === 11000 && err.keyPattern?.idempotencyKey) throw new ApiError(409, 'This checkout is already being prepared. Please wait a moment.');
+    throw err;
+  }
 
   let session;
   try {
@@ -105,7 +111,8 @@ export const checkout = asyncHandler(async (req, res) => {
     payment.status = 'failed';
     payment.failureReason = err.message;
     await payment.save();
-    throw new ApiError(502, `Could not start checkout with the payment provider: ${err.message}`);
+    console.error('[memberships] checkout could not start', { orderRef, provider: provider.name, reason: err.message });
+    throw new ApiError(502, 'The payment provider could not start this checkout. No money was taken. Please try again shortly.');
   }
 
   payment.checkoutUrl = session.checkoutUrl;
@@ -166,7 +173,15 @@ export const verifyMyPayment = asyncHandler(async (req, res) => {
 
 // The one function that is ever allowed to mark a Payment 'completed' and activate the membership it's for
 async function finalizePaymentCompleted(payment, providerTransactionId) {
-  if (payment.status === 'completed') return;
+  // Claimed in one step, so a webhook and the return page arriving together activate it once, and a webhook the
+  // provider repeats after a refund can't switch the membership back on.
+  const claim = await Payment.updateOne({ _id: payment._id, status: { $in: ['pending', 'failed', 'cancelled'] } }, { $set: { status: 'completed' } });
+  if (claim.modifiedCount === 0) {
+    await payment.save(); // still keeps the provider's event on record
+    const current = await Payment.findById(payment._id).select('status').lean();
+    if (current) payment.status = current.status; // for the caller's reply only
+    return;
+  }
   payment.status = 'completed';
   if (providerTransactionId) payment.providerTransactionId = providerTransactionId;
   await payment.save();

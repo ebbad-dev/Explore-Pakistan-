@@ -29,8 +29,13 @@ export function _resetEmailProviderForTests() {
   provider = undefined;
 }
 
+// Reserved endings that can never receive mail (the demo accounts use one); sending to them only harms the sender's standing.
+const UNDELIVERABLE = /\.(example|invalid|test|localhost)$/i;
+
 async function send(message) {
-  return getEmailProvider().sendEmail(message);
+  const provider = getEmailProvider();
+  if (provider.name === 'resend' && UNDELIVERABLE.test(String(message.to))) return { skipped: true };
+  return provider.sendEmail(message);
 }
 
 export const emailService = {

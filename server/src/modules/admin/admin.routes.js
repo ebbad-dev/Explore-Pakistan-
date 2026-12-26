@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate, authorize } from '../../middleware/auth.js';
 import { doubleCsrfProtection } from '../../middleware/csrf.js';
 import { validate } from '../../middleware/validate.js';
+import { demoPrivacy } from '../../middleware/demoPrivacy.js';
 import { getDashboard, listAuditLogs } from './admin.controller.js';
 import { listAuditLogsQuerySchema } from './admin.validation.js';
 import {
@@ -72,7 +73,7 @@ export const adminRouter = Router();
 // Ahead of authentication so that 401/403 are uncacheable too.
 adminRouter.use(['/booking-requests/:id/summary.pdf', '/supplier-enquiries/:id/summary.pdf'], pdfNoStore);
 
-adminRouter.use(authenticate, authorize('admin'));
+adminRouter.use(authenticate, authorize('admin'), demoPrivacy);
 
 adminRouter.get('/booking-requests/:id/summary.pdf', validate(bookingRequestIdParamSchema, 'params'), downloadAdminBookingSummary);
 adminRouter.get('/supplier-enquiries/:id/summary.pdf', validate(supplierEnquiryIdParamSchema, 'params'), downloadAdminSupplierSummary);

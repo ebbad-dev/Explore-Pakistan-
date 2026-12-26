@@ -4,6 +4,7 @@ import { env } from '../../config/env.js';
 import { validate } from '../../middleware/validate.js';
 import { doubleCsrfProtection, generateCsrfToken } from '../../middleware/csrf.js';
 import { authenticate } from '../../middleware/auth.js';
+import { accountAddress, clientAddress } from '../../middleware/clientAddress.js';
 import { ok } from '../../utils/apiResponse.js';
 import {
   registerSchema, loginSchema, verifyEmailSchema, resendVerificationSchema,
@@ -27,6 +28,7 @@ const authLimiter = rateLimit({
   limit: 20,
   // Only failed attempts count toward the 20, so guessing passwords is still throttled while many people signing in
   skipSuccessfulRequests: true,
+  keyGenerator: accountAddress,
   standardHeaders: true,
   legacyHeaders: false,
   skip: skipInTests,
@@ -42,8 +44,11 @@ const emailLimiterOptions = {
   skip: skipInTests,
   message: { success: false, message: 'Too many attempts. Try again later.', errors: [] },
 };
-const resendVerificationLimiter = rateLimit(emailLimiterOptions);
-const forgotPasswordLimiter = rateLimit(emailLimiterOptions);
+// Five an hour to one address, and a wider cap so one place can't send mail to many addresses.
+const perAccount = { ...emailLimiterOptions, keyGenerator: accountAddress };
+const perPlace = { ...emailLimiterOptions, limit: 40, keyGenerator: clientAddress };
+const resendVerificationLimiter = [rateLimit(perPlace), rateLimit(perAccount)];
+const forgotPasswordLimiter = [rateLimit(perPlace), rateLimit(perAccount)];
 
 // The frontend calls this once to obtain a CSRF token before any state-changing auth request.
 authRouter.get('/csrf-token', (req, res) => {

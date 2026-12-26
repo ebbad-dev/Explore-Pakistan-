@@ -6,8 +6,9 @@ import rateLimit from 'express-rate-limit';
 import { demoGuard } from './middleware/demoGuard.js';
 import { env } from './config/env.js';
 import { requestId } from './middleware/requestId.js';
+import { clientAddress } from './middleware/clientAddress.js';
 import { notFound } from './middleware/notFound.js';
-import { errorHandler } from './middleware/errorHandler.js';
+import { ApiError, errorHandler } from './middleware/errorHandler.js';
 import { createSessionMiddleware } from './middleware/session.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { destinationRouter } from './modules/destinations/destination.routes.js';
@@ -39,7 +40,7 @@ export function createApp() {
       origin(origin, callback) {
         // Allow same-origin/non-browser requests and anything on the explicit allowlist.
         if (!origin || env.frontendOrigins.includes(origin)) return callback(null, true);
-        return callback(new Error('Not allowed by CORS'));
+        return callback(new ApiError(403, 'This website is not allowed to use the API.'));
       },
       credentials: true,
     }),
@@ -59,6 +60,7 @@ export function createApp() {
       windowMs: 15 * 60 * 1000,
       // Raised from 300: a class or office behind one shared address browsing at once could reach 300 within minutes
       limit: 3000,
+      keyGenerator: clientAddress,
       standardHeaders: true,
       legacyHeaders: false,
       skip: () => env.nodeEnv === 'test',

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../../config/env.js';
 import { doubleCsrfProtection } from '../../middleware/csrf.js';
+import { clientAddress } from '../../middleware/clientAddress.js';
 import { validate } from '../../middleware/validate.js';
 import { conciergeChatSchema } from './concierge.validation.js';
 import { chat } from './concierge.controller.js';
@@ -18,7 +19,7 @@ const conciergeLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: skipInTests,
-  keyGenerator: (req) => (req.session?.userId ? `user:${req.session.userId}` : req.ip),
+  keyGenerator: (req) => (req.session?.userId ? `user:${req.session.userId}` : clientAddress(req)),
   message: { success: false, message: 'Too many assistant requests. Try again later.', errors: [] },
 });
 

@@ -104,6 +104,10 @@ export const createSupplierEnquiry = asyncHandler(async (req, res) => {
         }],
       });
     } catch (err) {
+      // Two identical submissions at the same instant both pass the check above; the index stops the second one here.
+      const sameSubmission = err.code === 11000 && err.keyPattern?.idempotencyKey
+        ? await SupplierEnquiry.findOne({ userId: req.user._id, idempotencyKey }).select('-adminNotes -supplierNotifications -supplierNotificationClaim') : null;
+      if (sameSubmission) return ok(res, toCustomerSupplierEnquiry(sameSubmission), 'Enquiry already received.', 200);
       const isCollision = err.code === 11000 && err.keyPattern?.enquiryNumber;
       if (!isCollision) throw err;
     }

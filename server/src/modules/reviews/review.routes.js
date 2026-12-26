@@ -12,6 +12,8 @@ import {
   destinationSlugParamSchema, listDestinationReviewsQuerySchema, listMyReviewsQuerySchema,
 } from './review.validation.js';
 
+import { clientAddress } from '../../middleware/clientAddress.js';
+
 export const reviewRouter = Router();
 
 // Same skip-under-test convention as auth.routes.js's authLimiter
@@ -32,6 +34,7 @@ const accountSubmitLimiter = rateLimit({
 const ipSubmitLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 20,
+  keyGenerator: clientAddress,
   standardHeaders: true,
   legacyHeaders: false,
   skip: skipInTests,
