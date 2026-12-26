@@ -64,23 +64,33 @@ const VIA = {
   hunza: [[35.92, 74.31]], khunjerab: [[36.305, 74.76], [36.31, 74.849], [36.336, 74.869], [36.366, 74.858], [36.402, 74.877], [36.47, 74.89], [36.69, 74.82]],
 };
 
-// Files asked for before the ride mounts (see prefetchIndus): each is handed over once, then fetched normally.
+// Files asked for before the ride mounts (by the page's head, see index.html, or by prefetchIndus): each is handed over
+// once, then fetched normally; a failed early fetch is simply fetched again.
 const early = new Map();
 const quiet = (p) => { p.catch(() => {}); return p; };
+const headStart = () => (typeof window !== 'undefined' && window.__epEarly) || null;
+const takeEarly = (key) => {
+  const own = early.get(key);
+  if (own) { early.delete(key); return own; }
+  const head = headStart();
+  const got = head?.get(key);
+  if (got) { head.delete(key); return got; }
+  return null;
+};
 function fetchBlob(url) {
-  const ready = early.get(url);
-  if (ready) { early.delete(url); return ready; }
-  return fetch(url).then((res) => { if (!res.ok) throw new Error(`terrain ${res.status}`); return res.blob(); });
+  const fresh = () => fetch(url).then((res) => { if (!res.ok) throw new Error(`terrain ${res.status}`); return res.blob(); });
+  const ready = takeEarly(url);
+  return ready ? ready.catch(fresh) : fresh();
 }
 const fetchManifest = () => {
-  const ready = early.get('manifest');
-  if (ready) { early.delete('manifest'); return ready; }
-  return fetch(`${ASSETS}indus-terrain.json`).then((r) => r.json());
+  const fresh = () => fetch(`${ASSETS}indus-terrain.json`).then((r) => r.json());
+  const ready = takeEarly('manifest');
+  return ready ? ready.catch(fresh) : fresh();
 };
 
 /** Starts the downloads the ride waits on first (the manifest, base and patch terrain, the opening imagery), before it mounts. */
 export function prefetchIndus() {
-  if (early.size || typeof fetch !== 'function') return;
+  if (early.size || typeof fetch !== 'function' || headStart()) return;
   const manifest = quiet(fetch(`${ASSETS}indus-terrain.json`).then((r) => r.json()));
   early.set('manifest', manifest);
   manifest.then((m) => {
@@ -1519,10 +1529,16 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
       const a = rnd() * Math.PI * 2; const d = Math.sqrt(rnd()) * 4.6;
       if (treeless) continue;
       const x = sx + Math.cos(a) * d; const z = sz + Math.sin(a) * d;
-      if (!free(x, z, 0.42) || !clearOfCamera(x, z, 0.2) || roads.near(x, z).d < 0.022) continue;
-      if (inView(x, z) && (Math.abs(Math.hypot(x - sx, z - sz) - eye.dist) < 0.35 || rnd() < 0.6)) continue;
+      if (!free(x, z, 0.42) || !clearOfCamera(x, z, 0.2)) continue;
       const [lat, lng] = latlng(x, z);
       const c = classAt(lat, lng);
+      // Only a point in front of the walk-round and off its ring draws from rnd() below: any other point that is not
+      // woodland is turned away whatever the roads say, so it skips the road lookup.
+      const view = inView(x, z);
+      const ring = view && Math.abs(Math.hypot(x - sx, z - sz) - eye.dist) < 0.35;
+      if (c !== 3 && c !== 4 && !(view && !ring)) continue;
+      if (roads.near(x, z, 0.022).d < 0.022) continue;
+      if (view && (ring || rnd() < 0.6)) continue;
       if (c !== 3 && c !== 4) continue;
       const m = metresAt(lat, lng);
       if (c === 3 && ORCHARDS.has(st.stop.id)) { if (rnd() < 0.55) (rnd() < 0.6 ? pools.poplar : pools.broad).push([x, z]); } else if (c === 3 && rnd() < 0.85) (m > 1400 ? pools.conifer : pools.broad).push([x, z]);
@@ -1548,7 +1564,7 @@ export async function mountIndusScene({ container, stops, onProgress, signal }) 
         const tall = !low && rnd() < town.tall;
         const w = 0.03 + rnd() * 0.035; const dp = 0.028 + rnd() * 0.035;
         const h = tall ? 0.07 + rnd() * 0.08 : low ? 0.012 + rnd() * 0.012 : 0.018 + rnd() * rnd() * 0.035;
-        const rn = roads.near(x, z);
+        const rn = roads.near(x, z, 0.2); // nothing below asks past 200 m
         if (rn.d < Math.hypot(w, dp) * 0.43 + 0.004) continue;
         if (rn.d < Infinity && rn.d > 0.1 && rnd() < 0.55) continue;
         const rot = rn.d < 0.2 ? rn.rot + (rnd() - 0.5) * 0.05 : gridRot + Math.round(rnd() * 4) * (Math.PI / 2);

@@ -3,6 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- The front page's ride starts its first downloads with the page rather than after the app loads (warmRide's checks). -->
+    <script>
+      (function () {
+        try {
+          var p = location.pathname;
+          if ((p !== "/" && p !== "/ride") || !window.fetch || !window.Map) return;
+          if (matchMedia("(prefers-reduced-motion: reduce)").matches || (navigator.connection && navigator.connection.saveData)) return;
+          if (!matchMedia("(min-width: 320px) and (min-height: 360px)").matches) return;
+          if (p === "/" && localStorage.getItem("explorePakistan:v1:session:hint") === "true") return;
+          var A = "/terrain/indus/", early = new Map();
+          var blob = function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error("terrain " + r.status); return r.blob(); }); };
+          var m = fetch(A + "indus-terrain.json").then(function (r) { return r.json(); });
+          m.catch(function () {});
+          early.set("manifest", m);
+          m.then(function (j) {
+            var files = [j.height && j.height.file, j.cover && j.cover.file];
+            (j.patches || []).forEach(function (q) { files.push(q.heightFile, q.cover, q.classMap); });
+            files.push(j.sat && j.sat.file);
+            files.forEach(function (f) { if (f && !early.has(A + f)) { var b = blob(A + f); b.catch(function () {}); early.set(A + f, b); } });
+          }).catch(function () {});
+          window.__epEarly = early;
+        } catch (e) { /* the ride fetches when it mounts */ }
+      })();
+    </script>
     <!-- Compact home only: discover the approved responsive poster before the React entry loads. -->
     <script>
       if (location.pathname === "/" && matchMedia("(max-width: 767.98px), (max-height: 500px)").matches) {

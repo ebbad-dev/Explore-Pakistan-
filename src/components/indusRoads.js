@@ -82,7 +82,7 @@ export function buildRoads({ stations, toXZ, heightAt, classAt, latlng, keep, ma
   const segs = [];
   const parks = [];
   const addSeg = (ax, az, bx, bz, hw) => {
-    const s = { ax, az, dx: bx - ax, dz: bz - az, hw };
+    const s = { ax, az, dx: bx - ax, dz: bz - az, hw, x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) };
     s.l2 = s.dx * s.dx + s.dz * s.dz || 1e-9;
     s.rot = Math.atan2(-s.dz, s.dx); // turns a building's +x along the road
     segs.push(s);
@@ -94,20 +94,24 @@ export function buildRoads({ stations, toXZ, heightAt, classAt, latlng, keep, ma
       }
     }
   };
-  // How far (km) a point lies outside the nearest road's edge (negative on it), and that road's turn.
-  const near = (x, z) => {
-    let d = Infinity; let rot = 0;
+  // How far (km) a point lies outside the nearest road's edge (negative on it), and that road's turn. With a cap, a road
+  // that far or further reads as the cap itself (Infinity when no road is near at all), which is all the callers ask.
+  const near = (x, z, cap = Infinity) => {
+    let d = cap; let rot = 0; let any = false;
     const i0 = Math.floor(x / CELL); const j0 = Math.floor(z / CELL);
     for (let i = i0 - 1; i <= i0 + 1; i += 1) for (let j = j0 - 1; j <= j0 + 1; j += 1) {
       const list = hash.get(i * 73856093 + j);
       if (!list) continue;
+      any = true;
       for (const s of list) {
+        // A segment whose box is already further than the best so far cannot win; skipping it changes nothing.
+        if (Math.max(s.x0 - x, x - s.x1, s.z0 - z, z - s.z1) - s.hw >= d + 1e-9) continue;
         const t = Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (z - s.az) * s.dz) / s.l2));
         const e = Math.hypot(x - s.ax - s.dx * t, z - s.az - s.dz * t) - s.hw;
         if (e < d) { d = e; rot = s.rot; }
       }
     }
-    return { d, rot };
+    return { d: any ? d : Infinity, rot };
   };
   const inside = (poly, x, z) => {
     let c = false;
