@@ -125,7 +125,7 @@ envelope comes back. Errors fall through to `notFound` and `errorHandler`.
 
 | Part | Host | URL |
 | --- | --- | --- |
-| Frontend | Vercel | <https://explore-pakistan-staging.vercel.app> |
+| Frontend | Vercel | <https://explore-pakistan-app.vercel.app> |
 | Backend API | Render (branch `cloud-staging`) | <https://explore-pakistan-api-staging.onrender.com/api/v1> |
 | Database | MongoDB (hosted) | connection string set as `MONGODB_URI` on Render |
 | Images | Cloudinary | (catalogue in `src/data/cloudinary-catalogue.json`) |
